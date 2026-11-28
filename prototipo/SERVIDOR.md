@@ -68,7 +68,7 @@ internet ──443/80──▶ Caddy (https automático) ──▶ site (Node) �
 | alguém esqueceu a senha da gestão | `node servidor/servidor.js senha <usuário>` (a senha nova vai para o `CREDENCIAIS-SERVIDOR.md`) |
 | desfazer a última publicação | `node servidor/servidor.js voltar` (rodar de novo desfaz o voltar) |
 | gerar o app do entregador de novo | `node servidor/servidor.js publicar --apk 1.2` (número maior que o anterior) |
-| mudar o cardápio, preços, horários, promoções | portal do site (`/#portal`) → Configurações → Copiar JSON → colar em `src/data.json` → `publicar` |
+| mudar o cardápio, preços, horários, promoções | gestão → **Cardápio e site** → editar → **Publicar no site** (vale na hora, sem `publicar`; o histórico de versões fica na aba Histórico). O `src/data.json` só vale enquanto ninguém publicou pela gestão |
 
 ## 5. Cópias de segurança do banco
 

@@ -46,7 +46,7 @@ async function api(met, url, corpo) {
   const r = await fetch(url, { method: met, credentials: 'same-origin', cache: 'no-store', headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
   let j = null;
   try { j = await r.json(); } catch (e) { /* sem corpo */ }
-  if (!r.ok) { const e = new Error((j && j.erro) || 'Falha de conexão (' + r.status + ')'); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error((j && j.erro) || 'Falha de conexão (' + r.status + ')'); e.status = r.status; e.dados = j; throw e; }
   return j;
 }
 

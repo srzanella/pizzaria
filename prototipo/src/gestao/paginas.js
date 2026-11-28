@@ -25,6 +25,7 @@ const NAV = [
   ['', [['configuracoes', 'Configurações']]]
 ];
 const TITULOS = { aovivo: 'Pedidos ao vivo', pedidos: 'Todos os pedidos', clientes: 'Clientes', visao: 'Visão geral', vendas: 'Vendas', regioes: 'Regiões e cidades', produtos: 'Produtos', operacao: 'Operação e tempos', fechamento: 'Fechamento do dia', configuracoes: 'Configurações' };
+const SO_ADMIN = new Set(); // páginas que só administradores veem no menu
 const COM_PERIODO = new Set(['pedidos', 'visao', 'vendas', 'regioes', 'produtos', 'operacao']);
 const PAGINAS = {};
 const nomeLoja = () => (D.config && D.config.nome) || 'Pizzaria';
@@ -71,8 +72,8 @@ function telaLogin(msg) {
 function montaApp() {
   $('#raiz').innerHTML = '<div class="app" id="app">' +
     '<aside class="lateral" id="lateral" aria-label="Menu"><div class="marca"><img src="' + LOGOS.h + '" alt="' + esc(nomeLoja()) + '"><span>Gestão</span></div><nav>' +
-    NAV.map(([g, itens]) => '<div class="nav-grupo">' + (g ? '<span class="nav-tit">' + esc(g) + '</span>' : '') + itens.map(([id, n]) => '<a class="nav-item" href="#/' + id + '" data-rota="' + id + '">' + icone(id) + '<span>' + esc(n) + '</span>' + (id === 'aovivo' ? '<b class="nav-badge" id="badgeNovos" hidden></b>' : '') + '</a>').join('') + '</div>').join('') +
-    '</nav><div class="lateral-pe"><a href="/" target="_blank" rel="noopener">Ver o site ↗</a><a href="/#portal" target="_blank" rel="noopener">Cardápio e horários ↗</a></div></aside>' +
+    NAV.map(([g, itens]) => '<div class="nav-grupo">' + (g ? '<span class="nav-tit">' + esc(g) + '</span>' : '') + itens.filter(([id]) => E.usuario.admin || !SO_ADMIN.has(id)).map(([id, n]) => '<a class="nav-item" href="#/' + id + '" data-rota="' + id + '">' + icone(id) + '<span>' + esc(n) + '</span>' + (id === 'aovivo' ? '<b class="nav-badge" id="badgeNovos" hidden></b>' : '') + '</a>').join('') + '</div>').join('') +
+    '</nav><div class="lateral-pe"><a href="/" target="_blank" rel="noopener">Ver o site ↗</a></div></aside>' +
     '<div class="principal"><header class="topo"><button type="button" class="menu-btn" id="menuBtn" aria-label="Abrir o menu" aria-expanded="false"><i></i><i></i><i></i></button><h1 id="titulo"></h1>' +
     '<div class="topo-acoes"><div id="periodoBox"></div><span class="vivo off" id="vivo" role="status"><i aria-hidden="true"></i><span>conectando…</span></span>' +
     '<a class="btn prim" href="/#balcao" id="btnNovo">+ Novo pedido</a>' +
