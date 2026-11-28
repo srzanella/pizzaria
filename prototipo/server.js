@@ -759,6 +759,8 @@ async function rota(req, res) {
   if (p === '/api/ajustes/google' || p.startsWith('/api/ajustes/google/')) return contasCli.rotaAjustes(req, res, url);
   if (p === '/api/geo/endereco') return enderecos.rota(req, res, url);
   if (p === '/api/equipe' || p.startsWith('/api/equipe/')) return equipe.rota(req, res, url);
+  // o cardápio que a página aberta baixa quando a versão muda leva os ajustes da loja por cima, como a página inteira
+  if (m === 'GET' && p === '/api/cardapio/publico') { const d = Object.assign({}, dadosSite()); delete d.usuarios; return jsonZ(req, res, 200, { dados: d }); }
   if (p === '/api/cardapio' || p.startsWith('/api/cardapio/')) return cardapio.rota(req, res, url);
 
   // saúde: responde 503 se o banco não estiver acessível (usado pelo Docker e por balanceadores)
