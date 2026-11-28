@@ -35,7 +35,7 @@ const ENV_PROD = path.join(AQUI, 'producao.env');
 const CRED = path.join(RAIZ, 'CREDENCIAIS-SERVIDOR.md');
 const REMOTO = '/opt/pizzaria';
 const CHAVE_PADRAO = path.join(os.homedir(), '.ssh', 'pizzaria_servidor');
-const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js'];
+const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js'];
 
 /* ---------------- argumentos ---------------- */
 const COM_VALOR = new Set(['dominio', 'porta', 'chave', 'apk', 'usuario']);

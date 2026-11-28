@@ -97,8 +97,11 @@ instâncias no mesmo banco e 16 mudanças simultâneas no mesmo pedido.
 - **HTTPS** com o Caddy na frente e `SITE_URL` definido (servidor/docker-compose.yml).
 
 **Falta:**
-1. **Cardápio editável direto no servidor.** Hoje o portal do site (`/#portal`) edita na tela, mas para valer é preciso
-   "Copiar JSON", colar em `src/data.json` e publicar de novo. Ideal: salvar no banco pela gestão, como o email.
+1. ~~Cardápio editável direto no servidor~~ (feito em 28/11/2026): gestão → **Cardápio e site**. Cada publicação é uma
+   versão no banco (`cardapio_versoes`, com quem e quando; dá para voltar), as fotos dos sabores ficam na tabela `fotos`
+   e as outras instâncias recebem a versão nova pelo `LISTEN/NOTIFY`. O `src/data.json` vira só o cardápio inicial:
+   depois da primeira publicação pela gestão, mudar o arquivo não muda mais o site. O `/#portal` do site agora leva
+   para a gestão (o editor antigo só continua no protótipo do claude.ai).
 2. **Tamanho do pool** (`PG_POOL`, 10 por instância): somar todas as instâncias abaixo do `max_connections` do banco
    (100 no Postgres padrão) ou usar PgBouncer.
 3. Quando houver muitos meses de histórico: guardar o "primeiro pedido de cada cliente" numa coluna/tabela, em vez de

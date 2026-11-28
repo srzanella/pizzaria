@@ -53,7 +53,8 @@ p{margin:0}
 .tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
 .tag-novo{background:var(--tomate);color:#fff}
 .tag-ex{background:var(--ouro-claro);color:#6b4b0e}
-.tag-esg{background:#e9e1d2;color:#6B5E4E}
+.tag-esg{background:#FBE3E1;color:#A3101B}
+.linha-esg{background:#FBE3E1;color:#7A0C14;border-radius:var(--r);padding:10px 14px;font-size:14px;margin-bottom:-4px}
 
 /* ---------- topo ---------- */
 .progresso{position:fixed;top:env(safe-area-inset-top,0px);left:0;height:3px;width:100%;background:var(--ouro);transform-origin:0 50%;transform:scaleX(0);z-index:70}
@@ -194,7 +195,7 @@ section{position:relative}
 .sab{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--r);border:2px solid transparent;background:var(--creme);text-align:left;width:100%;transition:border-color .15s,background .15s}
 .sab:hover{border-color:var(--ouro-claro);background:#fff}
 .sab[aria-pressed="true"]{border-color:var(--verde);background:var(--verde-claro)}
-.sab[disabled]{opacity:.5;cursor:not-allowed}
+.sab[disabled]{cursor:not-allowed}.sab[disabled]>img,.sab[disabled] .i,.sab[disabled] .p{opacity:.45;filter:grayscale(.6)}
 .sab svg,.sab img{width:48px;height:48px;border-radius:50%;object-fit:cover}
 .sab .n{font-weight:800;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .sab .i{font-size:12.5px;color:var(--texto-2);line-height:1.35}
@@ -225,7 +226,7 @@ textarea:focus,input.campo:focus,select.campo:focus{outline:0;border-color:var(-
 .item .i{font-size:13px;color:var(--texto-2);margin-top:2px;line-height:1.4}
 .item .ps{display:flex;gap:12px;margin-top:8px;font-size:13px;font-weight:700;color:var(--texto-2)}
 .item .ps b{color:var(--tomate);font-size:15px}
-.item[disabled]{opacity:.55;cursor:not-allowed}
+.item[disabled]{cursor:not-allowed}.item[disabled] .thumb,.item[disabled] .i,.item[disabled] .ps{opacity:.45;filter:grayscale(.6)}
 .vazio-busca{grid-column:1/-1;text-align:center;padding:40px;color:var(--texto-2)}
 
 /* ---------- entrega ---------- */
@@ -1027,7 +1028,7 @@ html.balcao .topo{top:52px}
 </style>
 
 <div class="progresso" id="progresso" aria-hidden="true"></div>
-<div class="aviso-teste" id="avisoTeste" hidden>Modo teste ligado: pedidos liberados fora do horário. Desligue em Portal → Configurações.</div>
+<div class="aviso-teste" id="avisoTeste" hidden>Modo teste ligado: pedidos liberados fora do horário. Desligue na gestão: Configurações → Pizzaria e pedidos.</div>
 
 <header class="topo" id="topo">
   <div class="wrap">

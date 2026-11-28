@@ -5,7 +5,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DADOS=/app/dados
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY server.js demo.js contas.js entregadores.js email.js enderecos.js importa-ibge.js equipe.js precos.js ./
+COPY server.js demo.js contas.js entregadores.js email.js enderecos.js importa-ibge.js equipe.js precos.js cardapio.js ./
 COPY dist/ ./dist/
 RUN mkdir -p /app/dados && chown node:node /app/dados
 USER node

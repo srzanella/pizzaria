@@ -42,6 +42,9 @@ JSON.parse(data); // valida
 const json = JSON.stringify(JSON.parse(data)).replace(/</g, '\\u003c');
 
 const logos = JSON.stringify({ h: dataURI('logo-horizontal.webp'), v: dataURI('logo-vertical.webp'), selo: dataURI('logo-selo.webp') });
+// src/desenho.js (desenho da pizza) entra no escopo de quem usa: o site (app.js) e o editor do cardápio na gestão
+const DESENHO = ler('desenho.js');
+const comDesenho = (s, nome) => { if (!s.includes('/*@@desenho@@*/')) throw new Error(nome + ': marcador @@desenho@@ não encontrado'); return s.replace('/*@@desenho@@*/', () => DESENHO); };
 const troca = (s) => s;
 
 const html = troca(ler('page.html')) +
@@ -53,7 +56,7 @@ const html = troca(ler('page.html')) +
   '\n<script>\n' + troca(ler('pedidos.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('mapa-local.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('conta.js')) + '\n</script>' +
-  '\n<script>\n' + troca(ler('app.js')) + '\n</script>\n';
+  '\n<script>\n' + comDesenho(troca(ler('app.js')), 'app.js') + '\n</script>\n';
 
 fs.writeFileSync(path.join(__dirname, 'index.html'), html);
 console.log('index.html gerado:', (html.length / 1024).toFixed(0) + ' KB');
@@ -80,7 +83,7 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '<style>[hidden]{display:none!important}img{max-width:100%}</style></head><body>' + g('gestao.html') +
   '\n<script type="application/json" id="pp-logos">' + logos + '</script>' +
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'analises.js'].map(g).join('\n') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js'].map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 

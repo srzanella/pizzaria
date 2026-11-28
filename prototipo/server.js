@@ -180,7 +180,8 @@ const ESQUEMA = `
   CREATE INDEX IF NOT EXISTS pedidos_conta ON pedidos (conta_id, criado_em) WHERE conta_id IS NOT NULL;
   CREATE INDEX IF NOT EXISTS pedidos_entregador ON pedidos (entregador_id, status) WHERE entregador_id IS NOT NULL;
 ` + require('./enderecos.js').ESQUEMA // base de endereços do IBGE (ponto do mapa pelo número)
-  + require('./equipe.js').ESQUEMA;   // usuários da equipe
+  + require('./equipe.js').ESQUEMA    // usuários da equipe
+  + require('./cardapio.js').ESQUEMA; // cardápio publicado pela gestão (versões) e fotos dos sabores
 // esquema e importação com trava: várias instâncias subindo juntas não brigam
 async function preparaBanco() {
   const c = await pool.connect();
@@ -238,25 +239,32 @@ const fmtDia = new Intl.DateTimeFormat('en-CA', { timeZone: FUSO, year: 'numeric
 const diaOperacional = (d = new Date()) => fmtDia.format(new Date(d.getTime() - CORTE_HORAS * 3600e3));
 
 /* ---------------- dados publicados do site (cardápio, horários, entrega, promoções) ---------------- */
-// Os ajustes da loja salvos na gestão (Configurações → Pizzaria: contato e modo teste) valem por cima do que foi
-// publicado: entram no dadosSite() e nas páginas na hora de enviar, sem gerar o site de novo.
+// Em camadas: o cardápio publicado na gestão (cardapio.js, no banco) ou, sem nenhuma publicação, o embutido na
+// página; por cima, os ajustes da loja (Configurações → Pizzaria e pedidos: WhatsApp, contato e modo teste), que
+// valem na hora, sem publicar o cardápio de novo.
 const CAMPOS_LOJA = ['whatsapp', 'telefoneFixo', 'instagram', 'modoTeste'];
 let ajustesLoja = { versao: 0, valores: {} };
-let cacheSite = { mtime: -1, versao: -1, publicado: {}, dados: {} };
+let cardapio = null;
+const cardapioPublicado = () => (cardapio ? cardapio.dados() : dadosArquivo());
+let cacheSite = { base: null, versao: -1, dados: {} };
 function dadosSite() {
-  try {
-    const st = fs.statSync(PAGINA);
-    if (st.mtimeMs !== cacheSite.mtime) {
-      const m = fs.readFileSync(PAGINA, 'utf8').match(/<script type="application\/json" id="pp-data">([\s\S]*?)<\/script>/);
-      cacheSite = { mtime: st.mtimeMs, versao: -1, publicado: m ? JSON.parse(m[1]) : {}, dados: {} };
-    }
-  } catch (e) { console.error('Não consegui ler os dados da página:', e.message); }
-  if (cacheSite.versao !== ajustesLoja.versao) {
-    const pub = cacheSite.publicado;
-    cacheSite.dados = Object.assign({}, pub, { config: Object.assign({}, pub.config, ajustesLoja.valores) });
-    cacheSite.versao = ajustesLoja.versao;
+  const base = cardapioPublicado();
+  if (cacheSite.base !== base || cacheSite.versao !== ajustesLoja.versao) {
+    const v = ajustesLoja.valores;
+    cacheSite = { base, versao: ajustesLoja.versao, dados: Object.keys(v).length ? Object.assign({}, base, { config: Object.assign({}, base.config, v) }) : base };
   }
   return cacheSite.dados;
+}
+let cacheArquivo = { mtime: -1, dados: {} };
+function dadosArquivo() {
+  try {
+    const st = fs.statSync(PAGINA);
+    if (st.mtimeMs !== cacheArquivo.mtime) {
+      const m = fs.readFileSync(PAGINA, 'utf8').match(/<script type="application\/json" id="pp-data">([\s\S]*?)<\/script>/);
+      cacheArquivo = { mtime: st.mtimeMs, dados: m ? JSON.parse(m[1]) : {} };
+    }
+  } catch (e) { console.error('Não consegui ler os dados da página:', e.message); }
+  return cacheArquivo.dados;
 }
 // relida a cada minuto: com mais de uma instância, a que não recebeu o PATCH também passa a valer
 async function carregaAjustesLoja() {
@@ -500,27 +508,57 @@ function avisaEntregador(id) {
 const publicaEvento = (obj) => pool.query('SELECT pg_notify($1, $2)', [CANAL_EVENTOS, JSON.stringify(obj)]).catch((e) => console.error('NOTIFY:', e.message));
 const publica = (id, tipo) => publicaEvento({ id, tipo });
 let ouvinte = null;
+async function trataNotificacao(n) {
+  try {
+    const d = JSON.parse(n.payload);
+    if (d.k === 'pos') return avisaPosicao(d);
+    if (d.k === 'ent') return avisaEntregador(d.id);
+    if (d.k === 'cardapio') return await cardapio.recarrega();
+    const l = await um('SELECT * FROM pedidos WHERE id = $1', [d.id]);
+    if (!l) return;
+    const p = linhaParaPedido(l);
+    const moto = p.status === 'saiu' && p.entregadorId && (acompanham.get(p.token) || []).size ? await frota.motoPublica(p.entregadorId) : null;
+    avisa(p, d.tipo, moto);
+  } catch (e) { console.error('evento:', e.message); }
+}
+// depois de ficar sem o LISTEN, os avisos daquele intervalo se perderam: manda todo mundo conectado aqui se atualizar
+async function resincroniza() {
+  await cardapio.recarrega().catch((e) => console.error('cardápio:', e.message));
+  for (const r of painel) evento(r, 'ola', { dia: diaOperacional() }); // o painel recarrega os pedidos do dia ao receber "ola"
+  const tokens = Array.from(acompanham.keys());
+  if (tokens.length) {
+    try { for (const l of await todos('SELECT * FROM pedidos WHERE token = ANY($1)', [tokens])) avisa(linhaParaPedido(l), 'atualizado', null); }
+    catch (e) { console.error('resincroniza:', e.message); }
+  }
+  for (const id of motoboys.keys()) for (const r of motoboys.get(id) || []) evento(r, 'jornada', { id });
+}
+// Um único laço: conecta, escuta até a conexão cair, espera (1 s, 2 s, 4 s... até 30 s) e conecta de novo.
+// Nunca rejeita (nada de promessa solta derrubando o processo) e nunca deixa dois LISTEN abertos ao mesmo tempo.
 async function escutaEventos() {
-  const c = new Client({ connectionString: DATABASE_URL });
-  ouvinte = c;
-  let reconectando = false;
-  const reconecta = () => { if (reconectando || encerrando) return; reconectando = true; c.end().catch(() => {}); setTimeout(() => escutaEventos().catch(() => setTimeout(escutaEventos, 5000)), 2000); };
-  c.on('error', (e) => { console.error('LISTEN:', e.message); reconecta(); });
-  c.on('end', reconecta);
-  c.on('notification', async (n) => {
+  let espera = 1000, jaConectou = false;
+  while (!encerrando) {
+    const c = new Client({ connectionString: DATABASE_URL });
+    let caiu;
+    const fim = new Promise((ok) => { caiu = ok; });
+    c.on('error', (e) => { console.error('LISTEN:', e.message); caiu(); });
+    c.on('end', () => caiu());
+    c.on('notification', trataNotificacao);
     try {
-      const d = JSON.parse(n.payload);
-      if (d.k === 'pos') return avisaPosicao(d);
-      if (d.k === 'ent') return avisaEntregador(d.id);
-      const l = await um('SELECT * FROM pedidos WHERE id = $1', [d.id]);
-      if (!l) return;
-      const p = linhaParaPedido(l);
-      const moto = p.status === 'saiu' && p.entregadorId && (acompanham.get(p.token) || []).size ? await frota.motoPublica(p.entregadorId) : null;
-      avisa(p, d.tipo, moto);
-    } catch (e) { console.error('evento:', e.message); }
-  });
-  await c.connect();
-  await c.query('LISTEN ' + CANAL_EVENTOS);
+      await c.connect();
+      await c.query('LISTEN ' + CANAL_EVENTOS);
+      ouvinte = c; espera = 1000;
+      if (jaConectou) { console.log('LISTEN: reconectado'); resincroniza().catch((e) => console.error('resincroniza:', e.message)); }
+      jaConectou = true;
+      await fim;
+    } catch (e) { console.error('LISTEN:', e.message); }
+    if (ouvinte === c) ouvinte = null;
+    c.removeAllListeners('notification');
+    c.on('error', () => {}); // a conexão morta ainda pode reclamar depois de encerrada
+    c.end().catch(() => {});
+    if (encerrando) return;
+    await new Promise((ok) => setTimeout(ok, espera));
+    espera = Math.min(espera * 2, 30000);
+  }
 }
 setInterval(async () => {
   // a cada 25 s: mantém as conexões abertas e encerra as do painel cuja sessão expirou e as de aparelhos despareados
@@ -558,24 +596,24 @@ async function alteraPedido(id, corpo, quem, confere) {
 }
 
 /* ---------------- páginas (site e gestão), comprimidas uma vez por versão ---------------- */
-const cachePaginas = new Map();
-// aplica os ajustes da loja nos dados embutidos: pp-data (site e gestão) e pp-loja (entregador)
-const jsonHtml = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
-function comAjustesLoja(html) {
-  const v = ajustesLoja.valores;
-  if (!Object.keys(v).length) return html;
+// cada página leva o cardápio publicado: o bloco pp-data (site e gestão) e o pp-loja (app do entregador) são
+// trocados pela versão atual do banco; a página comprimida é refeita quando o arquivo ou a versão mudam
+const jsonNaPagina = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
+function comCardapio(html) {
+  if (!cardapio || (!cardapio.versao() && !Object.keys(ajustesLoja.valores).length)) return html; // nada por cima do arquivo
+  const d = dadosSite(), cfg = d.config || {};
   return html
-    .replace(/(<script type="application\/json" id="pp-data">)([\s\S]*?)(<\/script>)/, (t, a, j, b) => { const d = JSON.parse(j); d.config = Object.assign({}, d.config, v); return a + jsonHtml(d) + b; })
-    .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (t, a, j, b) => { const d = JSON.parse(j); if (v.whatsapp) d.whatsapp = v.whatsapp; return a + jsonHtml(d) + b; });
+    .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(d) + b)
+    .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m, a, atual, b) => {
+      try { return a + jsonNaPagina(Object.assign(JSON.parse(atual), { nome: cfg.nome || 'Pizzaria', whatsapp: cfg.whatsapp || '', endereco: cfg.endereco || '' })) + b; } catch (e) { return m; }
+    });
 }
+const cachePaginas = new Map();
 function enviaPagina(req, res, arq) {
   const st = fs.statSync(arq);
+  const chave = st.mtimeMs + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao;
   let c = cachePaginas.get(arq);
-  if (!c || c.mtime !== st.mtimeMs || c.versao !== ajustesLoja.versao) {
-    const buf = Buffer.from(comAjustesLoja(fs.readFileSync(arq, 'utf8')));
-    c = { mtime: st.mtimeMs, versao: ajustesLoja.versao, buf, gz: zlib.gzipSync(buf, { level: 9 }) };
-    cachePaginas.set(arq, c);
-  }
+  if (!c || c.chave !== chave) { const buf = Buffer.from(comCardapio(fs.readFileSync(arq, 'utf8'))); c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }) }; cachePaginas.set(arq, c); }
   const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN', Vary: 'Accept-Encoding', 'Content-Length': gz ? c.gz.length : c.buf.length };
   if (gz) h['Content-Encoding'] = 'gzip';
@@ -666,6 +704,10 @@ const contasCli = require('./contas.js')(ctx);
 const frota = require('./entregadores.js')(ctx);
 const enderecos = require('./enderecos.js')(ctx);
 const equipe = require('./equipe.js')(Object.assign({ dirDados: DIR_DADOS }, ctx));
+cardapio = require('./cardapio.js')(Object.assign({}, ctx, {
+  dadosArquivo,
+  aoMudar: () => { cachePrecos = { dados: null, p: null }; garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message)); }
+}));
 
 // onde fica a pizzaria: pelo endereço publicado no site (config.endereco), achado na base do IBGE pelo número.
 // Refeito quando o endereço muda; um ponto marcado à mão (fonte "manual") nunca é trocado.
@@ -709,6 +751,7 @@ async function rota(req, res) {
     return fs.createReadStream(APK).pipe(res);
   }
   if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
+  if ((m === 'GET' || m === 'HEAD') && p.startsWith('/fotos/')) return cardapio.foto(req, res, p.slice(7));
   if (!p.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
   if (p === '/api/conta' || p.startsWith('/api/conta/') || p === '/api/contas' || p.startsWith('/api/contas/')) return contasCli.rota(req, res, url);
   if (p.startsWith('/api/motoboy/') || p === '/api/entregadores' || p.startsWith('/api/entregadores/')) return frota.rota(req, res, url);
@@ -716,6 +759,7 @@ async function rota(req, res) {
   if (p === '/api/ajustes/google' || p.startsWith('/api/ajustes/google/')) return contasCli.rotaAjustes(req, res, url);
   if (p === '/api/geo/endereco') return enderecos.rota(req, res, url);
   if (p === '/api/equipe' || p.startsWith('/api/equipe/')) return equipe.rota(req, res, url);
+  if (p === '/api/cardapio' || p.startsWith('/api/cardapio/')) return cardapio.rota(req, res, url);
 
   // saúde: responde 503 se o banco não estiver acessível (usado pelo Docker e por balanceadores)
   if (m === 'GET' && p === '/api/status') {
@@ -781,14 +825,19 @@ async function rota(req, res) {
 
   // equipe
   if (m === 'POST' && p === '/api/login') {
-    // 12 senhas erradas por conexão a cada 15 min, contadas no banco (vale para todas as instâncias). Só as erradas
-    // contam: a equipe toda sai pelo mesmo IP da pizzaria e entra no começo do turno.
-    const chaveLogin = 'login:' + ipDe(req);
-    const lim = await um("SELECT n FROM limites WHERE chave = $1 AND inicio >= now() - interval '900 seconds'", [chaveLogin]);
-    if (lim && lim.n >= 12) throw erro(429, 'Muitas tentativas. Espere alguns minutos.');
+    // Limites em 15 min, no banco (valem para todas as instâncias): 12 tentativas por IP e 20 por usuário (de qualquer
+    // IP). A tentativa é contada ANTES de conferir a senha, numa operação só: mandar 1.000 tentativas ao mesmo tempo
+    // não passa das 12. Se a senha estiver certa, a tentativa é devolvida (a equipe toda sai pelo IP da pizzaria e
+    // entra no começo do turno; só as erradas contam).
     const b = await lerCorpo(req, 4096);
+    const chaveIp = 'login:' + ipDe(req);
+    const chaveUsuario = 'login-usuario:' + String(b.login || '').trim().toLowerCase().slice(0, 60);
+    const okIp = await limite(chaveIp, 12, 900), okUsuario = await limite(chaveUsuario, 20, 900);
+    const devolve = () => pool.query('UPDATE limites SET n = GREATEST(n - 1, 0) WHERE chave = ANY($1)', [[chaveIp, chaveUsuario]]).catch(() => {});
+    if (!okIp || !okUsuario) { await devolve(); throw erro(429, 'Muitas tentativas. Espere alguns minutos.'); } // recusada nem conferiu: não soma
     const u = await equipe.autentica(b.login, b.senha);
-    if (!u) { await limite(chaveLogin, 12, 900); throw erro(401, 'Usuário ou senha incorretos.'); }
+    if (!u) throw erro(401, 'Usuário ou senha incorretos.');
+    await devolve();
     const token = crypto.randomBytes(32).toString('base64url');
     await pool.query("INSERT INTO sessoes (token, usuario, nome, admin, expira) VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5))", [token, String(u.id), u.nome || u.login, !!u.admin, SESSAO_HORAS]);
     return json(res, 200, { usuario: { id: String(u.id), nome: u.nome, admin: !!u.admin, trocarSenha: !!u.trocar_senha } }, { 'Set-Cookie': 'pp_sess=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + SESSAO_HORAS * 3600 + (seguro(req) ? '; Secure' : '') });
@@ -865,7 +914,7 @@ async function rota(req, res) {
       await carregaAjustesLoja();
     } else await exigeSessao(req);
     dadosSite(); // garante o publicado lido
-    const pub = cacheSite.publicado.config || {};
+    const pub = cardapioPublicado().config || {};
     const publicado = {}, efetivo = {};
     for (const k of CAMPOS_LOJA) { publicado[k] = pub[k]; efetivo[k] = k in ajustesLoja.valores ? ajustesLoja.valores[k] : pub[k]; }
     return json(res, 200, { publicado, efetivo, ajustados: Object.keys(ajustesLoja.valores) });
@@ -928,7 +977,7 @@ const servidor = http.createServer((req, res) => {
   rota(req, res).catch((e) => {
     const st = e.status || 500;
     if (st >= 500) console.error(e);
-    if (!res.headersSent) json(res, st, { erro: st >= 500 ? 'erro interno' : e.message });
+    if (!res.headersSent) json(res, st, Object.assign({ erro: st >= 500 ? 'erro interno' : e.message }, st < 500 && e.extra ? e.extra : {}));
     else res.end();
   });
 });
@@ -945,7 +994,8 @@ let encerrando = false;
   }
   await carregaAjustesLoja().catch((e) => console.error('ajustes da loja:', e.message));
   setInterval(() => carregaAjustesLoja().catch(() => {}), 60e3).unref();
-  await escutaEventos().catch((e) => { console.error('LISTEN:', e.message); setTimeout(() => escutaEventos().catch(() => {}), 5000); });
+  await cardapio.recarrega().catch((e) => console.error('cardápio:', e.message));
+  escutaEventos(); // fica rodando: reconecta sozinho se a conexão com o banco cair
   frota.limpeza().catch(() => {});
   garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message));
   // atrás do Caddy/balanceador: a conexão ociosa fecha aqui depois do proxy, nunca antes (evita erro 502 aleatório)

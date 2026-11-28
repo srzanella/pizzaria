@@ -7,8 +7,8 @@
  * passo a passo para dar o mesmo resultado até no último centavo. Se mudar a regra de preço ou de promoção lá, mude
  * aqui também (o teste t_precos compara as duas contas com carrinhos sorteados).
  *
- * Promoções com dia e hora: o site usa o relógio do celular do cliente (e a data em UTC); o servidor aceita o
- * desconto se ele bater com qualquer momento entre 15 min antes e 15 min depois, nas duas datas. Assim um relógio um
+ * Promoções com dia e hora: o site usa o relógio do celular do cliente, no horário de Brasília; o servidor aceita o
+ * desconto se ele bater com qualquer momento entre 15 min antes e 15 min depois. Assim um relógio um
  * pouco errado não vira aviso, mas um desconto que não existe vira.
  *
  * Resultado: { ok, motivos[], oficial, pagaMenos }. Com motivos, a gestão mostra o aviso. Se o cliente pagaria
@@ -27,13 +27,16 @@ function kmReta(a, b) {
 }
 const brl = (v) => 'R$ ' + cent(v).toFixed(2).replace('.', ',');
 
-// relógio "como o celular do cliente veria" (horário de Brasília); hoje em UTC (o que o site usa) e no fuso
+// relógio da pizzaria (Brasília) no dia de trabalho: até as 5h ainda é a noite anterior (00:30 de quarta = terça,
+// 24:30); horários de promoção de 00:00 a 04:59 são dessa madrugada ("18:00 às 01:00" funciona). Igual a src/app.js.
 const fmtMomento = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' });
 const DIAS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-function momento(t, dataLocal) {
-  const p = Object.fromEntries(fmtMomento.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-  return { dia: DIAS[p.weekday], min: (+p.hour) * 60 + (+p.minute), hoje: dataLocal ? p.year + '-' + p.month + '-' + p.day : new Date(t).toISOString().slice(0, 10) };
+const CORTE_MIN = 5 * 60;
+function momento(t) {
+  const p = Object.fromEntries(fmtMomento.formatToParts(new Date(t - CORTE_MIN * 60e3)).map((x) => [x.type, x.value]));
+  return { dia: DIAS[p.weekday], min: (+p.hour) * 60 + (+p.minute) + CORTE_MIN, hoje: p.year + '-' + p.month + '-' + p.day };
 }
+const minPromo = (s) => { const m = hm(s); return m < CORTE_MIN ? m + 1440 : m; };
 
 function criaPrecos(D) {
   D = D || {};
@@ -60,6 +63,17 @@ function criaPrecos(D) {
     return { conhecido: !!(a && a.preco != null), preco: a ? a.preco || 0 : null };
   }
 
+  // sabor ou item marcado como esgotado (ou tirado do cardápio) na hora do pedido: a página do cliente podia estar
+  // aberta desde antes; o pedido entra, mas a gestão mostra o aviso para a equipe combinar a troca com o cliente
+  function esgotadoNaLinha(i) {
+    if (i.tipo === 'pizza') {
+      const s = (i.sabores || []).map(sabor).find((x) => x && (x.esgotado || x.ativo === false));
+      return s ? 'Sabor ' + (s.esgotado ? 'esgotado' : 'fora do cardápio') + ': ' + s.nome : null;
+    }
+    const a = adicional(i.itemId);
+    return a && (a.esgotado || a.ativo === false) ? 'Item ' + (a.esgotado ? 'esgotado' : 'fora do cardápio') + ': ' + a.nome : null;
+  }
+
   /* ---- promoções: cópia fiel de src/app.js ---- */
   function slotAceita(sl, u) {
     if (sl.tipo === 'pizza') {
@@ -72,8 +86,8 @@ function criaPrecos(D) {
   }
   function quandoOk(q, ctx, ag) {
     if (q.dias && q.dias.length && !q.dias.includes(ag.dia)) return false;
-    if (q.horaIni && ag.min < hm(q.horaIni)) return false;
-    if (q.horaFim && ag.min > hm(q.horaFim)) return false;
+    if (q.horaIni && ag.min < minPromo(q.horaIni)) return false;
+    if (q.horaFim && ag.min > minPromo(q.horaFim)) return false;
     if (q.dataIni && ag.hoje < q.dataIni) return false;
     if (q.dataFim && ag.hoje > q.dataFim) return false;
     if (q.canal && q.canal !== 'todos' && ctx.modo !== q.canal) return false;
@@ -147,6 +161,8 @@ function criaPrecos(D) {
     const linhas = v.itens.map((i) => {
       const l = linha(i);
       const unit = l.conhecido ? l.preco : cent(i.valor / i.qtd); // item fora do cardápio: não dá para conferir o preço
+      const esg = esgotadoNaLinha(i);
+      if (esg) motivos.push(esg);
       if (!l.conhecido) motivos.push((i.tipo === 'pizza' ? 'Pizza com sabor ou tamanho' : 'Item') + ' fora do cardápio: ' + (i.nome || '?') + (i.detalhe ? ' (' + i.detalhe + ')' : ''));
       return { i, unit, valor: cent(unit * i.qtd) };
     });
@@ -168,11 +184,11 @@ function criaPrecos(D) {
     // promoções: o melhor desconto possível entre os momentos e datas aceitos
     let melhor = null;
     const brindesPossiveis = new Set(), freteGratisPossivel = [];
-    for (const dt of [-15, 0, 15]) for (const dataLocal of [false, true]) {
-      const r = calcularPromos(units, { modo: v.modo, taxa: v.modo === 'entrega' ? taxa : null, cupom: v.cupom }, momento(agora + dt * 60e3, dataLocal));
+    for (const dt of [-15, 0, 15]) {
+      const r = calcularPromos(units, { modo: v.modo, taxa: v.modo === 'entrega' ? taxa : null, cupom: v.cupom }, momento(agora + dt * 60e3));
       r.aplic.filter((a) => a.brinde).forEach((a) => brindesPossiveis.add(norm((adicional(a.brinde) || {}).nome || a.brinde)));
       if (r.freteGratis) freteGratisPossivel.push(r);
-      if (!melhor || r.desconto > melhor.desconto + 1e-9 || (dt === 0 && dataLocal && Math.abs(r.desconto - melhor.desconto) < 1e-9)) melhor = r;
+      if (!melhor || r.desconto > melhor.desconto + 1e-9 || (dt === 0 && Math.abs(r.desconto - melhor.desconto) < 1e-9)) melhor = r;
     }
     const sub = cent(melhor.sub);
     if (!(v.freteGratis && freteGratisPossivel.length) && v.freteGratis) motivos.push('Frete grátis sem promoção que dê frete grátis');
