@@ -41,6 +41,8 @@ const COR = /^(#[0-9A-Fa-f]{3,8})?$/;
 
 /** Confere a estrutura antes de publicar. Devolve a lista de problemas (vazia = pode publicar). */
 function confere(d) {
+  // hamburgueria: outro modelo de cardápio (lanches, adicionais, combos), conferido em cardapio-lanches.js
+  if (d && d.tipo === 'hamburgueria') return require('./cardapio-lanches.js').confere(d);
   const erros = [];
   const e = (m) => { if (erros.length < 12) erros.push(m); };
   const lista = (v, nome) => { if (!Array.isArray(v)) { e(nome + ': lista ausente'); return []; } return v; };
@@ -200,6 +202,8 @@ module.exports = function criaCardapio(ctx) {
       const b = await lerCorpo(req, 1024);
       const l = await um('SELECT dados FROM cardapio_versoes WHERE versao = $1', [+b.versao || 0]);
       if (!l) throw erro(404, 'versão não encontrada');
+      const tipoDe = (d) => (d && d.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria');
+      if (tipoDe(l.dados) !== tipoDe(dados())) throw erro(409, 'Essa versão é de ' + tipoDe(l.dados) + ' e a loja agora é ' + tipoDe(dados()) + ': não dá para voltar para ela.');
       const v = await publica(Number.isInteger(b.base) ? b.base : -1, limpa(l.dados), s, 'volta à versão ' + b.versao);
       return json(res, 200, { versao: v, dados: dados() });
     }
@@ -224,7 +228,9 @@ module.exports = function criaCardapio(ctx) {
     res.end(req.method === 'HEAD' ? undefined : l.dados);
   }
 
-  return { rota, foto, recarrega, dados, versao, confere };
+  // publicação feita pelo próprio sistema (cardápio modelo de uma empresa nova)
+  const publicaInterno = (d, por, nota) => publica(atual.versao, limpa(d), { nome: por }, nota);
+  return { rota, foto, recarrega, dados, versao, confere, publicaInterno };
 };
 module.exports.ESQUEMA = ESQUEMA;
 module.exports.confere = confere;

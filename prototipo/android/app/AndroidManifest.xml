@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="br.com.pizzariapereira.entregador">
+    package="app.entregador.delivery">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -12,8 +12,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- câmera: só para ler o QR Code do pareamento (pedida na hora, pela tela de início) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- usesCleartextTraffic: o protótipo roda na rede local em http; com o site em https pode sair -->
+    <!-- usesCleartextTraffic: empresas testando na rede local usam http; com todas em https pode sair -->
     <application
         android:label="@string/app_nome"
         android:icon="@mipmap/ic_launcher"

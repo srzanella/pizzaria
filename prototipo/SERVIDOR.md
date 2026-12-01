@@ -14,7 +14,7 @@ internet ──443/80──▶ Caddy (https automático) ──▶ site (Node) �
 |---|---|
 | Servidor (VPS) | Ubuntu Server 24.04 ou 26.04 LTS (ou Debian 12/13), 2 vCPU, 2 a 4 GB de RAM, 40 GB de SSD. Datacenter em São Paulo, se o provedor tiver. |
 | Domínio | `.com.br` no [registro.br](https://registro.br). |
-| DNS | Registro **A** do domínio (`@`) e do **www**, os dois com o IP do servidor. Se o servidor tiver IPv6, o **AAAA** também. |
+| DNS | Registro **A** do domínio (`@`) e do **www**, os dois com o IP do servidor. Se o servidor tiver IPv6, o **AAAA** também. **SaaS:** registros **A** de `admin.`, `grupo.` e `*.` (curinga) do domínio base com o mesmo IP. |
 | Firewall do provedor | Se o painel tiver um firewall próprio, libere as portas **22, 80 e 443** (TCP; a 443 também em UDP). |
 
 ## 2. Primeira vez (uns 15 minutos)
@@ -36,15 +36,19 @@ internet ──443/80──▶ Caddy (https automático) ──▶ site (Node) �
 
 4. **Publicar:**
    ```
-   node servidor/servidor.js publicar --dominio seudominio.com.br --apk 1.1
+   node servidor/servidor.js publicar --dominio seudominio.com.br --apk 2.0
    ```
    Na primeira vez ele:
    - cria `servidor/producao.env` (senha do banco, `CHAVE_SEGREDOS`, senha inicial do admin) e `CREDENCIAIS-SERVIDOR.md`;
-   - gera o site e o app do entregador já com o endereço `https://seudominio.com.br` (`--apk`; precisa do Docker aqui);
+   - gera o site e o app do entregador (`--apk`; precisa do Docker aqui). O app é um só para todas as empresas: o
+     endereço da empresa vem do QR Code do pareamento;
    - envia, monta, sobe, tira o certificado https e importa a base de endereços do IBGE;
    - confere de fora se o https está respondendo.
 
 5. **Entrar:** `https://seudominio.com.br/gestao`, usuário `admin`, senha do `CREDENCIAIS-SERVIDOR.md`.
+   **Portal gestor do SaaS:** `https://admin.DOMINIO_BASE` (usuário `admin`, senha na seção "Portal gestor" do mesmo
+   arquivo). Sem `--dominio-base`, o domínio base é o `--dominio` (empresas em `<empresa>.seudominio.com.br`). Quando o
+   produto tiver nome e domínio: `publicar --dominio-base produto.com.br --produto "Nome"` (veja SAAS.md).
 
 ## 3. Logo depois de publicar, na gestão
 
@@ -65,15 +69,18 @@ internet ──443/80──▶ Caddy (https automático) ──▶ site (Node) �
 | ver se está tudo no ar (site, certificado, containers, disco, cópias) | `node servidor/servidor.js status` |
 | ver o que o site está dizendo | `node servidor/servidor.js logs site` (ou `caddy`, `banco`, `backup`; `--seguir` para acompanhar) |
 | baixar a cópia mais recente do banco | `node servidor/servidor.js copia` (`--agora` faz uma antes) |
-| alguém esqueceu a senha da gestão | `node servidor/servidor.js senha <usuário>` (a senha nova vai para o `CREDENCIAIS-SERVIDOR.md`) |
+| alguém esqueceu a senha da gestão (Pereira) | `node servidor/servidor.js senha <usuário>` (a senha nova vai para o `CREDENCIAIS-SERVIDOR.md`) |
+| esqueceu a senha do portal gestor | `node servidor/servidor.js operador admin` (idem) |
+| criar, suspender ou cobrar empresas | portal gestor `https://admin.DOMINIO_BASE` (veja SAAS.md) |
 | desfazer a última publicação | `node servidor/servidor.js voltar` (rodar de novo desfaz o voltar) |
-| gerar o app do entregador de novo | `node servidor/servidor.js publicar --apk 1.2` (número maior que o anterior) |
+| gerar o app do entregador de novo | `node servidor/servidor.js publicar --apk 2.1` (número maior que o anterior) |
 | mudar o cardápio, preços, horários, promoções | gestão → **Cardápio e site** → editar → **Publicar no site** (vale na hora, sem `publicar`; o histórico de versões fica na aba Histórico). O `src/data.json` só vale enquanto ninguém publicou pela gestão |
 
 ## 5. Cópias de segurança do banco
 
-- Todo dia às 4h (Brasília) o serviço `backup` grava `/opt/pizzaria/backups/pizzaria-AAAA-MM-DD_HHMM.dump`, confere
-  o arquivo e guarda os últimos 14 dias. Cada `publicar` também tira uma cópia antes de trocar a versão
+- Todo dia às 4h (Brasília) o serviço `backup` grava um arquivo por banco em `/opt/pizzaria/backups/`:
+  `pizzaria-AAAA-MM-DD_HHMM.dump` (empresa nº 1, a Pereira), `saas-…` (controle: empresas, planos, faturas) e
+  `emp_<empresa>-…` (cada empresa criada pelo portal). Confere cada um e guarda os últimos 14 dias. Cada `publicar` também tira uma cópia antes de trocar a versão
   (`…-antes.dump`): se a versão nova estragar algo, é dela que se volta.
 - Uma vez por semana, rode `node servidor/servidor.js copia` e guarde o arquivo também fora do computador (nuvem,
   pen drive). Se o servidor sumir, é com ele que tudo volta.
@@ -85,6 +92,8 @@ internet ──443/80──▶ Caddy (https automático) ──▶ site (Node) �
   docker compose start site
   ```
   Num servidor novo: instale, publique uma vez e restaure a cópia do mesmo jeito (envie o arquivo com `scp`).
+  Outra empresa: troque `-d pizzaria` pelo banco dela (`-d emp_<empresa>` ou `-d saas`) e o arquivo correspondente.
+  O `copia` baixa só o da Pereira; os outros, com `scp pizzaria@IP:/opt/pizzaria/backups/<arquivo> .`
 
 ## 6. O que já vem protegido
 

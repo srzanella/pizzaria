@@ -6,12 +6,17 @@
  *
  *   node servidor/servidor.js chave                      cria a chave SSH deste computador e mostra a parte pública
  *   node servidor/servidor.js instalar root@IP            prepara um servidor novo (uma vez; Ubuntu ou Debian)
- *   node servidor/servidor.js publicar [pizzaria@IP] [--dominio pizzariapereira.com.br] [--sem-www] [--apk 1.1]
+ *   node servidor/servidor.js publicar [pizzaria@IP] [--dominio pizzariapereira.com.br] [--sem-www] [--apk 2.0]
+ *                                     [--dominio-base produto.com.br] [--produto "Nome do produto"]
  *                                                         gera o site, envia e reinicia (a primeira vez cria as senhas)
+ *                                                         --dominio: o da empresa nº 1 (Pereira); --dominio-base: o do
+ *                                                         SaaS (empresas em <empresa>.base, portal em admin.base); sem
+ *                                                         ele, vale o --dominio
  *   node servidor/servidor.js status                      site, containers, certificado, disco e últimas cópias
  *   node servidor/servidor.js logs [site|caddy|banco|backup] [--seguir]
  *   node servidor/servidor.js copia [--agora]             baixa a cópia mais recente do banco para backups/
- *   node servidor/servidor.js senha <usuário>             senha nova para alguém da equipe (grava em CREDENCIAIS-SERVIDOR.md)
+ *   node servidor/servidor.js senha <usuário>             senha nova para alguém da equipe da Pereira (grava em CREDENCIAIS-SERVIDOR.md)
+ *   node servidor/servidor.js operador <login>            senha nova para um operador do portal gestor (idem)
  *   node servidor/servidor.js voltar                      volta para a versão publicada antes desta
  *   node servidor/servidor.js pacote [--dominio …]        só monta o pacote em servidor/saida (para publicar à mão)
  *
@@ -35,10 +40,10 @@ const ENV_PROD = path.join(AQUI, 'producao.env');
 const CRED = path.join(RAIZ, 'CREDENCIAIS-SERVIDOR.md');
 const REMOTO = '/opt/pizzaria';
 const CHAVE_PADRAO = path.join(os.homedir(), '.ssh', 'pizzaria_servidor');
-const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js'];
+const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'loja.js', 'saas.js', 'temas.js', 'vitrine.js', 'push.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js', 'cardapio-lanches.js', 'precos-lanches.js'];
 
 /* ---------------- argumentos ---------------- */
-const COM_VALOR = new Set(['dominio', 'porta', 'chave', 'apk', 'usuario']);
+const COM_VALOR = new Set(['dominio', 'porta', 'chave', 'apk', 'usuario', 'dominio-base', 'produto']);
 const [cmd, ...resto] = process.argv.slice(2);
 const op = {}, pos = [];
 for (let i = 0; i < resto.length; i++) {
@@ -116,12 +121,12 @@ function gravaEnvProd(e) {
     '# Se perder a CHAVE_SEGREDOS, a senha do email salva na gestão precisa ser digitada de novo.',
     ''
   ];
-  const ordem = ['DOMINIO', 'POSTGRES_PASSWORD', 'CHAVE_SEGREDOS', 'ADMIN_SENHA_INICIAL', 'GOOGLE_CLIENT_ID', 'BACKUP_DIAS', 'BACKUP_HORA', 'PG_POOL'];
+  const ordem = ['DOMINIO', 'DOMINIO_BASE', 'PRODUTO_NOME', 'POSTGRES_PASSWORD', 'CHAVE_SEGREDOS', 'ADMIN_SENHA_INICIAL', 'OPERADOR_SENHA_INICIAL', 'GOOGLE_CLIENT_ID', 'BACKUP_DIAS', 'BACKUP_HORA', 'PG_POOL'];
   for (const k of ordem.concat(Object.keys(e).filter((k) => !ordem.includes(k)))) if (e[k] !== undefined) linhas.push(k + '=' + e[k]);
   fs.writeFileSync(ENV_PROD, linhas.join('\n') + '\n', { mode: 0o600 });
 }
 function criaEnvProd(dominio) {
-  const e = { DOMINIO: dominio || '', POSTGRES_PASSWORD: crypto.randomBytes(24).toString('hex'), CHAVE_SEGREDOS: crypto.randomBytes(32).toString('hex'), ADMIN_SENHA_INICIAL: senhaLegivel(4), GOOGLE_CLIENT_ID: '', BACKUP_DIAS: '14', BACKUP_HORA: '4' };
+  const e = { DOMINIO: dominio || '', POSTGRES_PASSWORD: crypto.randomBytes(24).toString('hex'), CHAVE_SEGREDOS: crypto.randomBytes(32).toString('hex'), ADMIN_SENHA_INICIAL: senhaLegivel(4), OPERADOR_SENHA_INICIAL: senhaLegivel(4), GOOGLE_CLIENT_ID: '', BACKUP_DIAS: '14', BACKUP_HORA: '4' };
   gravaEnvProd(e);
   console.log('Senhas do servidor criadas em servidor/producao.env.');
   return e;
@@ -140,6 +145,17 @@ function gravaCredenciais(e) {
     'senhas. Esqueceu a senha da gestão? `node servidor/servidor.js senha admin`.', ''
   ].join('\n'), { mode: 0o600 });
   console.log('Usuário e senha da gestão em CREDENCIAIS-SERVIDOR.md (não aparecem aqui).');
+}
+// portal gestor do SaaS: acesso do operador "admin" (uma vez, também para quem já tinha o arquivo de antes do SaaS)
+function gravaCredenciaisPortal(e) {
+  const atual = fs.existsSync(CRED) ? fs.readFileSync(CRED, 'utf8') : '';
+  if (atual.includes('## Portal gestor')) return;
+  const base = e.DOMINIO_BASE || e.DOMINIO;
+  fs.appendFileSync(CRED, ['', '## Portal gestor (SaaS)', '',
+    '- Endereço: https://admin.' + base, '- Usuário: `admin`', '- Senha inicial: `' + e.OPERADOR_SENHA_INICIAL + '`', '',
+    'No primeiro acesso o portal pede uma senha nova. Esqueceu? `node servidor/servidor.js operador admin`.',
+    'DNS: crie os registros A de admin.' + base + ', grupo.' + base + ' e *.' + base + ' para o IP do servidor.', ''].join('\n'), { mode: 0o600 });
+  console.log('Acesso ao portal gestor em CREDENCIAIS-SERVIDOR.md (não aparece aqui).');
 }
 // sem producao.env aqui, mas o servidor já tem um: traz de lá (as senhas do banco precisam ser as mesmas)
 function trazEnvRemoto(d) {
@@ -194,6 +210,10 @@ async function publicar() {
   let env = lerEnvProd() || trazEnvRemoto(d) || criaEnvProd(dominioNovo);
   if (dominioNovo && env.DOMINIO !== dominioNovo) { env.DOMINIO = dominioNovo; gravaEnvProd(env); console.log('Domínio: ' + dominioNovo); }
   if (!env.DOMINIO) falha('Falta o domínio: --dominio seudominio.com.br');
+  if (op['dominio-base']) { const b = String(op['dominio-base']).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, ''); if (!DOMINIO_OK.test(b)) falha('Domínio base inválido: ' + op['dominio-base']); env.DOMINIO_BASE = b; gravaEnvProd(env); }
+  if (op.produto) { env.PRODUTO_NOME = String(op.produto).replace(/[\r\n=]/g, ' ').trim().slice(0, 40); gravaEnvProd(env); }
+  if (!env.OPERADOR_SENHA_INICIAL) { env.OPERADOR_SENHA_INICIAL = senhaLegivel(4); gravaEnvProd(env); }
+  gravaCredenciaisPortal(env);
   gravaCredenciais(env);
   if (op['sem-www']) d.www = false; else if (op.www) d.www = true; else if (d.www === undefined) d.www = true;
   gravaDestino({ ssh: d.ssh, porta: d.porta, chave: d.chave || null, dominio: env.DOMINIO, www: d.www });
@@ -201,13 +221,10 @@ async function publicar() {
   passo('Gerando o site');
   roda(process.execPath, ['build.js']);
   if (op.apk) {
-    passo('Gerando o app do entregador para https://' + env.DOMINIO);
-    roda(process.execPath, [path.join('android', 'gerar-apk.js'), '--servidor', 'https://' + env.DOMINIO, '--versao', String(op.apk === true ? '1.1' : op.apk)]);
+    // um app para todas as empresas: o endereço vem do QR Code do pareamento, não vai dentro do app
+    passo('Gerando o app do entregador');
+    roda(process.execPath, [path.join('android', 'gerar-apk.js'), '--versao', String(op.apk === true ? '2.0' : op.apk)]);
   }
-  try {
-    const apk = JSON.parse(fs.readFileSync(path.join(RAIZ, 'dist', 'entregador.json'), 'utf8'));
-    if (apk.servidor !== 'https://' + env.DOMINIO) console.log('\x1b[33mAtenção: o app do entregador em dist/ abre ' + apk.servidor + '. Gere de novo com --apk 1.1 para abrir https://' + env.DOMINIO + '.\x1b[0m');
-  } catch (e) { if (fs.existsSync(path.join(RAIZ, 'dist', 'entregador.apk'))) console.log('\x1b[33mAtenção: não sei para qual endereço o app do entregador em dist/ foi gerado. Use --apk 1.1 para gerar com o domínio.\x1b[0m'); }
 
   passo('Montando o pacote');
   // base do IBGE: só na primeira vez (o servidor guarda em /opt/pizzaria/dados-ibge)
@@ -233,7 +250,9 @@ function montaPacote(env, www, levaZip) {
   const pac = path.join(tmp, 'pacote');
   fs.mkdirSync(path.join(pac, 'app', 'dist'), { recursive: true });
   for (const f of ARQUIVOS_APP) fs.copyFileSync(path.join(RAIZ, f), path.join(pac, 'app', f));
-  for (const f of fs.readdirSync(path.join(RAIZ, 'dist'))) if (/\.(html|apk)$/.test(f)) fs.copyFileSync(path.join(RAIZ, 'dist', f), path.join(pac, 'app', 'dist', f));
+  // tudo o que o build gera, com as subpastas: páginas, logos (marca/), templates (temas/), cardápios modelo (modelos/),
+  // service worker do aviso no celular (sw.js), peças da página do produto (produto/) e o app do entregador
+  fs.cpSync(path.join(RAIZ, 'dist'), path.join(pac, 'app', 'dist'), { recursive: true });
   for (const f of ['docker-compose.yml', 'backup.sh', 'atualiza.sh']) fs.copyFileSync(path.join(AQUI, f), path.join(pac, f));
   fs.writeFileSync(path.join(pac, 'Caddyfile'), caddyfile(env.DOMINIO, www));
   fs.copyFileSync(ENV_PROD, path.join(pac, '.env'));
@@ -269,7 +288,11 @@ function pacote() {
     'À mão, no servidor: mkdir -p /opt/pizzaria/.novo && tar -xzf pizzaria-pacote.tgz -C /opt/pizzaria/.novo && sh /opt/pizzaria/.novo/atualiza.sh');
 }
 function caddyfile(dominio, www) {
+  // HTTPS sob demanda: subdomínios das empresas, admin., grupo. e domínios próprios. O Caddy só pede certificado
+  // para o que o sistema confirma em /_caddy/permitido (empresas cadastradas no portal).
   return '# Gerado pelo servidor.js publicar. O Caddy tira e renova sozinho o certificado https (Let\'s Encrypt).\n' +
+    '{\n\ton_demand_tls {\n\t\task http://site:8080/_caddy/permitido\n\t}\n}\n\n' +
+    'https:// {\n\ttls {\n\t\ton_demand\n\t}\n\treverse_proxy site:8080\n\theader {\n\t\tStrict-Transport-Security "max-age=31536000"\n\t\t-Server\n\t}\n}\n\n' +
     dominio + ' {\n' +
     '\treverse_proxy site:8080\n' +
     '\theader {\n\t\tStrict-Transport-Security "max-age=31536000"\n\t\t-Server\n\t}\n' +
@@ -352,7 +375,18 @@ function voltar() {
   console.log('\nPronto. Para desfazer, rode "voltar" de novo (troca as duas versões).');
 }
 
-const COMANDOS = { chave, instalar, publicar, pacote, status, logs, copia, senha, voltar };
+function operador() {
+  const d = destinoObrigatorio();
+  const login = String(pos[0] || '').toLowerCase();
+  if (!LOGIN_OK.test(login)) falha('Use: node servidor/servidor.js operador <login>   (ex.: operador admin)');
+  const r = ssh(d, 'cd ' + REMOTO + ' && docker compose exec -T site node saas.js senha ' + login, { captura: true, tolera: true });
+  const m = (r.stdout || '').match(/: ([a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4})/);
+  if (!m) falha(((r.stdout || '') + (r.stderr || '')).trim() || 'Não deu para gerar a senha.');
+  fs.appendFileSync(CRED, '\n## Senha nova do operador `' + login + '` (' + new Date().toLocaleString('pt-BR') + ')\n\n`' + m[1] + '` · vale para um acesso: o portal pede uma senha nova ao entrar.\n', { mode: 0o600 });
+  console.log('✔ Senha nova do operador "' + login + '" gravada em CREDENCIAIS-SERVIDOR.md.');
+}
+
+const COMANDOS = { chave, instalar, publicar, pacote, status, logs, copia, senha, operador, voltar };
 if (!COMANDOS[cmd]) {
   const linhas = fs.readFileSync(__filename, 'utf8').split(/\r?\n/);
   console.log(linhas.slice(3, linhas.indexOf(' */')).map((l) => l.replace(/^ \* ?/, '')).join('\n'));

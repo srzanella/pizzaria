@@ -1,10 +1,12 @@
 /* App do entregador. Roda no navegador (/motoboy) e dentro do app Android (WebView).
-   No Android, window.PereiraNativo é a ponte com o serviço nativo de localização: ele segue mandando a posição com
-   a tela desligada e com o Waze/Maps abertos. No navegador, a posição só sai com esta tela aberta (Wake Lock). */
+   No Android, window.EntregadorNativo é a ponte com o serviço nativo de localização: ele segue mandando a posição com
+   a tela desligada e com o Waze/Maps abertos. No navegador, a posição só sai com esta tela aberta (Wake Lock).
+   O app Android é um só para todas as empresas: ele guarda o endereço da empresa lido no QR Code do pareamento
+   (/motoboy?parear=<código>) e abre esta página dela. PereiraNativo é o nome antigo da ponte (app até a versão 1.x). */
 (function () {
   'use strict';
   const LOJA = JSON.parse(document.getElementById('pp-loja').textContent);
-  const NATIVO = window.PereiraNativo || null;
+  const NATIVO = window.EntregadorNativo || window.PereiraNativo || null;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +17,7 @@
     const r = await fetch(url, { method: met, credentials: 'same-origin', cache: 'no-store', headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
     let j = null;
     try { j = await r.json(); } catch (e) { /* sem corpo */ }
-    if (!r.ok) { const e = new Error((j && j.erro) || 'Sem conexão com a pizzaria.'); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error((j && j.erro) || 'Sem conexão com a loja.'); e.status = r.status; throw e; }
     return j;
   }
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200); }
@@ -23,7 +25,7 @@
 
   const S = { eu: null, jornada: null, entregas: [], fonte: null, pos: null, ultimoEnvio: null, bateria: null, nativoEstado: null, conhecidas: null, relogio: null, audio: null, avisoGps: null };
   // o navegador só libera o GPS em https (ou localhost); na rede local por http, só o app Android rastreia
-  const SEM_HTTPS = 'Neste endereço (sem https) o navegador não libera o GPS. No Android, use o app; no iPhone, abra o endereço https da pizzaria.';
+  const SEM_HTTPS = 'Neste endereço (sem https) o navegador não libera o GPS. No Android, use o app; no iPhone, abra o endereço https da loja.';
   const rad = (g) => (g * Math.PI) / 180;
   function metros(a, b) { const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); }
   const distTxt = (m) => (m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m / 10) * 10 + ' m');
@@ -49,7 +51,7 @@
       const pt = { t: p.timestamp || Date.now(), lat: c.latitude, lng: c.longitude, precisao: c.accuracy, velocidade: c.speed, rumo: c.heading };
       W.fila.push(pt); if (W.fila.length > 600) W.fila.shift();
       S.pos = pt; S.avisoGps = null; atualizaInfo(); atualizaDistancias();
-    }, (er) => { if (er.code === 1) { toast('Permita a localização para a pizzaria acompanhar a entrega.'); avisoGps('Sem permissão de localização. Libere nas configurações do navegador.'); } }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
+    }, (er) => { if (er.code === 1) { toast('Permita a localização para a loja acompanhar a entrega.'); avisoGps('Sem permissão de localização. Libere nas configurações do navegador.'); } }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
     clearInterval(W.timer);
     W.timer = setInterval(enviaWeb, 1000);
     pedeTelaLigada();
@@ -97,18 +99,28 @@
     if (S.fonte) { S.fonte.close(); S.fonte = null; }
     $('#quem').textContent = 'Entregador';
     $('#rede').hidden = true;
-    $('#tela').innerHTML = '<section class="par"><div class="arte" aria-hidden="true">' + arteMoto() + '</div><h1>App do entregador</h1><p>Na gestão da ' + esc(LOJA.nome) + ', abra <b>Entregadores → Parear celular</b> e digite aqui o código de 6 números.</p>' +
+    $('#tela').innerHTML = '<section class="par"><div class="arte" aria-hidden="true">' + arteMoto() + '</div><h1>App do entregador</h1><p>Na gestão da ' + esc(LOJA.nome) + ', abra <b>Entregadores → Parear celular</b> e digite aqui o código de 6 números' + (NATIVO ? '' : ' (ou leia o QR Code com a câmera do celular)') + '.</p>' +
       '<div class="cod"><input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Código de 6 números"><div class="caixas" id="caixas" aria-hidden="true">' + '<span></span>'.repeat(6) + '</div></div>' +
       '<p class="erro-msg" id="erro" role="alert">' + esc(msg || '') + '</p><button type="button" class="b prim largo" id="parear">Entrar</button>' +
-      (NATIVO ? '<button type="button" class="b largo" id="servidor">Trocar o endereço da pizzaria</button>' : '<p style="font-size:13px">No Android, instale o app para rastrear com a tela desligada: <a href="/motoboy/app.apk">baixar o app</a>.</p>') + '</section>';
+      (NATIVO ? '<button type="button" class="b largo" id="servidor">Trocar de empresa</button>' : '<p style="font-size:13px">No Android, instale o app para rastrear com a tela desligada: <a href="/motoboy/app.apk">baixar o app</a>.</p>') + '</section>';
     const inp = $('#codigo');
     const desenha = () => { const v = inp.value; $$('#caixas span').forEach((s, i) => { s.textContent = v[i] || ''; s.classList.toggle('cheio', !!v[i]); s.classList.toggle('atual', document.activeElement === inp && i === Math.min(v.length, 5) && v.length < 6); }); };
     inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); $('#erro').textContent = ''; $('#caixas').classList.remove('erro'); desenha(); if (inp.value.length === 6) parear(); });
     inp.addEventListener('focus', desenha); inp.addEventListener('blur', desenha);
     $('#parear').addEventListener('click', parear);
-    if ($('#servidor')) $('#servidor').addEventListener('click', () => NATIVO.trocarServidor());
-    const m = location.hash.match(/parear=(\d{6})/);
-    if (m) { inp.value = m[1]; history.replaceState(null, '', location.pathname); desenha(); parear(); } else setTimeout(() => inp.focus(), 100);
+    if ($('#servidor')) $('#servidor').addEventListener('click', trocaEmpresa);
+    const cod = codigoNoEndereco();
+    if (cod) { inp.value = cod; history.replaceState(null, '', location.pathname); desenha(); parear(); } else setTimeout(() => inp.focus(), 100);
+  }
+  // código do QR Code da gestão (/motoboy?parear=…) ou do app Android (/motoboy#parear=…)
+  function codigoNoEndereco() { const m = (location.search + location.hash).match(/[?&#]parear=(\d{6})(?!\d)/); return m ? m[1] : ''; }
+  // app Android: desliga este celular da empresa (no servidor também) e volta para a tela de ler o QR Code
+  async function trocaEmpresa() {
+    if (!confirm('Trocar de empresa? A jornada termina e este celular deixa de estar pareado com ' + LOJA.nome + '.')) return;
+    desligaRastreio();
+    try { await api('POST', '/api/motoboy/sair', {}); } catch (er) { /* sem conexão: a gestão tira o acesso depois */ }
+    NATIVO.guardarToken('');
+    if (NATIVO.trocarEmpresa) NATIVO.trocarEmpresa(); else NATIVO.trocarServidor();
   }
   function descreveAparelho() {
     const ua = navigator.userAgent;
@@ -173,7 +185,7 @@
       (on ? '<svg class="anel" viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="105"/></svg><span class="tempo" id="tempo">0:00</span><small>segure para encerrar</small>'
         : '<svg class="liga" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><b>Iniciar<br>jornada</b>') + '</button>' +
       '<div class="jinfo" id="jinfo"></div></section>' +
-      '<h2 class="sec">Entregas <span class="n">' + S.entregas.length + '</span></h2><div id="lista">' + (S.entregas.length ? S.entregas.map(htmlEntrega).join('') : '<p class="vazia">Nenhuma entrega com você agora.<br>Quando a pizzaria passar uma, ela aparece aqui com um aviso sonoro.</p>') + '</div>';
+      '<h2 class="sec">Entregas <span class="n">' + S.entregas.length + '</span></h2><div id="lista">' + (S.entregas.length ? S.entregas.map(htmlEntrega).join('') : '<p class="vazia">Nenhuma entrega com você agora.<br>Quando a loja passar uma, ela aparece aqui com um aviso sonoro.</p>') + '</div>';
     ligaJornada();
     $$('[data-segura]').forEach(ligaEntregue);
     atualizaInfo(); atualizaDistancias();
@@ -233,7 +245,7 @@
       '<div class="acoes"><a class="b" href="' + esc(linkNavegar(x)) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg>Navegar</a>' +
       (fone ? '<a class="b" href="tel:' + fone + '" aria-label="Ligar para o cliente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg></a><a class="b" href="https://wa.me/55' + fone.replace(/^55/, '') + '" target="_blank" rel="noopener" aria-label="WhatsApp do cliente">Zap</a>' : '<span></span><span></span>') + '</div>' +
       (rua ? '<button type="button" class="b prim largo acao-principal" data-segura="entregue" data-id="' + x.id + '"><span class="enche"></span>Segure: entreguei</button>'
-        : '<button type="button" class="b prim largo acao-principal" data-acao="saiu" data-id="' + x.id + '">Peguei a pizza · saí para entrega</button>') + '</article>';
+        : '<button type="button" class="b prim largo acao-principal" data-acao="saiu" data-id="' + x.id + '">Peguei o pedido · saí para entrega</button>') + '</article>';
   }
 
   /* ---------- botões com "segure para confirmar" ---------- */
@@ -306,7 +318,7 @@
     if (!m.hidden) { m.hidden = true; return; }
     const nav = pref.get('nav', 'maps');
     m.innerHTML = '<button type="button" data-m="nav">Navegar com: <b>' + (nav === 'waze' ? 'Waze' : 'Google Maps') + '</b> (trocar)</button><button type="button" data-m="atualiza">Atualizar</button>' +
-      (S.eu ? '<button type="button" data-m="sair">Tirar este celular do app</button>' : '') + (NATIVO ? '<button type="button" data-m="servidor">Trocar o endereço da pizzaria</button>' : '') +
+      (S.eu ? '<button type="button" data-m="sair">Tirar este celular do app</button>' : '') + (NATIVO ? '<button type="button" data-m="servidor">Trocar de empresa</button>' : '') +
       '<small>' + esc(LOJA.nome) + (NATIVO && NATIVO.versao ? ' · app ' + esc(NATIVO.versao()) : ' · navegador') + '</small>';
     m.hidden = false; $('#menuB').setAttribute('aria-expanded', 'true');
   });
@@ -316,9 +328,9 @@
     $('#menu').hidden = true; $('#menuB').setAttribute('aria-expanded', 'false');
     if (b.dataset.m === 'nav') { pref.set('nav', pref.get('nav', 'maps') === 'waze' ? 'maps' : 'waze'); toast('Navegação: ' + (pref.get('nav') === 'waze' ? 'Waze' : 'Google Maps')); if (S.eu) desenha(); }
     else if (b.dataset.m === 'atualiza') carrega();
-    else if (b.dataset.m === 'servidor') NATIVO.trocarServidor();
+    else if (b.dataset.m === 'servidor') trocaEmpresa();
     else if (b.dataset.m === 'sair') {
-      if (!confirm('Tirar este celular do app? A jornada termina e vai precisar de um código novo da pizzaria.')) return;
+      if (!confirm('Tirar este celular do app? A jornada termina e vai precisar de um código novo da loja.')) return;
       desligaRastreio();
       try { await api('POST', '/api/motoboy/sair', {}); } catch (er) { /* já saiu */ }
       if (NATIVO) NATIVO.guardarToken('');
@@ -327,5 +339,5 @@
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('#menu, #menuB')) $('#menu').hidden = true; });
 
-  carrega();
+  if (codigoNoEndereco()) telaParear(); else carrega();
 })();

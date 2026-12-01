@@ -1,0 +1,67 @@
+{
+  "_sobre": "Seções do site e os campos que a equipe edita (portal → Aparência do site). 'tipos' = em que site aparece; 'fixa' = não sai nem muda de lugar; 'obrigatoria' = não desliga; 'extra' = seção nova, desenhada por src/site-tema.js. Títulos aceitam *ênfase* (vira o trecho destacado). padroes = o texto original de cada site.",
+  "secoes": [
+    { "id": "aviso", "nome": "Faixa de aviso", "extra": true, "tipos": ["pizzaria", "hamburgueria"], "ligadaPadrao": false,
+      "campos": [ { "k": "texto", "rotulo": "Aviso (ex.: fechados no feriado)", "tipo": "texto", "max": 160 } ],
+      "padroes": { "pizzaria": { "texto": "" }, "hamburgueria": { "texto": "" } } },
+    { "id": "hero", "nome": "Topo", "fixa": true, "obrigatoria": true, "tipos": ["pizzaria", "hamburgueria"],
+      "variantes": [ ["ilustracao", "Desenho animado"], ["foto", "Foto grande"] ],
+      "campos": [
+        { "k": "selo", "rotulo": "Selo acima do título", "tipo": "texto", "max": 120 },
+        { "k": "titulo", "rotulo": "Título (use *asteriscos* no trecho destacado)", "tipo": "titulo", "max": 90 },
+        { "k": "texto", "rotulo": "Frase abaixo do título", "tipo": "longo", "max": 220 },
+        { "k": "botao", "rotulo": "Botão principal", "tipo": "texto", "max": 32 },
+        { "k": "botao2", "rotulo": "Botão secundário", "tipo": "texto", "max": 32 },
+        { "k": "foto", "rotulo": "Foto do topo (variante Foto grande)", "tipo": "foto" }
+      ],
+      "padroes": {
+        "pizzaria": { "selo": "", "titulo": "Monte do seu jeito. *A gente assa.*", "texto": "", "botao": "Montar minha pizza", "botao2": "Ver combos do dia" },
+        "hamburgueria": { "selo": "", "titulo": "Lanche do seu jeito. *Na hora.*", "texto": "", "botao": "Escolher meu lanche", "botao2": "Ver combos" }
+      } },
+    { "id": "faixa", "nome": "Faixa de sabores", "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "bordao", "rotulo": "Bordão entre os nomes", "tipo": "texto", "max": 40 } ],
+      "padroes": { "pizzaria": { "bordao": "" }, "hamburgueria": { "bordao": "" } } },
+    { "id": "promocoes", "nome": "Combos e promoções", "tipos": ["pizzaria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 260 } ],
+      "padroes": { "pizzaria": { "eyebrow": "Combos e promoções", "titulo": "Juntou a turma? Tem combo.", "texto": "Clique em um combo e ele vai pro pedido já montado. Quer trocar o sabor? Edite no carrinho. O desconto aplica sozinho." } } },
+    { "id": "combos", "nome": "Combos", "tipos": ["hamburgueria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 260 } ],
+      "padroes": { "hamburgueria": { "eyebrow": "Combos", "titulo": "Lanche, porção e bebida. Preço fechado.", "texto": "Escolha o lanche do combo, ajuste do seu jeito e complete com o acompanhamento e a bebida." } } },
+    { "id": "montador", "nome": "Montador de pizza", "obrigatoria": true, "tipos": ["pizzaria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 260 } ],
+      "padroes": { "pizzaria": { "eyebrow": "O montador", "titulo": "Escolha, veja e mande pro forno.", "texto": "Meio a meio cobra pelo sabor mais caro. A pizza ao lado mostra exatamente o que você está montando." } } },
+    { "id": "cardapio", "nome": "Cardápio", "obrigatoria": true, "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 260 } ],
+      "padroes": {
+        "pizzaria": { "eyebrow": "Cardápio completo", "titulo": "Todos os sabores da casa.", "texto": "Toque num sabor para levar ao montador. Preços de broto (25 cm) e grande." },
+        "hamburgueria": { "eyebrow": "Cardápio", "titulo": "Escolha, personalize, peça.", "texto": "Toque no lanche para tirar ingredientes, pôr adicionais e escolher o ponto da carne." }
+      } },
+    { "id": "entrega", "nome": "Entrega", "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 } ],
+      "padroes": { "pizzaria": { "eyebrow": "Entrega" }, "hamburgueria": { "eyebrow": "Entrega" } } },
+    { "id": "sobre", "nome": "Sobre a casa", "extra": true, "tipos": ["pizzaria", "hamburgueria"], "ligadaPadrao": false,
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "História", "tipo": "longo", "max": 1200 }, { "k": "foto", "rotulo": "Foto (opcional)", "tipo": "foto" } ],
+      "padroes": { "pizzaria": { "eyebrow": "Nossa história", "titulo": "Feita por quem ama pizza.", "texto": "" }, "hamburgueria": { "eyebrow": "Nossa história", "titulo": "Feito por quem ama lanche.", "texto": "" } } },
+    { "id": "galeria", "nome": "Galeria de fotos", "extra": true, "tipos": ["pizzaria", "hamburgueria"], "ligadaPadrao": false,
+      "campos": [ { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "fotos", "rotulo": "Fotos (até 8)", "tipo": "fotos", "max": 8 } ],
+      "padroes": { "pizzaria": { "titulo": "Direto do nosso forno." }, "hamburgueria": { "titulo": "Direto da nossa chapa." } } },
+    { "id": "depoimentos", "nome": "Depoimentos", "extra": true, "tipos": ["pizzaria", "hamburgueria"], "ligadaPadrao": false,
+      "campos": [ { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "itens", "rotulo": "Depoimentos (até 6)", "tipo": "depoimentos", "max": 6 } ],
+      "padroes": { "pizzaria": { "titulo": "Quem prova, volta." }, "hamburgueria": { "titulo": "Quem prova, volta." } } },
+    { "id": "instagram", "nome": "Instagram", "extra": true, "tipos": ["pizzaria", "hamburgueria"], "ligadaPadrao": false,
+      "campos": [ { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 200 } ],
+      "padroes": { "pizzaria": { "titulo": "Siga a gente no Instagram.", "texto": "Novidades, sabores da semana e bastidores do forno." }, "hamburgueria": { "titulo": "Siga a gente no Instagram.", "texto": "Lançamentos, combos da semana e bastidores da chapa." } } },
+    { "id": "faq", "nome": "Perguntas frequentes", "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "eyebrow", "rotulo": "Rótulo", "tipo": "texto", "max": 40 }, { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "perguntas", "rotulo": "Perguntas extras (entram depois das automáticas)", "tipo": "perguntas", "max": 12 } ],
+      "padroes": { "pizzaria": { "eyebrow": "Dúvidas", "titulo": "Antes de pedir." }, "hamburgueria": { "eyebrow": "Dúvidas", "titulo": "Antes de pedir." } } },
+    { "id": "final", "nome": "Chamada final", "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "titulo", "rotulo": "Título", "tipo": "titulo", "max": 80 }, { "k": "texto", "rotulo": "Texto", "tipo": "longo", "max": 220 }, { "k": "botao", "rotulo": "Botão", "tipo": "texto", "max": 32 } ],
+      "padroes": {
+        "pizzaria": { "titulo": "Bateu a fome? *Monta a sua.*", "texto": "Escolhe, vê como fica e manda. A gente responde no WhatsApp confirmando o pedido.", "botao": "Montar minha pizza" },
+        "hamburgueria": { "titulo": "Bateu a fome? *Monta o seu.*", "texto": "Escolhe, ajusta, vê como fica e manda. A gente responde no WhatsApp confirmando o pedido.", "botao": "Escolher meu lanche" }
+      } },
+    { "id": "rodape", "nome": "Rodapé", "fixa": true, "obrigatoria": true, "tipos": ["pizzaria", "hamburgueria"],
+      "campos": [ { "k": "historia", "rotulo": "Quem faz (uma ou duas frases)", "tipo": "longo", "max": 400 } ],
+      "padroes": { "pizzaria": { "historia": "" }, "hamburgueria": { "historia": "" } } }
+  ]
+}

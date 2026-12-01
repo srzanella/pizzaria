@@ -1,0 +1,12 @@
+[
+  { "p": "Preciso entender de site para usar?", "r": "Não. A gente cria a sua loja com o cardápio e o visual, e você recebe o endereço pronto. O dia a dia é pela gestão, no celular ou no computador." },
+  { "p": "Como o pedido chega para mim?", "r": "O cliente monta o pedido no site e ele chega prontinho no WhatsApp da loja: itens, endereço, forma de pagamento e troco. Ao mesmo tempo, aparece na gestão, ao vivo, com aviso." },
+  { "p": "Vocês cobram comissão por pedido?", "r": "Não. Você paga a mensalidade do plano e pronto: vendeu mais, o lucro é todo seu." },
+  { "p": "Funciona para hamburgueria?", "r": "Funciona. No site de lanche, o cliente tira ingrediente, põe adicional, escolhe o ponto da carne e monta combo. E o lanche aparece desenhado em camadas, do jeito que ele pediu." },
+  { "p": "Meus clientes precisam baixar aplicativo?", "r": "Não. O site abre direto no navegador do celular, rapidinho. Quem tem aplicativo é o entregador (Android), para a loja e o cliente verem a entrega andando no mapa." },
+  { "p": "Quem atualiza o cardápio?", "r": "Você, pela gestão: preço, sabor novo, item esgotado e horário. A mudança aparece no site na hora." },
+  { "p": "Dá para mudar o visual depois?", "r": "Dá. São 20 templates, e a nossa equipe troca o template, as seções e os textos quando você pedir, sem perder o cardápio nem os pedidos." },
+  { "p": "Posso usar o meu próprio domínio?", "r": "Pode, nos planos com domínio próprio (como www.suapizzaria.com.br). Sem ele, a loja fica num endereço nosso, com o seu nome." },
+  { "p": "Tenho mais de uma loja. Funciona?", "r": "Funciona: cada loja tem o seu site e a sua gestão, e o dono vê todas num painel só, com uma fatura para o grupo." },
+  { "p": "Posso testar antes?", "r": "Pode: abra a gestão por dentro e monte uma pizza no site de exemplo, aqui nesta página. [[teste:E toda loja nova começa com {n} dias de teste grátis.]]" }
+]

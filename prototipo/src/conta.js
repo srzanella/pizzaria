@@ -3,6 +3,9 @@
    (artifact, hospedagem estática) o botão de entrar nem aparece. O app.js passa o contexto em ContaPP.iniciar(). */
 (function () {
   'use strict';
+  // empresa do SaaS: na hamburgueria os textos falam de lanche e da lanchonete (pp-empresa, posto pelo servidor)
+  const LANCHE = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent).tipo === 'hamburgueria'; } catch (e) { return false; } })();
+  const LOJA_TXT = LANCHE ? 'lanchonete' : 'pizzaria';
   let C = null;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -11,7 +14,16 @@
   const anima = () => !!(C && C.anima);
   const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
   const inicial = (n) => (primeiro(n)[0] || '?').toUpperCase();
-  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
+  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: LANCHE ? 'Na chapa' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
+  // lanche desenhado em camadas (o mesmo do acompanhamento), para quando o site não manda um desenho
+  const BURGER = '<svg viewBox="-80 -60 160 120" aria-hidden="true"><path d="M-54 22h108a7 7 0 0 1-7 12H-47a7 7 0 0 1-7-12z" fill="#D69440"/><rect x="-58" y="5" width="116" height="18" rx="9" fill="#5E2E16"/><path d="M-56 4h112l-9 13-9-8-11 12-10-11-12 12-11-11-11 11-11-12-10 11-11-12-7 8z" fill="#F4C430"/>' +
+    '<path d="M-60 -2c8-7 14 5 22-1s14 6 22-1 14 6 22-1 14 6 22-1 13 5 22-1v8H-60z" fill="#4FA83D"/><rect x="-44" y="-9" width="36" height="8" rx="4" fill="#D63A2B"/><rect x="6" y="-9" width="36" height="8" rx="4" fill="#D63A2B"/>' +
+    '<path d="M-56 -8C-56 -46 56 -46 56 -8z" fill="#E2A24C"/><g fill="#FBEBC7"><ellipse cx="-24" cy="-28" rx="3" ry="1.7"/><ellipse cx="-6" cy="-34" rx="3" ry="1.7"/><ellipse cx="14" cy="-30" rx="3" ry="1.7"/><ellipse cx="30" cy="-22" rx="3" ry="1.7"/></g></svg>';
+  const ICO_END = {
+    Casa: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20h-5.5v-5h-5v5H4z"/></svg>',
+    Trabalho: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V6.2a1.7 1.7 0 0 1 1.7-1.7h2.6A1.7 1.7 0 0 1 15 6.2V8M3.5 13h17"/></svg>',
+    pino: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>'
+  };
   async function api(met, url, corpo) {
     const r = await fetch(url, { method: met, credentials: 'same-origin', cache: 'no-store', headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
     let j = null;
@@ -110,7 +122,7 @@
         '<form class="ct-form" id="ctFormNovo" novalidate><label class="campo-rot">Como podemos te chamar?<input class="campo" id="ctNome" data-foco autocomplete="name" maxlength="80" value="' + esc(K.envio && K.envio.nome || '') + '"></label>' +
         (porFone ? '<label class="campo-rot">Seu email<input class="campo" id="ctEmail" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" value="' + esc(K.envio && K.envio.email || '') + '"></label><p class="ct-fixo">Celular: <b>' + esc(K.novo.fone) + '</b></p>'
           : '<label class="campo-rot">Celular (WhatsApp) com DDD<input class="campo num" id="ctFone" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" value="' + esc(K.envio && K.envio.fone || '') + '"></label><p class="ct-fixo">Email: <b>' + esc(K.novo.email) + '</b></p>') +
-        '<label class="ct-check"><input type="checkbox" id="ctOfertas"' + (K.envio && K.envio.ofertas ? ' checked' : '') + '><span>Quero receber promoções da pizzaria por email</span></label>' +
+        '<label class="ct-check"><input type="checkbox" id="ctOfertas"' + (K.envio && K.envio.ofertas ? ' checked' : '') + '><span>Quero receber promoções da ' + LOJA_TXT + ' por email</span></label>' +
         '<p class="ct-erro" id="ctErro" role="alert"></p><button class="btn btn-verde ct-largo" type="submit">Enviar código <span class="seta" aria-hidden="true">→</span></button></form>' +
         '<p class="ct-nota">Usamos seus dados só para os seus pedidos e, se você deixar, para promoções. Dá para excluir a conta quando quiser.</p>';
     },
@@ -120,16 +132,16 @@
       '<p class="ct-erro" id="ctErro" role="alert"></p><button class="btn btn-verde ct-largo" type="button" data-ct="confirmar">Entrar</button>' +
       '<p class="ct-nota"><button type="button" class="link-acao" data-ct="reenviar" id="ctReenviar" disabled>Reenviar o código</button> · não chegou? Olhe também o spam e as promoções.</p>',
     ok: () => '<div class="ct-ok" aria-hidden="true"><svg viewBox="0 0 120 120"><circle class="ct-ok-anel" cx="60" cy="60" r="50"/><path class="ct-ok-check" d="M37 62 52 77 84 44"/></svg><span class="ct-ok-av">' + esc(inicial(K.conta && K.conta.nome)) + '</span>' +
-      Array.from({ length: 14 }, (_, i) => '<i class="ct-conf" style="--a:' + Math.round(i * 360 / 14 + (i % 2) * 9) + 'deg;--d:' + (62 + (i % 3) * 16) + 'px;--c:' + ['#C1121F', '#0F4D23', '#C8952E', '#E2632B'][i % 4] + '"></i>').join('') + '</div>' +
+      Array.from({ length: 14 }, (_, i) => '<i class="ct-conf" style="--a:' + Math.round(i * 360 / 14 + (i % 2) * 9) + 'deg;--d:' + (62 + (i % 3) * 16) + 'px;--c:' + ['var(--tomate)', 'var(--verde)', 'var(--ouro)', 'var(--tomate)'][i % 4] + '"></i>').join('') + '</div>' +
       '<h2 id="contaTit">Olá, ' + esc(primeiro(K.conta && K.conta.nome) || 'tudo certo') + '!</h2><p class="ct-sub">' + (K.vinculados ? 'Você entrou, e ' + (K.vinculados === 1 ? 'o pedido que fez neste aparelho já está' : 'os ' + K.vinculados + ' pedidos que fez neste aparelho já estão') + ' na sua conta.' : 'Você entrou. Seus endereços e pedidos ficam guardados aqui.') + '</p>',
-    fone: () => '<div class="ct-arte pequena" aria-hidden="true">' + arteOla() + '</div><h2 id="contaTit">Qual o seu WhatsApp?</h2><p class="ct-sub">Para a pizzaria falar com você sobre o pedido. Também serve para entrar sem o Google.</p>' +
+    fone: () => '<div class="ct-arte pequena" aria-hidden="true">' + arteOla() + '</div><h2 id="contaTit">Qual o seu WhatsApp?</h2><p class="ct-sub">Para a ' + LOJA_TXT + ' falar com você sobre o pedido. Também serve para entrar sem o Google.</p>' +
       '<form class="ct-form" id="ctFormFone" novalidate><label class="campo-rot">Celular com DDD<input class="campo num" id="ctFone" data-foco inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999"></label><p class="ct-erro" id="ctErro" role="alert"></p>' +
       '<button class="btn btn-verde ct-largo" type="submit">Salvar</button><button class="btn btn-ghost ct-largo" type="button" data-ct="depois">Depois</button></form>',
     conta: () => {
       const c = K.conta || {};
       return '<div class="ct-perfil"><span class="ct-av" aria-hidden="true">' + esc(inicial(c.nome)) + '</span><div><h2 id="contaTit">Olá, ' + esc(primeiro(c.nome) || 'cliente') + '</h2><small>' + esc(c.email) + (c.google ? ' · Google' : '') + '</small></div></div>' +
-        '<div class="ct-abas" role="tablist">' + [['pedidos', 'Pedidos'], ['enderecos', 'Endereços'], ['dados', 'Meus dados']].map(([id, n]) => '<button type="button" role="tab" data-aba="' + id + '" aria-selected="' + (K.aba === id) + '">' + n + '</button>').join('') + '</div>' +
-        '<div class="ct-aba" id="ctAba" role="tabpanel"></div>';
+        '<div class="ct-abas" role="tablist" aria-label="Minha conta">' + [['pedidos', 'Pedidos'], ['enderecos', 'Endereços'], ['dados', 'Meus dados']].map(([id, n]) => '<button type="button" role="tab" id="ctTab-' + id + '" aria-controls="ctAba" data-aba="' + id + '" aria-selected="' + (K.aba === id) + '" tabindex="' + (K.aba === id ? '0' : '-1') + '">' + n + '</button>').join('') + '</div>' +
+        '<div class="ct-aba" id="ctAba" role="tabpanel" aria-labelledby="ctTab-' + K.aba + '" tabindex="0"></div>';
     }
   };
   const APOS = {
@@ -178,15 +190,19 @@
 
   /* ---------- ilustrações ---------- */
   function arteEntrar() {
+    const comida = LANCHE ? '<g transform="translate(110 50)"><g class="ct-a-pula">' + BURGER.replace(/^<svg[^>]*>/, '<svg x="-26" y="-20" width="52" height="40" viewBox="-80 -60 160 120" style="width:52px;height:40px">') + '</g></g>'
+      : '<g transform="translate(110 50)"><g class="ct-a-pz"><circle r="21" fill="#E3A85A" stroke="#B9783A" stroke-width="2"/><circle r="16" fill="#C93F20"/><circle cx="-6" cy="-5" r="3" fill="#F1C766"/><circle cx="6" cy="-2" r="3" fill="#F1C766"/><circle cx="-1" cy="7" r="3" fill="#F1C766"/></g></g>';
     return '<svg viewBox="0 0 220 120"><ellipse cx="110" cy="108" rx="78" ry="7" fill="#2B1A0E" opacity=".08"/>' +
-      '<g class="ct-a-cel"><rect x="72" y="8" width="76" height="98" rx="14" fill="#1E1B16"/><rect x="78" y="18" width="64" height="80" rx="8" fill="#FBF4E6"/>' +
-      '<g transform="translate(110 50)"><g class="ct-a-pz"><circle r="21" fill="#E3A85A" stroke="#B9783A" stroke-width="2"/><circle r="16" fill="#C93F20"/><circle cx="-6" cy="-5" r="3" fill="#F1C766"/><circle cx="6" cy="-2" r="3" fill="#F1C766"/><circle cx="-1" cy="7" r="3" fill="#F1C766"/></g></g>' +
+      '<g class="ct-a-cel"><rect x="72" y="8" width="76" height="98" rx="14" fill="#1E1B16"/><rect x="78" y="18" width="64" height="80" rx="8" fill="#FBF4E6"/>' + comida +
       '<rect x="88" y="80" width="44" height="10" rx="5" fill="#0F4D23"/></g>' +
       '<g transform="translate(166 30)"><g class="ct-a-coracao"><path d="M0 6 C0 -2 10 -4 12 3 C14 -4 24 -2 24 6 C24 14 12 20 12 22 C12 20 0 14 0 6Z" fill="#C1121F"/></g></g>' +
       '<g transform="translate(22 44)"><g class="ct-a-casa"><path d="M4 18 L20 4 L36 18 V40 H4Z" fill="#F1DDAE" stroke="#B9783A" stroke-width="2.5" stroke-linejoin="round"/><rect x="15" y="26" width="10" height="14" fill="#0F4D23"/></g></g></svg>';
   }
+  // mão acenando, desenhada (sem emoji)
   function arteOla() {
-    return '<svg viewBox="0 0 120 70"><g class="ct-a-mao" transform="translate(60 38)"><circle r="26" fill="#F1DDAE"/><text y="10" text-anchor="middle" font-size="30">👋</text></g></svg>';
+    return '<svg viewBox="0 0 120 70"><g class="ct-a-mao" transform="translate(60 38)"><circle r="26" fill="#F1DDAE"/>' +
+      '<g class="ct-mao" fill="#F4C59A" stroke="#C98B5E" stroke-width="1.4" stroke-linejoin="round"><rect x="-8.5" y="-17" width="5" height="20" rx="2.5"/><rect x="-3" y="-20" width="5" height="22" rx="2.5"/><rect x="2.5" y="-18" width="5" height="20" rx="2.5"/><rect x="8" y="-13.5" width="4.6" height="16" rx="2.3"/>' +
+      '<path d="M-9.5 -2h22.5v7c0 6.5-4.6 11-11.2 11-5.6 0-8.6-2.6-11.2-6.6l-5.2-8.2c-1.2-1.9 1.1-4 2.9-2.6l2.2 1.8z"/></g></g></svg>';
   }
   function arteEnvelope() {
     return '<svg viewBox="0 0 220 120"><ellipse cx="110" cy="110" rx="70" ry="6" fill="#2B1A0E" opacity=".08"/>' +
@@ -278,43 +294,55 @@
   function entrou(j) {
     ocupa(false);
     K.conta = j.conta; K.vinculados = j.vinculados || 0; K.pedidos = null; K.contato = ''; K.envio = null; K.novo = null;
-    try { navigator.vibrate && navigator.vibrate(40); } catch (e) { /* sem vibração */ }
+    if (window.PPEfeitos) PPEfeitos.vibra(40);
     vai('ok', 0);
   }
 
   /* ======================= Minha conta ======================= */
-  function desenhaAba() {
+  function desenhaAba(trocou) {
     const box = $('#ctAba');
     if (!box) return;
-    $$('#conta [data-aba]').forEach((b) => b.setAttribute('aria-selected', b.dataset.aba === K.aba));
+    $$('#conta [data-aba]').forEach((b) => { const s = b.dataset.aba === K.aba; b.setAttribute('aria-selected', String(s)); b.tabIndex = s ? 0 : -1; });
+    box.setAttribute('aria-labelledby', 'ctTab-' + K.aba);
     if (K.aba === 'pedidos') abaPedidos(box);
     else if (K.aba === 'enderecos') abaEnderecos(box);
     else abaDados(box);
+    if (trocou && anima()) box.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
   }
   const dataPedido = (iso) => { const d = new Date(iso); const t = d.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) + ' · ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
   const resumo = (p) => (p.itens || []).map((i) => i.qtd + 'x ' + (i.tipo === 'pizza' ? i.nome + (i.detalhe ? ' (' + i.detalhe.split(' · ')[0] + ')' : '') : i.nome)).join(' · ');
+  // o desenho do pedido: a pizza como foi pedida; na hamburgueria, o lanche que o site desenha
   function pizzaDo(p) {
+    if (LANCHE) {
+      try {
+        // o lanche como foi pedido (lanches.js: desenhoPedido), com os itens deste aparelho quando houver (completos)
+        const s = C.desenhoPedido ? C.desenhoPedido(p && p.token ? Object.assign({}, p, { itens: itensParaRepetir(p) }) : p) : C.miniSVG ? C.miniSVG(p) : '';
+        if (/^\s*<svg/.test(s)) return s;
+      } catch (e) { /* sem desenho */ }
+      return BURGER;
+    }
     const pz = (p.itens || []).find((i) => i.tipo === 'pizza' && i.sabores && i.sabores.length);
     try { if (pz && C.miniSVG) return C.miniSVG({ sabores: pz.sabores.filter((s) => C.temSabor(s)), tamanho: pz.tamanho || 'grande', borda: pz.borda || 'sem' }); } catch (e) { /* sabor que saiu do cardápio */ }
     return '<svg viewBox="-60 -60 120 120" aria-hidden="true"><circle r="56" fill="#E3A85A"/><circle r="46" fill="#C93F20"/><circle r="40" fill="#F1C766" opacity=".85"/></svg>';
   }
+  const esqueleto = () => '<div class="ct-carregando-lista" role="status"><span class="ct-so-leitor">Buscando seus pedidos…</span>' + '<div class="ct-esqueleto" aria-hidden="true"><i class="ct-e-pz"></i><div><i></i><i></i><i></i></div></div>'.repeat(3) + '</div>';
   async function abaPedidos(box) {
     if (!K.pedidos || Date.now() - K.pedidosEm > 30000) {
-      box.innerHTML = '<p class="ct-carregando">Buscando seus pedidos…</p>';
+      box.innerHTML = esqueleto();
       try { K.pedidos = (await api('GET', '/api/conta/pedidos')).pedidos; K.pedidosEm = Date.now(); }
       catch (e) { if (e.status === 401) { K.conta = null; desenhaBotao(); vai('inicio'); return; } box.innerHTML = '<p class="ct-erro">' + esc(e.message) + '</p>'; return; }
       if (K.aba !== 'pedidos' || !document.contains(box)) return;
     }
     const l = K.pedidos;
     if (!l.length) {
-      box.innerHTML = '<div class="ct-vazio"><div class="ct-vazio-pz">' + pizzaDo({}) + '</div><b>Nenhum pedido ainda</b><p>Os pedidos que você fizer entrando na conta aparecem aqui, prontos para pedir de novo.</p><button type="button" class="btn btn-verde" data-ct="montar">Montar minha pizza</button></div>';
+      box.innerHTML = '<div class="ct-vazio"><div class="ct-vazio-pz">' + pizzaDo({}) + '</div><b>Nenhum pedido ainda</b><p>Os pedidos que você fizer entrando na conta aparecem aqui, prontos para pedir de novo.</p><button type="button" class="btn btn-verde" data-ct="montar">' + (LANCHE ? 'Ver o cardápio' : 'Montar minha pizza') + '</button></div>';
       return;
     }
     box.innerHTML = '<ul class="ct-peds">' + l.map((p, i) => {
       const andamento = !['concluido', 'cancelado'].includes(p.status);
-      return '<li class="ct-ped' + (andamento ? ' andamento' : '') + '"><div class="ct-ped-pz">' + pizzaDo(p) + '</div><div class="ct-ped-info"><div class="ct-ped-l1"><b>' + esc(dataPedido(p.criadoEm)) + '</b><span class="ct-st st-' + esc(p.status) + '">' + esc(NOME_STATUS[p.status] || p.status) + '</span></div>' +
+      return '<li class="ct-ped' + (andamento ? ' andamento' : '') + '"><div class="ct-ped-pz' + (LANCHE ? ' ct-pz-lanche' : '') + '">' + pizzaDo(p) + '</div><div class="ct-ped-info"><div class="ct-ped-l1"><b>' + esc(dataPedido(p.criadoEm)) + '</b><span class="ct-st st-' + esc(p.status) + '">' + esc(NOME_STATUS[p.status] || p.status) + '</span></div>' +
         '<p>' + esc(resumo(p)) + '</p><small>' + esc(p.codigo) + ' · ' + brl(p.total) + ' · ' + (p.modo === 'entrega' ? 'Entrega' + (p.endereco && p.endereco.bairro ? ' no ' + esc(p.endereco.bairro) : '') : 'Retirada') + '</small>' +
-        '<div class="ct-ped-acoes"><button type="button" class="btn btn-verde ct-denovo" data-ct="denovo" data-i="' + i + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15m0 5v-5h5"/></svg>Pedir de novo</button>' +
+        '<div class="ct-ped-acoes"><button type="button" class="btn btn-verde ct-denovo" data-ct="denovo" data-i="' + i + '" aria-label="Pedir de novo o pedido ' + esc(p.codigo) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15m0 5v-5h5"/></svg>Pedir de novo</button>' +
         (andamento ? '<a class="btn btn-ghost" href="#acompanhar/' + esc(p.token) + '" data-ct="acompanhar">Acompanhar</a>' : '') + '</div></div></li>';
     }).join('') + '</ul>';
     if (anima()) $$('.ct-ped', box).forEach((el, i) => el.animate([{ transform: 'translateY(14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: 40 + i * 55, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'backwards' }));
@@ -322,7 +350,7 @@
   function textoEndereco(e) { return [[e.rua, e.numero].filter(Boolean).join(', '), e.compl, e.bairro].filter(Boolean).join(' · '); }
   function abaEnderecos(box) {
     const l = (K.conta && K.conta.enderecos) || [];
-    box.innerHTML = l.length ? '<ul class="ct-ends">' + l.map((e, i) => '<li><span class="ct-end-ico" aria-hidden="true">' + (e.apelido === 'Trabalho' ? '💼' : e.apelido === 'Casa' ? '🏠' : '📍') + '</span><div><b>' + esc(textoEndereco(e)) + '</b><small>' + esc((e.cidade || '').replace('/', ' - ')) + (e.km != null ? ' · ' + String(e.km).replace('.', ',') + ' km da pizzaria' : '') + '</small>' +
+    box.innerHTML = l.length ? '<ul class="ct-ends">' + l.map((e, i) => '<li><span class="ct-ico" aria-hidden="true">' + (ICO_END[e.apelido] || ICO_END.pino) + '</span><div><b>' + esc(textoEndereco(e)) + '</b><small>' + esc((e.cidade || '').replace('/', ' - ')) + (e.km != null ? ' · ' + String(e.km).replace('.', ',') + ' km da ' + LOJA_TXT : '') + '</small>' +
       '<div class="ct-apelidos">' + ['Casa', 'Trabalho'].map((a) => '<button type="button" class="chip" data-ct="apelido" data-i="' + i + '" data-v="' + a + '" aria-pressed="' + (e.apelido === a) + '">' + a + '</button>').join('') + '</div></div><button type="button" class="ct-tira" data-ct="tira-end" data-i="' + i + '" aria-label="Remover este endereço">×</button></li>').join('') + '</ul>' +
       '<p class="ct-nota">Os endereços entram aqui sozinhos quando você faz um pedido para entrega.</p>'
       : '<div class="ct-vazio"><b>Nenhum endereço salvo</b><p>Quando você fizer um pedido para entrega, o endereço fica guardado aqui para a próxima.</p></div>';
@@ -332,7 +360,7 @@
     box.innerHTML = '<form class="ct-form" id="ctFormDados" novalidate><label class="campo-rot">Nome<input class="campo" id="ctDNome" autocomplete="name" maxlength="80" value="' + esc(c.nome) + '"></label>' +
       '<label class="campo-rot">Celular (WhatsApp)<input class="campo num" id="ctDFone" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" value="' + esc(c.fone) + '"></label>' +
       '<label class="campo-rot">Email<input class="campo" value="' + esc(c.email) + '" disabled></label>' +
-      '<label class="ct-check"><input type="checkbox" id="ctDOfertas"' + (c.ofertas ? ' checked' : '') + '><span>Quero receber promoções da pizzaria por email</span></label>' +
+      '<label class="ct-check"><input type="checkbox" id="ctDOfertas"' + (c.ofertas ? ' checked' : '') + '><span>Quero receber promoções da ' + LOJA_TXT + ' por email</span></label>' +
       '<p class="ct-erro" id="ctErro" role="alert"></p><button class="btn btn-verde ct-largo" type="submit">Salvar alterações</button></form>' +
       '<div class="ct-sair"><button type="button" class="btn btn-ghost ct-largo" data-ct="sair">Sair da conta</button><button type="button" class="link-acao perigo" data-ct="excluir">Excluir minha conta</button></div>';
   }
@@ -340,29 +368,30 @@
     try { const j = await api('PATCH', '/api/conta', campos); K.conta = j.conta; desenhaBotao(); if (msg) C.toast(msg); return true; }
     catch (e) { if (e.status === 401) { K.conta = null; desenhaBotao(); vai('inicio'); } else { erroEm(e.message); if (!$('#ctErro')) C.toast(e.message); } return false; }
   }
+  // "Pedir de novo": o site (app.js ou lanches.js) ouve o evento e põe os itens no pedido. Os itens vão no formato
+  // em que o site mandou: a cópia guardada neste aparelho (pedidos.js) ou, sem ela, a que veio do servidor.
+  function itensParaRepetir(p) {
+    const local = window.PedidosPP && PedidosPP.itensDoAparelho ? PedidosPP.itensDoAparelho(p.token) : null;
+    return (local && local.length ? local : p.itens || []).map((i) => Object.assign({}, i));
+  }
   function pedirDeNovo(i, botao) {
     const p = K.pedidos && K.pedidos[i];
     if (!p) return;
-    const r = C.pedirDeNovo(p);
-    if (!r.n) { C.toast(r.faltou.length ? 'Os itens desse pedido não estão disponíveis agora.' : 'Não deu para repetir esse pedido.'); return; }
-    // a pizza do cartão voa até o botão do pedido
-    const de = botao && botao.closest('.ct-ped') && $('.ct-ped-pz svg', botao.closest('.ct-ped'));
-    const ir = () => { fecha(); setTimeout(() => C.abrirPedido(r), 80); };
-    if (!de || !anima()) { ir(); return; }
-    const fab = $('#fab');
-    const a = de.getBoundingClientRect();
-    const voa = de.cloneNode(true);
-    voa.classList.add('ct-voa-pz');
-    Object.assign(voa.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
-    document.body.appendChild(voa);
+    const itens = itensParaRepetir(p);
+    if (!itens.length) { C.toast('Não deu para repetir esse pedido.'); return; }
+    const detalhe = { itens, codigo: p.codigo, modo: p.modo, pagamento: p.pagamento || null, endereco: p.endereco || null, geo: p.geo || null, geoPrec: p.geoPrec || null };
+    let foi = false;
+    const dispara = () => { if (foi) return; foi = true; document.dispatchEvent(new CustomEvent('pp:pedir-de-novo', { detail: detalhe })); };
+    setTimeout(dispara, 1800); // o voo nunca segura o pedido
+    // o desenho do cartão voa até o botão do pedido; quando pousa, o site recebe os itens
+    const card = botao && botao.closest('.ct-ped');
+    const arte = card && $('.ct-ped-pz svg', card);
+    const de = arte && arte.getBoundingClientRect();
     fecha();
-    requestAnimationFrame(() => {
-      const b = fab && fab.getBoundingClientRect();
-      const bx = b && b.width ? b.left + b.width / 2 : innerWidth - 60, by = b && b.width ? b.top + b.height / 2 : innerHeight - 50;
-      const dx = bx - (a.left + a.width / 2), dy = by - (a.top + a.height / 2);
-      const an = voa.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(' + dx * 0.4 + 'px,' + (Math.min(dy * 0.4, 0) - 120) + 'px) rotate(200deg) scale(1.25)', offset: 0.45 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) rotate(420deg) scale(.25)', opacity: 0.9 }], { duration: 820, easing: 'cubic-bezier(.45,0,.3,1)', fill: 'forwards' });
-      an.onfinish = () => { voa.remove(); if (fab) fab.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(.96)' }, { transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' }); setTimeout(() => C.abrirPedido(r), 160); };
-    });
+    if (!de || !de.width || !anima() || !window.PPEfeitos) { setTimeout(dispara, 60); return; }
+    const fab = $('#fab');
+    const alvo = fab && fab.classList.contains('visivel') ? fab : { left: innerWidth - 92, top: innerHeight - 84, width: 64, height: 56 };
+    PPEfeitos.voa(de, alvo, arte.outerHTML, { tamanho: Math.round(Math.min(96, de.width)) }).then(dispara, dispara);
   }
 
   /* ======================= eventos ======================= */
@@ -372,7 +401,7 @@
       const b = e.target.closest('[data-ct], [data-modo], [data-aba]');
       if (!b) return;
       if (b.dataset.modo) { K.modo = b.dataset.modo; K.contato = ''; vai('inicio', 0); const i = $('#ctContato'); if (i) i.focus(); return; }
-      if (b.dataset.aba) { K.aba = b.dataset.aba; desenhaAba(); return; }
+      if (b.dataset.aba) { if (K.aba !== b.dataset.aba) { K.aba = b.dataset.aba; desenhaAba(true); } return; }
       const a = b.dataset.ct;
       if (a === 'fechar') fecha();
       else if (a === 'voltar') vai(K.passo === 'codigo' && K.novo ? 'novo' : 'inicio', -1);
@@ -395,7 +424,7 @@
         try { await api('POST', '/api/conta/sair', {}); } catch (er) { /* já saiu */ }
         K.conta = null; K.pedidos = null; desenhaBotao(); fecha(); if (C.aoSair) C.aoSair(); C.toast('Você saiu da conta.');
       } else if (a === 'excluir') {
-        if (!confirm('Excluir a sua conta? Seus endereços salvos e a lista de pedidos somem daqui. Os pedidos continuam registrados na pizzaria. Não dá para desfazer.')) return;
+        if (!confirm('Excluir a sua conta? Seus endereços salvos e a lista de pedidos somem daqui. Os pedidos continuam registrados na ' + LOJA_TXT + '. Não dá para desfazer.')) return;
         try { await api('DELETE', '/api/conta', { confirmo: true }); K.conta = null; K.pedidos = null; desenhaBotao(); fecha(); C.toast('Sua conta foi excluída.'); }
         catch (er) { C.toast(er.message); }
       }
@@ -438,6 +467,18 @@
         const f = mascaraFone(t.value);
         if (f !== t.value) t.value = f;
       }
+    });
+    // abas pelo teclado: setas, Home e End (o foco vai junto)
+    box.addEventListener('keydown', (e) => {
+      const t = e.target.closest('[role="tab"][data-aba]');
+      if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const abas = $$('#conta [role="tab"][data-aba]');
+      const i = abas.indexOf(t);
+      const j = e.key === 'Home' ? 0 : e.key === 'End' ? abas.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + abas.length) % abas.length;
+      K.aba = abas[j].dataset.aba;
+      desenhaAba(true);
+      abas[j].focus();
     });
     box.addEventListener('focusin', (e) => { if (e.target.id === 'ctCodigo') desenhaCaixas(e.target.value); });
     box.addEventListener('focusout', (e) => { if (e.target.id === 'ctCodigo') setTimeout(() => { const i = $('#ctCodigo'); if (i) desenhaCaixas(i.value); }, 0); });

@@ -28,7 +28,7 @@ const TITULOS = { aovivo: 'Pedidos ao vivo', pedidos: 'Todos os pedidos', client
 const SO_ADMIN = new Set(); // páginas que só administradores veem no menu
 const COM_PERIODO = new Set(['pedidos', 'visao', 'vendas', 'regioes', 'produtos', 'operacao']);
 const PAGINAS = {};
-const nomeLoja = () => (D.config && D.config.nome) || 'Pizzaria';
+const nomeLoja = () => EMPRESA.nome || (D.config && D.config.nome) || 'Loja';
 const toast = (msg) => { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2800); };
 function chaveCliente(nome, fone) {
   let d = String(fone || '').replace(/\D/g, '');
@@ -78,7 +78,7 @@ function montaApp() {
     '<div class="topo-acoes"><div id="periodoBox"></div><span class="vivo off" id="vivo" role="status"><i aria-hidden="true"></i><span>conectando…</span></span>' +
     '<a class="btn prim" href="/#balcao" id="btnNovo">+ Novo pedido</a>' +
     '<div class="usuario"><button type="button" class="usuario-btn" id="userBtn" aria-haspopup="menu" aria-expanded="false"><span class="avatar">' + esc(iniciais(E.usuario.nome)) + '</span><span class="usuario-nome">' + esc(E.usuario.nome) + '</span></button><div class="menu" id="userMenu" role="menu" hidden><button type="button" role="menuitem" data-acao="rota" data-valor="configuracoes/senha">Minha senha</button><button type="button" role="menuitem" data-acao="sair">Sair</button></div></div></div></header>' +
-    '<div class="faixa-demo" id="faixaDemo" hidden></div><main class="conteudo" id="conteudo" tabindex="-1"></main></div>' +
+    '<div class="faixa-conta" id="faixaConta" hidden></div><div class="faixa-demo" id="faixaDemo" hidden></div><main class="conteudo" id="conteudo" tabindex="-1"></main></div>' +
     '<div class="veu" id="veu" hidden></div><aside class="gaveta" id="gaveta" hidden aria-label="Detalhes"></aside>' +
     '<div class="toast-zap" id="toastZap" hidden role="status"></div><div class="toast" id="toast" role="status"></div><div class="sr" id="avisoVivo" aria-live="polite"></div></div>';
   ligaDicas(document.body);
@@ -121,6 +121,8 @@ const ACOES = {
   'abrir-cliente': (a) => abreCliente(a.dataset.chave),
   'fechar-gaveta': () => fechaGaveta(),
   'fechar-toast': () => { $('#toastZap').hidden = true; },
+  'ver-novo': (a) => { $('#toastZap').hidden = true; abrePedido(+a.dataset.id); },
+  'ir-quadro': () => { $('#toastZap').hidden = true; location.hash = '#/aovivo'; },
   avancar: async (a) => { a.disabled = true; const p = await muda(+a.dataset.id, { status: a.dataset.para }); if (p) ofereceAviso(p); else a.disabled = false; },
   'nao-veio': async (a) => { if (confirm('Cancelar este pedido? Use quando a mensagem do cliente não chegou no WhatsApp.')) await muda(+a.dataset.id, { status: 'cancelado', motivo: 'mensagem não chegou no WhatsApp' }); },
   cancelar: async (a) => { const m = prompt('Motivo do cancelamento (o cliente vê):', ''); if (m !== null) { const p = await muda(+a.dataset.id, { status: 'cancelado', motivo: m }); if (p) ofereceAviso(p); } },
@@ -135,21 +137,25 @@ function rota() {
   const [, nome, param] = (location.hash.match(/^#\/([a-z]+)(?:\/(.+))?$/) || []);
   if (nome === 'ajustes') { location.replace('#/configuracoes' + (param ? '/' + param : '')); return; } // nome antigo da página
   const r = TITULOS[nome] ? nome : 'aovivo';
+  const antes = E.rota + '|' + E.param;
   E.rota = r; E.param = param ? decodeURIComponent(param) : '';
   $$('.nav-item').forEach((a) => a.setAttribute('aria-current', a.dataset.rota === r ? 'page' : 'false'));
   $('#titulo').textContent = TITULOS[r];
   document.title = TITULOS[r] + ' · Gestão · ' + nomeLoja();
+  // página nova começa do topo (o menu é fixo; antes a rolagem da página anterior ficava)
+  if (antes !== r + '|' + E.param) window.scrollTo(0, 0);
+  if (r === 'tv') entraTV(); else saiTV();
   desenhaPeriodo();
   const c = $('#conteudo');
   c.className = 'conteudo pg-' + r;
   c.innerHTML = '<p class="carregando">Carregando…</p>';
-  Promise.resolve(PAGINAS[r]()).catch((e) => {
+  Promise.resolve(PAGINAS[r]()).then(() => contaTiles(c)).catch((e) => {
     if (e && e.status === 401) { telaLogin('Sua sessão expirou. Entre de novo.'); return; }
     c.innerHTML = '<div class="alerta">Não deu para carregar: ' + esc(e && e.message) + ' <button type="button" class="link" onclick="location.reload()">tentar de novo</button></div>';
   });
-  if (E.rota === 'aovivo') { E.naoVistos = 0; atualizaTitulo(); }
+  if (E.rota === 'aovivo' || E.rota === 'tv') { E.naoVistos = 0; atualizaTitulo(); }
 }
-function rerender() { if (E.rota) PAGINAS[E.rota](); }
+function rerender() { if (E.rota) Promise.resolve(PAGINAS[E.rota]()).then(() => contaTiles($('#conteudo'))).catch(() => {}); }
 
 /* ---------- seletor de período ---------- */
 function desenhaPeriodo() {
@@ -178,21 +184,50 @@ function desenhaPeriodo() {
 /* ======================= tempo real ======================= */
 let audio = null;
 function liberaAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; } }
+/* Sino de pedido novo, sintetizado (nada de arquivo de áudio): duas batidas, "dim-dom", cada uma com os parciais
+   inarmônicos de um sino de verdade (1 : 2 : 2,76 : 5,4 : 8,9), ataque curto e um eco leve. */
 function bip() {
   if (!E.som || !audio) return;
   try {
-    const t0 = audio.currentTime + 0.02;
-    [[784, 0], [1047, 0.15], [1319, 0.3]].forEach(([f, d]) => {
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.3, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.26);
-      o.connect(g); g.connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + 0.3);
-    });
+    if (audio.state === 'suspended') audio.resume();
+    const t0 = audio.currentTime + 0.03;
+    const mestre = audio.createGain(); mestre.gain.value = 0.55;
+    const comp = audio.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
+    const eco = audio.createDelay(0.5), retorno = audio.createGain(), filtro = audio.createBiquadFilter();
+    eco.delayTime.value = 0.17; retorno.gain.value = 0.24; filtro.type = 'lowpass'; filtro.frequency.value = 2400;
+    mestre.connect(comp); comp.connect(audio.destination);
+    mestre.connect(eco); eco.connect(filtro); filtro.connect(retorno); retorno.connect(eco); filtro.connect(comp);
+    const golpe = (f, t, forca) => {
+      [[1, 1, 1.7], [2, 0.5, 1.15], [2.76, 0.34, 0.8], [5.4, 0.16, 0.42], [8.93, 0.07, 0.26]].forEach(([r, a, dur], k) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.value = f * r; o.detune.value = k ? (k % 2 ? 4 : -4) : 0;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, a * forca * 0.22), t + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(mestre); o.start(t); o.stop(t + dur + 0.05);
+      });
+    };
+    golpe(1174.66, t0, 1);        // ré
+    golpe(880, t0 + 0.24, 0.9);   // lá
+    setTimeout(() => { try { mestre.disconnect(); eco.disconnect(); retorno.disconnect(); filtro.disconnect(); comp.disconnect(); } catch (e) { /* já solto */ } }, 3500);
   } catch (e) { /* sem áudio */ }
 }
+/* Título da aba: enquanto ninguém olha, pisca "(2) Novo pedido" até a pessoa voltar para a gestão. */
 const tituloBase = () => TITULOS[E.rota] + ' · Gestão · ' + nomeLoja();
-function atualizaTitulo() { document.title = E.naoVistos > 0 && document.hidden ? '(' + E.naoVistos + ') Novo pedido · ' + nomeLoja() : tituloBase(); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { E.naoVistos = 0; atualizaTitulo(); } });
+const ninguemOlhando = () => document.hidden || !document.hasFocus();
+let piscaT = null, piscaLiga = false;
+function atualizaTitulo() {
+  if (E.naoVistos > 0 && ninguemOlhando()) {
+    if (!piscaT) piscaT = setInterval(() => { piscaLiga = !piscaLiga; document.title = piscaLiga ? '(' + E.naoVistos + ') Novo pedido · ' + nomeLoja() : tituloBase(); }, 1000);
+    piscaLiga = true; document.title = '(' + E.naoVistos + ') Novo pedido · ' + nomeLoja();
+    return;
+  }
+  clearInterval(piscaT); piscaT = null;
+  document.title = tituloBase();
+}
+const olhou = () => { if (ninguemOlhando()) return; E.naoVistos = 0; atualizaTitulo(); };
+document.addEventListener('visibilitychange', olhou);
+window.addEventListener('focus', olhou);
 async function carregaVivo() {
   const j = await api('GET', '/api/pedidos?dia=' + E.hoje);
   E.vivo = new Map(j.pedidos.map((p) => [p.id, p]));
@@ -208,7 +243,7 @@ function conecta() {
     const virou = d.dia !== E.hoje;
     E.aoVivo = true; marcaVivo();
     if (virou) { E.hoje = d.dia; E.analise.clear(); }
-    if (E.jaConectou || virou) carregaVivo().then(() => { if (E.rota === 'aovivo' || E.rota === 'visao') rerender(); }).catch(() => {});
+    if (E.jaConectou || virou) carregaVivo().then(() => { if (E.rota === 'aovivo' || E.rota === 'visao' || E.rota === 'tv') rerender(); }).catch(() => {});
     E.jaConectou = true;
   });
   f.addEventListener('novo', (e) => recebe(JSON.parse(e.data), true));
@@ -217,27 +252,52 @@ function conecta() {
   f.addEventListener('entregador', (e) => aoEntregador(JSON.parse(e.data)));
   f.onerror = () => { E.aoVivo = false; marcaVivo(); if (f.readyState === 2) { E.fonte = null; setTimeout(() => api('GET', '/api/eu').then((j) => (j.usuario ? conecta() : telaLogin('Sua sessão expirou. Entre de novo.'))).catch(() => setTimeout(conecta, 5000)), 3000); } };
 }
-function marcaVivo() { const v = $('#vivo'); if (!v) return; v.classList.toggle('off', !E.aoVivo); v.lastChild.textContent = E.aoVivo ? 'ao vivo' : 'reconectando…'; }
+function marcaVivo() {
+  const tv = $('#tvVivo');
+  if (tv) { tv.classList.toggle('off', !E.aoVivo); tv.lastChild.textContent = E.aoVivo ? 'ao vivo' : 'reconectando…'; }
+  const v = $('#vivo'); if (!v) return; v.classList.toggle('off', !E.aoVivo); v.lastChild.textContent = E.aoVivo ? 'ao vivo' : 'reconectando…';
+}
 function recebe(p, novo) {
   if (p.dia === E.hoje) E.vivo.set(p.id, p);
   invalidaAnalises();
   if (novo) {
-    E.recentes.add(p.id); bip();
-    if (document.hidden) { E.naoVistos++; atualizaTitulo(); }
-    if (E.notif && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
-      try { new Notification('Novo pedido ' + p.codigo, { body: primeiroNome(p.cliente.nome) + ' · ' + brl(p.total) + ' · ' + (p.modo === 'entrega' ? 'entrega' : 'retirada'), tag: 'pedido-' + p.id }); } catch (e) { /* sem suporte */ }
-    }
+    E.recentes.set(p.id, Date.now()); bip();
+    if (ninguemOlhando()) { E.naoVistos++; atualizaTitulo(); }
+    avisaNotificacao(p);
     $('#avisoVivo').textContent = 'Novo pedido ' + p.codigo + ' de ' + primeiroNome(p.cliente.nome) + ', ' + brl(p.total) + '.';
+    // em outra página da gestão: um aviso com atalho para o pedido (no quadro e na TV o cartão já chega animado)
+    if (E.rota !== 'aovivo' && E.rota !== 'tv' && !document.hidden) avisoPedidoNovo(p);
   }
-  badgeNovos();
+  badgeNovos(novo);
   if (E.rota === 'aovivo') desenhaQuadro();
+  if (E.rota === 'tv') desenhaTV();
   const g = $('#gaveta');
   if (!g.hidden && g.dataset.pedido === String(p.id)) desenhaPedido(p);
 }
-function badgeNovos() {
+// notificação do sistema quando a gestão não está na frente (o clique traz a aba e abre o pedido)
+function avisaNotificacao(p) {
+  if (!E.notif || !('Notification' in window) || Notification.permission !== 'granted' || !ninguemOlhando()) return;
+  try {
+    const n = new Notification('Novo pedido ' + p.codigo + ' · ' + brl(p.total), {
+      body: primeiroNome(p.cliente.nome) + ' · ' + (p.modo === 'entrega' ? 'entrega' + (p.endereco && p.endereco.bairro ? ' no ' + p.endereco.bairro : '') : 'retirada no balcão') + '\n' + resumoItens(p).slice(0, 120),
+      tag: 'pedido-' + p.id, icon: LOGOS.selo || LOGOS.v || undefined, renotify: false
+    });
+    n.onclick = () => { try { window.focus(); } catch (e) { /* sem foco */ } if (E.rota !== 'aovivo' && E.rota !== 'tv') location.hash = '#/aovivo'; if (E.rota !== 'tv') abrePedido(p.id); n.close(); };
+  } catch (e) { /* navegador sem suporte (no celular só pelo service worker) */ }
+}
+function avisoPedidoNovo(p) {
+  const t = $('#toastZap');
+  if (!t) return;
+  const tt = $('#toast'); if (tt) tt.classList.remove('on');
+  t.innerHTML = '<span class="toast-novo"><i aria-hidden="true"></i>Novo pedido ' + esc(p.codigo) + ' · ' + esc(primeiroNome(p.cliente.nome)) + ' · ' + brl(p.total) + '</span><button type="button" class="btn sm prim" data-acao="ver-novo" data-id="' + p.id + '">Ver</button><button type="button" class="link claro" data-acao="ir-quadro">quadro</button>';
+  t.hidden = false;
+  if (!REDUZ) t.animate([{ transform: 'translate(-50%, 24px)', opacity: 0 }, { transform: 'translate(-50%, 0)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+  clearTimeout(ofereceAviso.t); ofereceAviso.t = setTimeout(() => { t.hidden = true; }, 10000);
+}
+function badgeNovos(pulou) {
   const n = Array.from(E.vivo.values()).filter((p) => p.status === 'novo').length;
   const b = $('#badgeNovos');
-  if (b) { b.hidden = !n; b.textContent = n; }
+  if (b) { b.hidden = !n; b.textContent = n; if (pulou && n && window.PPEfeitos) PPEfeitos.pulo(b, 1.3); }
 }
 
 /* ======================= pedidos: ações comuns ======================= */
@@ -312,6 +372,8 @@ function htmlComanda(p) {
 function abreGaveta(tipo, chave) {
   const g = $('#gaveta'), v = $('#veu');
   g.dataset.tipo = tipo; g.dataset.pedido = tipo === 'pedido' ? String(chave) : ''; g.dataset.cliente = tipo === 'cliente' ? chave : '';
+  g.onchange = g.oninput = g.onclick = null; // cada conteúdo (pedido, cliente, item do cardápio) liga os seus
+  g.classList.remove('larga');
   g.hidden = false; v.hidden = false;
   g.innerHTML = '<p class="carregando">Carregando…</p>';
   requestAnimationFrame(() => { g.classList.add('on'); v.classList.add('on'); });
@@ -376,16 +438,27 @@ const COLUNAS = [
   { id: 'rua', titulo: 'Saiu ou pronto', sub: 'em rota ou esperando no balcão', status: ['saiu', 'pronto'] },
   { id: 'feitos', titulo: 'Concluídos', sub: 'entregues e retirados hoje', status: ['concluido'] }
 ];
+// coluna vazia: desenho pequeno e o que vai aparecer ali
+const VAZIO_COL = {
+  novos: () => vazio({ arte: 'pedidos', compacto: true, titulo: 'Nenhum pedido novo', texto: 'Quando chegar, toca o sino e o cartão cai aqui.', acoes: '<a class="btn sm" href="/" target="_blank" rel="noopener">Ver o site ↗</a>' }),
+  cozinha: () => vazio({ arte: 'cozinha', compacto: true, titulo: ehLanches() ? 'Chapa livre' : 'Forno livre', texto: 'Os pedidos confirmados vêm para cá.', acoes: '<a class="btn sm" href="#/tv">' + icone('tv') + 'Modo TV da cozinha</a>' }),
+  rua: () => vazio({ arte: 'moto', compacto: true, titulo: 'Ninguém na rua', texto: 'Saiu para entrega ou pronto no balcão.', acoes: '<a class="btn sm" href="#/entregadores">' + icone('moto') + 'Entregadores</a>' }),
+  feitos: () => vazio({ arte: 'feito', compacto: true, titulo: 'Nada concluído ainda', texto: 'Os entregues e retirados de hoje ficam aqui.', acoes: '<a class="btn sm" href="#/fechamento">' + icone('fechamento') + 'Fechamento do dia</a>' })
+};
 const filtroVivo = { modo: pref.get('filtroModo', 'todos'), busca: '', cancelados: false };
+const QUADRO = { ult: null, cols: {} }; // últimos números mostrados (para contar de um valor ao outro)
+ICO.tv = '<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8 21h8M12 17v4"/>';
 PAGINAS.aovivo = async () => {
   if (!E.vivoCarregado) await carregaVivo();
   const c = $('#conteudo');
   const notifPossivel = 'Notification' in window && window.isSecureContext;
-  c.innerHTML = '<div class="hoje" id="hojeFaixa"></div>' +
+  QUADRO.ult = null; QUADRO.cols = {};
+  c.innerHTML = '<div id="passosBox"></div><div class="hoje" id="hojeFaixa"></div>' +
     '<div class="barra"><div class="seg-ctrl" role="group" aria-label="Tipo">' + [['todos', 'Todos'], ['entrega', 'Entrega'], ['retirada', 'Retirada']].map(([id, n]) => '<button type="button" data-modo="' + id + '" aria-pressed="' + (filtroVivo.modo === id) + '">' + n + '</button>').join('') + '</div>' +
     '<label class="busca">' + icone('busca') + '<input type="search" id="buscaVivo" placeholder="Buscar código, nome ou bairro" value="' + esc(filtroVivo.busca) + '"></label>' +
     '<div class="barra-dir"><button type="button" class="btn sm" id="tSom" aria-pressed="' + E.som + '">' + (E.som ? 'Som ligado' : 'Som desligado') + '</button>' +
-    (notifPossivel ? '<button type="button" class="btn sm" id="tNotif" aria-pressed="' + (E.notif && Notification.permission === 'granted') + '">' + (E.notif && Notification.permission === 'granted' ? 'Notificações ligadas' : 'Ativar notificações') + '</button>' : '') + '</div></div>' +
+    (notifPossivel ? '<button type="button" class="btn sm" id="tNotif" aria-pressed="' + (E.notif && Notification.permission === 'granted') + '">' + (E.notif && Notification.permission === 'granted' ? 'Notificações ligadas' : 'Ativar notificações') + '</button>' : '') +
+    '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
     '<div class="kanban" id="kanban"></div>';
   c.querySelector('.seg-ctrl').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b) return; filtroVivo.modo = b.dataset.modo; pref.set('filtroModo', filtroVivo.modo); $$('.seg-ctrl [data-modo]', c).forEach((x) => x.setAttribute('aria-pressed', x === b)); desenhaQuadro(); });
   $('#buscaVivo').addEventListener('input', (e) => { filtroVivo.busca = e.target.value; desenhaQuadro(); });
@@ -396,6 +469,7 @@ PAGINAS.aovivo = async () => {
     pref.set('notif', E.notif); e.target.setAttribute('aria-pressed', E.notif); e.target.textContent = E.notif ? 'Notificações ligadas' : 'Ativar notificações';
   });
   desenhaQuadro();
+  primeirosPassos($('#passosBox'), { compacto: true });
   clearInterval(PAGINAS.aovivo.relogio);
   PAGINAS.aovivo.relogio = setInterval(() => { if (E.rota !== 'aovivo') { clearInterval(PAGINAS.aovivo.relogio); return; } desenhaQuadro(); }, 30000);
 };
@@ -404,7 +478,7 @@ function htmlCartao(p) {
   const aberto = p.status !== 'concluido' && p.status !== 'cancelado';
   const atraso = aberto ? (min >= 50 ? ' atrasado' : min >= 35 ? ' atencao' : '') : '';
   const modo = p.modo === 'entrega' ? '<span class="chip-modo">' + icone('moto') + 'Entrega' + (p.endereco && p.endereco.bairro ? ' · ' + esc(p.endereco.bairro) : '') + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') + '</span>' : '<span class="chip-modo">' + icone('loja') + 'Retirada</span>';
-  return '<article class="k-cartao st-' + p.status + atraso + (E.recentes.has(p.id) ? ' recente' : '') + '" data-id="' + p.id + '">' +
+  return '<article class="k-cartao st-' + p.status + atraso + '" data-id="' + p.id + '">' +
     '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
     (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') +
     '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
@@ -415,38 +489,200 @@ function htmlCartao(p) {
       (p.status === 'novo' ? '<button type="button" class="btn sm" data-acao="nao-veio" data-id="' + p.id + '" title="A mensagem do cliente não chegou no WhatsApp">Não veio</button>' : '') +
       (foneZap(p.cliente.fone) ? '<button type="button" class="btn zap sm quadrado" data-acao="zap" data-id="' + p.id + '" aria-label="Avisar ' + esc(primeiroNome(p.cliente.nome)) + ' no WhatsApp" title="Avisar no WhatsApp">' + icone('zap') + '</button>' : '') + '</div>' : '') + '</article>';
 }
+// pedido que acabou de chegar: o cartão cai no lugar e brilha (só transform e opacidade)
+const RECENTE_MS = 20000;
+const recemChegado = (id) => { const t = E.recentes.get(+id); return !!t && Date.now() - t < RECENTE_MS; };
+function chegada(el) {
+  if (REDUZ || !el.animate) return;
+  const m = window.PPEfeitos ? PPEfeitos.mov() : { forca: 1 };
+  el.animate([
+    { transform: 'translateY(-72px) rotate(-2.5deg) scale(.93)', opacity: 0 },
+    { transform: 'translateY(' + (9 * m.forca).toFixed(1) + 'px) rotate(.6deg) scale(1.015)', opacity: 1, offset: 0.6 },
+    { transform: 'translateY(-3px) rotate(0deg) scale(1)', offset: 0.8 },
+    { transform: 'none', opacity: 1 }
+  ], { duration: window.PPEfeitos ? PPEfeitos.ms(780) : 780, easing: 'cubic-bezier(.3,.7,.4,1)' });
+  el.classList.add('brilha');
+  setTimeout(() => el.classList.remove('brilha'), 4400);
+}
+// números da faixa "hoje" contando do valor anterior até o novo
+function contaNumeros(raiz, ult, agora, fmts) {
+  $$('[data-v]', raiz).forEach((el) => {
+    const k = el.dataset.v, de = ult ? ult[k] : 0, ate = agora[k];
+    if (de === ate || !window.PPEfeitos) return;
+    PPEfeitos.conta(el, de || 0, ate, { fmt: fmts[k], dur: ult ? 650 : 900 });
+    if (ult && ate > de) PPEfeitos.pulo(el, 0.6);
+  });
+}
+// meta do dia: festa uma vez por dia, quando bate (no quadro ou na visão geral, com a aba à vista)
+function festaMeta(idAnel, f) {
+  if (!(f >= 1) || document.hidden || pref.get('meta-festa', '') === E.hoje) return;
+  pref.set('meta-festa', E.hoje);
+  setTimeout(() => {
+    const el = document.getElementById(idAnel);
+    if (window.PPEfeitos) { PPEfeitos.festa(el || null, { qtd: 46 }); if (el) PPEfeitos.pulo(el, 1.2); PPEfeitos.vibra([18, 40, 18]); }
+    toast('Meta do dia batida!');
+    $('#avisoVivo').textContent = 'Meta de vendas do dia batida.';
+  }, REDUZ ? 0 : 900);
+}
+function htmlHojeVendas(idAnel, vendas, extraSub) {
+  const meta = E.metaDiaria, f = meta ? vendas / meta : 0;
+  const sub = meta ? (f >= 1 ? '<em class="meta-ok">Meta de ' + brl0(meta) + ' batida</em>' : 'faltam ' + brl0(meta - vendas) + ' para a meta de ' + brl0(meta)) : E.usuario.admin ? '<a class="link" href="#/configuracoes">definir a meta do dia</a>' : '';
+  return '<div class="hoje-vendas">' + (meta ? htmlAnel(idAnel, f, { rotulo: 'Meta do dia: ' + pct(f) + ' de ' + brl0(meta), sub: 'da meta', classe: 'anel-hoje' }) : '') +
+    '<div><span>Vendas de hoje</span><b data-v="vendas">' + brl(vendas) + '</b><small>' + sub + (extraSub || '') + '</small></div></div>';
+}
 function desenhaQuadro() {
   const box = $('#kanban');
   if (!box) return;
   const q = semAcento(filtroVivo.busca.trim());
   const todos = Array.from(E.vivo.values()).sort((a, b) => a.id - b.id);
   const lista = todos.filter((p) => (filtroVivo.modo === 'todos' || p.modo === filtroVivo.modo) && (!q || semAcento([p.codigo, p.cliente.nome, p.endereco && p.endereco.bairro].join(' ')).includes(q)));
+  for (const [id, t] of E.recentes) if (Date.now() - t > 120000) E.recentes.delete(id);
   // faixa "hoje"
   const validos = todos.filter((p) => p.status !== 'cancelado');
   const vendas = validos.reduce((s, p) => s + p.total, 0);
   const andamento = todos.filter((p) => !['concluido', 'cancelado'].includes(p.status));
   const atrasados = andamento.filter((p) => minutosDesde(p.criadoEm) >= 50).length;
   const hf = $('#hojeFaixa');
-  if (hf) hf.innerHTML = '<div><span>Vendas de hoje</span><b>' + brl(vendas) + '</b>' + (E.metaDiaria ? medidor(vendas, E.metaDiaria) + '<small>' + pct(vendas / E.metaDiaria) + ' da meta de ' + brl0(E.metaDiaria) + '</small>' : '') + '</div>' +
-    '<div><span>Pedidos</span><b>' + validos.length + '</b><small>ticket ' + brl(validos.length ? vendas / validos.length : 0) + '</small></div>' +
-    '<div><span>Em andamento</span><b>' + andamento.length + '</b><small>' + andamento.filter((p) => p.modo === 'entrega').length + ' entregas · ' + andamento.filter((p) => p.modo !== 'entrega').length + ' retiradas</small></div>' +
-    '<div class="' + (atrasados ? 'alerta-num' : '') + '"><span>Atrasados</span><b>' + atrasados + '</b><small>mais de 50 min desde o pedido</small></div>';
+  if (hf) {
+    hf.innerHTML = htmlHojeVendas('anelVivo', vendas) +
+      '<div><span>Pedidos</span><b data-v="pedidos">' + validos.length + '</b><small>ticket ' + brl(validos.length ? vendas / validos.length : 0) + '</small></div>' +
+      '<div><span>Em andamento</span><b data-v="andamento">' + andamento.length + '</b><small>' + andamento.filter((p) => p.modo === 'entrega').length + ' entregas · ' + andamento.filter((p) => p.modo !== 'entrega').length + ' retiradas</small></div>' +
+      '<div class="' + (atrasados ? 'alerta-num' : '') + '"><span>Atrasados</span><b data-v="atrasados">' + atrasados + '</b><small>mais de 50 min desde o pedido</small></div>';
+    const agora = { vendas, pedidos: validos.length, andamento: andamento.length, atrasados };
+    contaNumeros(hf, QUADRO.ult, agora, { vendas: brl, pedidos: (v) => String(Math.round(v)), andamento: (v) => String(Math.round(v)), atrasados: (v) => String(Math.round(v)) });
+    QUADRO.ult = agora;
+    if (E.metaDiaria) { animaAnel('anelVivo', vendas / E.metaDiaria); festaMeta('anelVivo', vendas / E.metaDiaria); }
+  }
   const antes = REDUZ ? null : new Map($$('.k-cartao', box).map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  const qtds = {};
   let h = COLUNAS.map((c) => {
     let ps = lista.filter((p) => c.status.includes(p.status));
     if (c.id === 'feitos') ps = ps.reverse();
-    return '<section class="k-col col-' + c.id + '" aria-label="' + esc(c.titulo) + '"><header><h3>' + esc(c.titulo) + ' <span class="k-n">' + ps.length + '</span></h3><small>' + esc(c.sub) + '</small></header><div class="k-cartoes">' +
-      (ps.length ? ps.map(htmlCartao).join('') : '<p class="vazio">' + (c.id === 'novos' ? 'Nenhum pedido novo. Quando chegar, toca um aviso.' : 'Nada aqui.') + '</p>') + '</div></section>';
+    qtds[c.id] = ps.length;
+    const filtrando = q || filtroVivo.modo !== 'todos';
+    return '<section class="k-col col-' + c.id + '" aria-label="' + esc(c.titulo) + '"><header><h3>' + esc(c.titulo) + ' <span class="k-n' + (ps.length ? ' tem' : '') + '" data-col="' + c.id + '">' + ps.length + '</span></h3><small>' + esc(c.sub) + '</small></header><div class="k-cartoes">' +
+      (ps.length ? ps.map(htmlCartao).join('') : filtrando ? '<p class="vazio vazio-mini">Nada com esse filtro.</p>' : VAZIO_COL[c.id]()) + '</div></section>';
   }).join('');
   const canc = lista.filter((p) => p.status === 'cancelado');
   if (canc.length) h += '<section class="k-cancelados"><button type="button" class="link" id="verCanc" aria-expanded="' + filtroVivo.cancelados + '">' + canc.length + ' cancelado' + (canc.length > 1 ? 's' : '') + ' hoje</button>' + (filtroVivo.cancelados ? '<div class="k-cartoes grade">' + canc.map(htmlCartao).join('') + '</div>' : '') + '</section>';
   box.innerHTML = h;
   const vc = $('#verCanc'); if (vc) vc.addEventListener('click', () => { filtroVivo.cancelados = !filtroVivo.cancelados; desenhaQuadro(); });
+  // contadores das colunas: pulinho quando mudam
+  if (window.PPEfeitos) $$('.k-n[data-col]', box).forEach((el) => { const k = el.dataset.col; if (QUADRO.cols[k] != null && QUADRO.cols[k] !== qtds[k]) PPEfeitos.pulo(el, qtds[k] > QUADRO.cols[k] ? 1.4 : 0.8); });
+  QUADRO.cols = qtds;
   if (antes) $$('.k-cartao', box).forEach((c) => {
     const a = antes.get(c.dataset.id), b = c.getBoundingClientRect();
-    if (!a) { if (E.recentes.has(+c.dataset.id)) c.animate([{ transform: 'translateY(-18px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.9,.3,1.25)' }); return; }
+    if (!a) { if (recemChegado(c.dataset.id)) { chegada(c); E.recentes.set(+c.dataset.id, Date.now() - RECENTE_MS); } return; }
     const dx = a.left - b.left, dy = a.top - b.top;
     if (Math.abs(dx) + Math.abs(dy) > 2) c.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+}
+
+/* ======================= Modo TV (cozinha) =======================
+   #/tv: tela cheia, escura e de alto contraste para a TV da cozinha. Três colunas grandes (Novos, Na cozinha, Saiu
+   ou pronto), o tempo de cada pedido com a cor do atraso, ao vivo pelos mesmos avisos do quadro. F põe em tela
+   cheia; Esc (fora da tela cheia) volta para o quadro. A tela não apaga sozinha enquanto a TV está aberta. */
+TITULOS.tv = 'Modo TV';
+const TV = { relogio: null, trava: null, quieto: null, teclas: null };
+const COLS_TV = [
+  { id: 'novos', titulo: 'Novos', status: ['novo'], vazio: ['pedidos', 'Nenhum pedido novo', 'O sino toca quando chegar.'] },
+  { id: 'cozinha', titulo: 'Na cozinha', status: ['preparo', 'forno'], vazio: ['cozinha', ehLanches() ? 'Chapa livre' : 'Forno livre', 'Nada em preparo agora.'] },
+  { id: 'rua', titulo: 'Saiu ou pronto', status: ['saiu', 'pronto'], vazio: ['moto', 'Ninguém na rua', 'Nada esperando no balcão.'] }
+];
+const tomTempo = (m) => (m >= 50 ? 't-atraso' : m >= 35 ? 't-atencao' : m >= 20 ? 't-meio' : 't-ok');
+function entraTV() {
+  if (document.documentElement.classList.contains('modo-tv')) return;
+  document.documentElement.classList.add('modo-tv'); document.documentElement.classList.remove('tv-carregando');
+  liberaAudio();
+  pedeTelaAcesa();
+  TV.teclas = (e) => {
+    if (E.rota !== 'tv' || e.target.closest('input,textarea,select')) return;
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); alternaTelaCheia(); }
+    else if (e.key === 'Escape' && !document.fullscreenElement) location.hash = '#/aovivo';
+  };
+  document.addEventListener('keydown', TV.teclas);
+  // sem mexer o mouse por uns segundos, somem o cursor e os botões (só com mouse: na tela de toque ficam sempre)
+  const comMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const acorda = () => { document.documentElement.classList.remove('tv-quieto'); clearTimeout(TV.quieto); if (comMouse) TV.quieto = setTimeout(() => document.documentElement.classList.add('tv-quieto'), 3500); };
+  TV.acorda = acorda;
+  ['pointermove', 'pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, acorda));
+  acorda();
+}
+function saiTV() {
+  if (!document.documentElement.classList.contains('modo-tv')) return;
+  document.documentElement.classList.remove('modo-tv', 'tv-quieto');
+  clearInterval(TV.relogio); clearTimeout(TV.quieto);
+  if (TV.teclas) document.removeEventListener('keydown', TV.teclas);
+  if (TV.acorda) ['pointermove', 'pointerdown', 'keydown'].forEach((t) => document.removeEventListener(t, TV.acorda));
+  if (TV.trava) { TV.trava.release().catch(() => {}); TV.trava = null; }
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+}
+async function pedeTelaAcesa() {
+  try { if ('wakeLock' in navigator && !TV.trava && !document.hidden) { TV.trava = await navigator.wakeLock.request('screen'); TV.trava.addEventListener('release', () => { TV.trava = null; }); } } catch (e) { /* sem permissão: a TV pode apagar sozinha */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && E.rota === 'tv') { pedeTelaAcesa(); desenhaTV(); } });
+function alternaTelaCheia() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => toast('O navegador não deixou pôr em tela cheia.'));
+  } catch (e) { /* sem tela cheia */ }
+}
+document.addEventListener('fullscreenchange', () => { const b = $('#tvTela'); if (b) b.setAttribute('aria-pressed', !!document.fullscreenElement); });
+PAGINAS.tv = async () => {
+  if (!E.vivoCarregado) await carregaVivo();
+  const c = $('#conteudo');
+  c.innerHTML = '<div class="tv" id="tv"><header class="tv-topo"><div class="tv-marca"><img src="' + esc(LOGOS.h) + '" alt=""><b>' + esc(nomeLoja()) + '</b></div>' +
+    '<span class="tv-vivo" id="tvVivo"><i aria-hidden="true"></i>ao vivo</span><time class="tv-relogio" id="tvRelogio"></time>' +
+    '<div class="tv-acoes"><button type="button" class="tv-btn" id="tvTela" aria-pressed="' + !!document.fullscreenElement + '">Tela cheia <kbd>F</kbd></button><a class="tv-btn" href="#/aovivo">Sair</a></div></header>' +
+    '<div class="tv-colunas" id="tvColunas"></div></div>';
+  $('#tvTela').addEventListener('click', alternaTelaCheia);
+  QUADRO.colsTV = {};
+  desenhaTV();
+  clearInterval(TV.relogio);
+  TV.relogio = setInterval(() => { if (E.rota !== 'tv') { clearInterval(TV.relogio); return; } desenhaTV(true); }, 15000);
+};
+function htmlCartaoTV(p) {
+  const min = minutosDesde(p.criadoEm);
+  const itens = (p.itens || []).slice(0, 5).map((i) => '<li><b>' + i.qtd + 'x</b> ' + esc(i.nome) + (i.detalhe ? '<small>' + esc(i.detalhe) + '</small>' : '') + (i.obs ? '<small class="tv-obs-i">' + esc(i.obs) + '</small>' : '') + '</li>').join('') + ((p.itens || []).length > 5 ? '<li class="tv-mais">+ ' + ((p.itens || []).length - 5) + ' itens</li>' : '');
+  return '<article class="tv-card tvs-' + p.status + ' ' + tomTempo(min) + '" data-id="' + p.id + '">' +
+    '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b><span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
+    '<p class="tv-cli">' + esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>' + (p.status === 'forno' ? '<em class="tv-st">' + (ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">pronto</em>' : '') + '</p>' +
+    '<ul class="tv-itens">' + itens + '</ul>' + (p.obs ? '<p class="tv-obs">' + esc(p.obs) + '</p>' : '') + '</article>';
+}
+function desenhaTV(soTempo) {
+  const box = $('#tvColunas');
+  if (!box) return;
+  const r = $('#tvRelogio'); if (r) r.textContent = hhmm(new Date().toISOString());
+  const v = $('#tvVivo'); if (v) v.classList.toggle('off', !E.aoVivo);
+  const todos = Array.from(E.vivo.values()).sort((a, b) => a.id - b.id);
+  if (soTempo) { // só o relógio e as cores do tempo (sem refazer os cartões)
+    $$('.tv-card', box).forEach((el) => { const p = E.vivo.get(+el.dataset.id); if (!p) return; const m = minutosDesde(p.criadoEm); el.querySelector('.tv-tempo b').textContent = m; el.classList.remove('t-ok', 't-meio', 't-atencao', 't-atraso'); el.classList.add(tomTempo(m)); });
+    return;
+  }
+  const antes = REDUZ ? null : new Map($$('.tv-card', box).map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  const qtds = {};
+  box.innerHTML = COLS_TV.map((c) => {
+    const ps = todos.filter((p) => c.status.includes(p.status));
+    qtds[c.id] = ps.length;
+    return '<section class="tv-col tv-' + c.id + '" aria-label="' + esc(c.titulo) + '"><header><h2>' + esc(c.titulo) + '</h2><span class="tv-n' + (ps.length ? ' tem' : '') + '" data-col="' + c.id + '">' + ps.length + '</span></header>' +
+      '<div class="tv-cartoes">' + (ps.length ? ps.map(htmlCartaoTV).join('') : vazio({ arte: c.vazio[0], titulo: c.vazio[1], texto: c.vazio[2], classe: 'tv-vazio' })) + '</div><p class="tv-oculto" hidden></p></section>';
+  }).join('');
+  if (window.PPEfeitos) $$('.tv-n[data-col]', box).forEach((el) => { const k = el.dataset.col, ant = (QUADRO.colsTV || {})[k]; if (ant != null && ant !== qtds[k]) PPEfeitos.pulo(el, 1.4); });
+  QUADRO.colsTV = qtds;
+  if (antes) $$('.tv-card', box).forEach((c) => {
+    const a = antes.get(c.dataset.id), b = c.getBoundingClientRect();
+    if (!a) { if (recemChegado(c.dataset.id)) { chegada(c); E.recentes.set(+c.dataset.id, Date.now() - RECENTE_MS); } return; }
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (Math.abs(dx) + Math.abs(dy) > 2) c.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+  // coluna cheia demais para a tela: primeiro os cartões ficam mais enxutos (e em duas colunas, se couber); se ainda
+  // não couber, esconde os mais novos (embaixo) e mostra quantos ficaram de fora
+  $$('.tv-col', box).forEach((col) => {
+    const lista = $('.tv-cartoes', col), cards = $$('.tv-card', lista), aviso = $('.tv-oculto', col);
+    if (lista.scrollHeight > lista.clientHeight + 2) col.classList.add('denso');
+    let escondidos = 0;
+    for (let i = cards.length - 1; i > 0 && lista.scrollHeight > lista.clientHeight + 2; i--) { cards[i].hidden = true; escondidos++; }
+    aviso.hidden = !escondidos; aviso.textContent = escondidos ? '+ ' + escondidos + ' pedido' + (escondidos > 1 ? 's' : '') + ' mais recente' + (escondidos > 1 ? 's' : '') : '';
   });
 }
 
@@ -476,12 +712,13 @@ PAGINAS.pedidos = async () => {
     $('#listaRes').innerHTML = '<div class="resumo-linha"><b>' + num(l.length) + '</b> pedidos · <b>' + brl(validos.reduce((s, p) => s + p.tot, 0)) + '</b> em vendas (sem cancelados) · ticket médio ' + brl(validos.length ? validos.reduce((s, p) => s + p.tot, 0) / validos.length : 0) + ' · ' + esc(per.rotulo.toLowerCase()) + '</div>' +
       (l.length ? '<div class="tab-wrap"><table class="tab clicavel"><thead><tr>' + th('c', 'Pedido') + th('t', 'Data') + th('nm', 'Cliente') + th('ba', 'Bairro') + th('m', 'Tipo') + th('ca', 'Canal') + th('pg', 'Pagamento') + th('s', 'Status') + th('tot', 'Total', 1) + '</tr></thead><tbody>' +
       pg.map((p) => '<tr data-acao="abrir-pedido" data-id="' + p.id + '" tabindex="0" class="' + (p.s === 'cancelado' ? 'canc' : '') + '"><td><b>' + esc(p.c) + '</b>' + (p.dm ? ' <span class="tag demo">demo</span>' : '') + '</td><td>' + esc(dataCurta(p.d)) + ' · ' + hhmm(p.t) + '</td><td>' + esc(p.nm) + '</td><td>' + esc(p.ba || (p.m === 'retirada' ? '—' : '')) + (p.ci && p.ci !== 'Ribeirão Preto' ? ' <small>' + esc(p.ci) + '</small>' : '') + '</td><td>' + (p.m === 'entrega' ? 'Entrega' : 'Retirada') + '</td><td>' + esc(NOME_CANAL[p.ca] || p.ca) + '</td><td>' + esc(NOME_PAG[p.pg] || '—') + '</td><td><span class="st st-' + p.s + '">' + esc(NOME_STATUS[p.s]) + '</span></td><td class="n">' + brl(p.tot) + '</td></tr>').join('') +
-      '</tbody></table></div>' + (pags > 1 ? '<div class="paginas"><button type="button" class="btn sm" data-pg="-1"' + (filtroLista.pagina ? '' : ' disabled') + '>Anterior</button><span>Página ' + (filtroLista.pagina + 1) + ' de ' + pags + '</span><button type="button" class="btn sm" data-pg="1"' + (filtroLista.pagina < pags - 1 ? '' : ' disabled') + '>Próxima</button></div>' : '') : '<p class="vazio grande">Nenhum pedido com esses filtros.</p>');
+      '</tbody></table></div>' + (pags > 1 ? '<div class="paginas"><button type="button" class="btn sm" data-pg="-1"' + (filtroLista.pagina ? '' : ' disabled') + '>Anterior</button><span>Página ' + (filtroLista.pagina + 1) + ' de ' + pags + '</span><button type="button" class="btn sm" data-pg="1"' + (filtroLista.pagina < pags - 1 ? '' : ' disabled') + '>Próxima</button></div>' : '') : (rows.length ? vazio({ arte: 'lupa', titulo: 'Nenhum pedido com esses filtros', texto: 'Há ' + num(rows.length) + ' pedidos em ' + esc(per.rotulo.toLowerCase()) + ', mas nenhum combina com a busca e os filtros escolhidos.', acoes: '<button type="button" class="btn sm prim" data-limpa-lista>Limpar os filtros</button>' }) : vazioPeriodo(per)));
     desenha.l = l;
   };
   w.addEventListener('change', (e) => { const f = e.target.dataset.f; if (f) { filtroLista[f] = e.target.value; filtroLista.pagina = 0; desenha(); } });
   $('#buscaLista').addEventListener('input', (e) => { filtroLista.q = e.target.value; filtroLista.pagina = 0; desenha(); });
   w.addEventListener('click', (e) => {
+    if (e.target.closest('[data-limpa-lista]')) { Object.assign(filtroLista, { q: '', status: '', canal: '', modo: '', pag: '', pagina: 0 }); $('#buscaLista').value = ''; $$('select[data-f]', w).forEach((x) => { x.value = ''; }); desenha(); $('#buscaLista').focus(); return; }
     const o = e.target.closest('[data-ordem]'); if (o) { if (filtroLista.ordem === o.dataset.ordem) filtroLista.desc = !filtroLista.desc; else { filtroLista.ordem = o.dataset.ordem; filtroLista.desc = true; } desenha(); return; }
     const pgb = e.target.closest('[data-pg]'); if (pgb) { filtroLista.pagina += +pgb.dataset.pg; desenha(); c.scrollIntoView({ block: 'start' }); }
   });
@@ -534,10 +771,11 @@ PAGINAS.clientes = async () => {
     $('#cliRes').innerHTML = '<div class="resumo-linha"><b>' + num(l.length) + '</b> clientes · ' + brl(l.reduce((s, x) => s + x.gasto, 0)) + ' gastos no total</div>' +
       (l.length ? '<div class="tab-wrap"><table class="tab clicavel clientes"><thead><tr><th>Cliente</th><th>Bairro</th><th class="n">Pedidos</th><th class="n">Gasto</th><th class="n">Ticket</th><th>Último pedido</th><th>Segmento</th></tr></thead><tbody>' +
       pg.map((x) => '<tr data-acao="abrir-cliente" data-chave="' + esc(x.chave) + '" tabindex="0"><td><span class="avatar sm">' + esc(iniciais(x.nome)) + '</span><span class="cli-nome"><b>' + esc(x.nome) + (x.conta ? ' <i class="tag conta" title="Tem conta no site">conta</i>' : '') + '</b><small>' + esc(x.fone || 'sem telefone') + (x.tags && x.tags.length ? ' · ' + x.tags.map((t) => '<i class="tag">' + esc(t) + '</i>').join(' ') : '') + '</small></span></td><td>' + esc(x.bairro || '—') + '</td><td class="n">' + x.pedidos + '</td><td class="n">' + brl(x.gasto) + '</td><td class="n">' + brl(x.ticket) + '</td><td>' + esc(diasRel(x.semPedir)) + '</td><td><span class="seg-chip seg-' + x.segmento + '">' + esc(SEGMENTOS[x.segmento][0]) + '</span></td></tr>').join('') +
-      '</tbody></table></div>' + (pags > 1 ? '<div class="paginas"><button type="button" class="btn sm" data-pgc="-1"' + (filtroCli.pagina ? '' : ' disabled') + '>Anterior</button><span>Página ' + (filtroCli.pagina + 1) + ' de ' + pags + '</span><button type="button" class="btn sm" data-pgc="1"' + (filtroCli.pagina < pags - 1 ? '' : ' disabled') + '>Próxima</button></div>' : '') : '<p class="vazio grande">Nenhum cliente com esses filtros.</p>');
+      '</tbody></table></div>' + (pags > 1 ? '<div class="paginas"><button type="button" class="btn sm" data-pgc="-1"' + (filtroCli.pagina ? '' : ' disabled') + '>Anterior</button><span>Página ' + (filtroCli.pagina + 1) + ' de ' + pags + '</span><button type="button" class="btn sm" data-pgc="1"' + (filtroCli.pagina < pags - 1 ? '' : ' disabled') + '>Próxima</button></div>' : '') : (ativos.length ? vazio({ arte: 'lupa', titulo: 'Nenhum cliente com esses filtros', texto: 'Tente outro nome, telefone ou bairro, ou volte para todos os segmentos.', acoes: '<button type="button" class="btn sm prim" data-limpa-cli>Ver todos os clientes</button>' }) : vazio({ arte: 'clientes', titulo: 'Os clientes aparecem aqui', texto: 'Cada pedido concluído cria a ficha do cliente: quanto gasta, o que pede e quando sumiu.', acoes: '<a class="btn sm prim" href="/" target="_blank" rel="noopener">Abrir o site ↗</a>' })));
     desenha.l = l;
   };
   w.addEventListener('click', (e) => {
+    if (e.target.closest('[data-limpa-cli]')) { filtroCli.q = ''; filtroCli.seg = 'todos'; filtroCli.pagina = 0; $('#buscaCli').value = ''; $$('[data-seg]', w).forEach((x) => x.setAttribute('aria-pressed', x.dataset.seg === 'todos')); desenha(); $('#buscaCli').focus(); return; }
     const s = e.target.closest('[data-seg]'); if (s) { filtroCli.seg = s.dataset.seg; filtroCli.pagina = 0; $$('[data-seg]', w).forEach((x) => x.setAttribute('aria-pressed', x === s)); desenha(); return; }
     const pgb = e.target.closest('[data-pgc]'); if (pgb) { filtroCli.pagina += +pgb.dataset.pgc; desenha(); }
   });
@@ -607,6 +845,75 @@ async function abreCliente(chave) {
   });
 }
 
+/* ======================= Primeiros passos (empresa nova) =======================
+   Cartão com anel de progresso no Ao vivo e na Visão geral, até a loja ficar pronta ou o dono dispensar. Tudo vem das
+   APIs que já existem (marca, ajustes da loja, versões do cardápio, cardápio publicado, pedidos). Só administradores
+   e só empresas do SaaS (a Pereira, empresa legada, já está rodando). */
+const PASSOS = { dados: null, em: 0, carregando: null };
+const assinaHorarios = (hs) => (hs || []).slice().sort((a, b) => a.dia - b.dia).map((h) => h.dia + ':' + (h.aberto === false ? 0 : 1) + ':' + h.abre + '-' + h.fecha).join('|');
+// horários dos cardápios modelo (build.js: data.json para pizzaria, lanches/modelo.json para hamburgueria)
+const HORARIOS_MODELO = {
+  pizzaria: '0:1:18:00-23:00|1:0:18:00-23:20|2:1:18:00-23:20|3:1:18:00-23:20|4:0:18:00-23:20|5:1:18:00-23:20|6:0:18:00-23:20',
+  hamburgueria: '0:1:18:00-23:30|1:0:18:00-23:00|2:1:18:00-23:00|3:1:18:00-23:00|4:1:18:00-23:00|5:1:18:00-00:30|6:1:18:00-00:30'
+};
+const LISTA_PASSOS = () => [
+  { id: 'logo', titulo: 'Envie o logo', texto: 'Vai no topo do site, no login e no app do entregador.', href: '#/configuracoes/marca', feito: (d) => !!(d.marca && d.marca.marca && (d.marca.marca.logoH || d.marca.marca.logoQ)) },
+  { id: 'zap', titulo: 'Ponha o WhatsApp da loja', texto: 'É para ele que o site manda cada pedido.', href: '#/configuracoes/loja', feito: (d) => { const w = String((d.loja && d.loja.efetivo.whatsapp) || '').replace(/\D/g, ''); return w.length >= 10 && w !== '11999999999'; } },
+  { id: 'horarios', titulo: 'Revise os horários', texto: 'Fora do horário o site mostra "fechado" e não envia pedido.', href: '#/cardapio/horarios', feito: (d) => pref.get('passo-horarios', false) || !!(d.pub && assinaHorarios(d.pub.horarios) !== HORARIOS_MODELO[ehLanches() ? 'hamburgueria' : 'pizzaria']) },
+  { id: 'cardapio', titulo: 'Revise e publique o cardápio', texto: ehLanches() ? 'Lanches, combos, adicionais e preços: o site muda na hora.' : 'Sabores, bordas, bebidas e preços: o site muda na hora.', href: '#/cardapio', feito: (d) => !!(d.versoes && d.versoes.some((v) => v.versao > 1 && v.por !== 'Sistema')) },
+  { id: 'entrega', titulo: 'Endereço da loja e área de entrega', texto: 'Daqui sai a distância e a taxa de cada entrega.', href: '#/cardapio/entrega', feito: (d) => { const c = (d.pub && d.pub.config) || {}; return !!String(c.endereco || '').trim() && !/rua exemplo/i.test(c.endereco) && ((d.pub.entrega || {}).faixas || []).length > 0; } },
+  { id: 'pedido', titulo: 'Faça um pedido de teste', texto: 'Peça pelo site como um cliente e veja o cartão cair no quadro.', href: '/', externo: true, feito: (d) => d.temPedido },
+  { id: 'producao', titulo: 'Saia do modo teste', texto: 'No modo teste o site aceita pedidos a qualquer hora. Desligue antes de divulgar.', href: '#/configuracoes/loja', feito: (d) => !!(d.loja && d.loja.efetivo.modoTeste === false) }
+];
+async function dadosPassos() {
+  if (PASSOS.dados && Date.now() - PASSOS.em < 15000) return PASSOS.dados;
+  if (PASSOS.carregando) return PASSOS.carregando;
+  PASSOS.carregando = (async () => {
+    const [marca, loja, versoes, pub] = await Promise.all([
+      api('GET', '/api/ajustes/marca').catch(() => null), api('GET', '/api/ajustes/loja').catch(() => null),
+      api('GET', '/api/cardapio/versoes').then((j) => j.versoes).catch(() => null), api('GET', '/api/cardapio/publico').then((j) => j.dados).catch(() => null)
+    ]);
+    // pedido de verdade (não de demonstração): hoje no quadro, ou nos últimos 30 dias
+    let temPedido = pref.get('passo-pedido', false) || Array.from(E.vivo.values()).some((p) => !p.demo);
+    if (!temPedido) { try { const j = await api('GET', '/api/analise?de=' + somaDias(E.hoje, -30) + '&ate=' + E.hoje); temPedido = j.pedidos.some((p) => !p.dm); } catch (e) { /* segue sem */ } }
+    if (temPedido) pref.set('passo-pedido', true);
+    PASSOS.dados = { marca, loja, versoes, pub, temPedido }; PASSOS.em = Date.now();
+    return PASSOS.dados;
+  })().finally(() => { PASSOS.carregando = null; });
+  return PASSOS.carregando;
+}
+// o: { compacto } — no Ao vivo o cartão fica numa linha (o próximo passo e "ver todos"); na Visão geral, a lista
+async function primeirosPassos(box, o = {}) {
+  if (!box || !E.usuario.admin || E.usuario.id === 'demo' || EMPRESA.legado || pref.get('passos-fora', false) || pref.get('passos-ok', false)) return; // demo: a gestão só para olhar (vitrine.js)
+  let d;
+  try { d = await dadosPassos(); } catch (e) { return; }
+  if (!box.isConnected) return;
+  const lista = LISTA_PASSOS().map((p) => Object.assign(p, { ok: !!p.feito(d) }));
+  const feitos = lista.filter((p) => p.ok).length, total = lista.length, proximo = lista.find((p) => !p.ok);
+  const tudo = feitos === total;
+  const idAnel = 'anelPassos-' + E.rota;
+  const aberto = !o.compacto || PASSOS.abertoVivo;
+  box.innerHTML = '<section class="card passos' + (tudo ? ' pronto' : '') + (aberto ? '' : ' fechado') + '" aria-labelledby="passosTit">' +
+    '<div class="passos-topo">' + htmlAnel(idAnel, feitos / total, { txt: feitos + '<small>/' + total + '</small>', rotulo: feitos + ' de ' + total + ' passos prontos', classe: 'anel-passos' }) +
+    '<div class="passos-tit"><h3 id="passosTit">' + (tudo ? 'Tudo pronto para vender' : 'Primeiros passos') + '</h3><p>' + (tudo ? 'A loja está no ar com o seu jeito. Bom movimento!' : !aberto && proximo ? 'Próximo: <a class="link forte" href="' + esc(proximo.href) + '"' + (proximo.externo ? ' target="_blank" rel="noopener"' : '') + '>' + esc(proximo.titulo) + '</a>' : feitos ? 'Falta' + (total - feitos > 1 ? 'm ' : ' ') + (total - feitos) + ' de ' + total + ' para a loja ficar pronta. Cada passo leva ao lugar certo.' : 'São ' + total + ' passos para a loja ficar pronta para vender. Cada um leva ao lugar certo.') + '</p></div>' +
+    '<div class="passos-botoes">' + (!tudo && o.compacto ? '<button type="button" class="btn sm" data-passos="alterna" aria-expanded="' + aberto + '">' + (aberto ? 'Esconder' : 'Ver os passos') + '</button>' : '') +
+    '<button type="button" class="link" data-passos="' + (tudo ? 'ok' : 'fora') + '">' + (tudo ? 'Fechar' : 'Dispensar') + '</button></div></div>' +
+    (tudo || !aberto ? '' : '<ol class="passos-lista">' + lista.map((p, i) => '<li class="' + (p.ok ? 'feito' : p === proximo ? 'proximo' : '') + '" style="--i:' + i + '"><a href="' + esc(p.href) + '"' + (p.externo ? ' target="_blank" rel="noopener"' : '') + '><span class="passo-ck" aria-hidden="true">' + (p.ok ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : i + 1) + '</span><span class="passo-txt"><b>' + esc(p.titulo) + (p.ok ? '<span class="sr"> (feito)</span>' : '') + '</b><small>' + esc(p.texto) + '</small></span><span class="passo-ir" aria-hidden="true">' + (p.externo ? '↗' : '→') + '</span></a></li>').join('') + '</ol>') + '</section>';
+  animaAnel(idAnel, feitos / total);
+  box.firstElementChild.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-passos]');
+    if (!b) return;
+    const k = b.dataset.passos;
+    if (k === 'alterna') { PASSOS.abertoVivo = !aberto; primeirosPassos(box, o); return; }
+    if (k === 'fora' && !confirm('Esconder os primeiros passos? Dá para seguir pelas Configurações e pelo Cardápio quando quiser.')) return;
+    pref.set(k === 'ok' ? 'passos-ok' : 'passos-fora', true);
+    const s = box.firstElementChild;
+    if (REDUZ || !s.animate) { box.innerHTML = ''; return; }
+    s.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px) scale(.98)' }], { duration: 260, easing: 'ease-in' }).finished.then(() => { box.innerHTML = ''; });
+  });
+  if (tudo && pref.get('passos-festa', '') !== '1') { pref.set('passos-festa', '1'); setTimeout(() => { if (window.PPEfeitos) PPEfeitos.festa(document.getElementById(idAnel), { qtd: 40 }); }, REDUZ ? 0 : 700); }
+}
+
 /* ======================= início ======================= */
 async function inicia() {
   let eu;
@@ -618,6 +925,7 @@ async function inicia() {
   try { const cfg = await api('GET', '/api/config'); E.metaDiaria = cfg.metaDiaria || 0; E.lojaGeo = cfg.lojaGeo; } catch (e) { /* segue sem */ }
   await carregaEntregadores().catch(() => {});
   montaApp();
+  mostraAssinatura();
   conecta();
   try { await carregaVivo(); } catch (e) { /* a página mostra o erro */ }
   if (!location.hash) location.replace('#/aovivo');

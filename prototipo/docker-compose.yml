@@ -44,6 +44,11 @@ services:
       # endereço público do site, usado nos links "acompanhe seu pedido" (ex.: https://pizzariapereira.com.br).
       # Vazio: usa o endereço que o cliente acessou.
       SITE_URL: ""
+      # SaaS no Docker local: empresas em http://<empresa>.localhost:8090, portal em http://admin.localhost:8090
+      DOMINIO_BASE: localhost
+      PORTA_PUBLICA: "8090"
+      PRODUTO_NOME: ${PRODUTO_NOME:-Delivery}
+      OPERADOR_SENHA_INICIAL: ${OPERADOR_SENHA_INICIAL:-}
       # envio do código de acesso dos clientes: quem manda é a gestão (Configurações → Email dos clientes).
       # Estas duas só valem enquanto a gestão não tiver email configurado (no protótipo, o Mailpit acima).
       SMTP_URL: ${SMTP_URL:-smtp://correio:1025}

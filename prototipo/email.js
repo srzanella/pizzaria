@@ -17,7 +17,7 @@ const crypto = require('crypto');
 let nodemailer = null;
 const mailer = () => (nodemailer = nodemailer || require('nodemailer'));
 
-const PADRAO_DE = 'Pizzaria Pereira <nao-responda@pizzariapereira.com.br>';
+const PADRAO_DE = 'nao-responda@localhost';
 const TEMPOS = { connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 };
 const emailValido = (e) => typeof e === 'string' && e.length <= 254 && /^[^\s@"'<>()[\],;:]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i.test(e);
 const hostValido = (h) => h.length > 0 && h.length <= 253 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(h);
@@ -27,31 +27,31 @@ const agora = () => new Date().toISOString();
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------------- as mensagens ---------------- */
-function cartao(ola, corpo) {
+function cartao(ola, corpo, loja) {
   return '<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F6F2EA;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1E1B16">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 12px"><tr><td align="center">' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="max-width:440px;width:100%;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px -14px rgba(60,40,10,.35)">' +
-    '<tr><td style="background:#0F4D23;padding:18px 24px;color:#FBF4E6;font:800 20px Georgia,serif">Pizzaria Pereira</td></tr>' +
+    '<tr><td style="background:#0F4D23;padding:18px 24px;color:#FBF4E6;font:800 20px Georgia,serif">' + esc(loja) + '</td></tr>' +
     '<tr><td style="padding:26px 24px 8px;font-size:16px">' + ola + '</td></tr>' + corpo + '</table></td></tr></table></body></html>';
 }
 const digitos = (codigo, cor) => '<tr><td align="center" style="padding:14px 24px 6px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
   codigo.split('').map((d) => '<td style="width:44px;height:56px;background:#FBF4E6;border-radius:12px;text-align:center;font:800 30px/56px Georgia,serif;color:' + cor + '">' + d + '</td>').join('<td style="width:8px"></td>') +
   '</tr></table></td></tr>';
-function mensagemCodigo(codigo, nome) {
+function mensagemCodigo(codigo, nome, loja) {
   const ola = nome ? 'Olá, ' + String(nome).trim().split(/\s+/)[0] + '!' : 'Olá!';
   return {
-    assunto: codigo + ' é o seu código da Pizzaria Pereira',
-    texto: [ola, '', 'Seu código para entrar no site da Pizzaria Pereira é: ' + codigo, '', 'Ele vale por 10 minutos. Se não foi você que pediu, é só ignorar este email.'].join('\n'),
+    assunto: codigo + ' é o seu código da ' + loja,
+    texto: [ola, '', 'Seu código para entrar no site da ' + loja + ' é: ' + codigo, '', 'Ele vale por 10 minutos. Se não foi você que pediu, é só ignorar este email.'].join('\n'),
     html: cartao(esc(ola) + '<br>Use este código para entrar no site:', digitos(codigo, '#0F4D23') +
-      '<tr><td style="padding:14px 24px 26px;font-size:14px;color:#6B5E4E">Ele vale por 10 minutos. Se não foi você que pediu, é só ignorar este email: ninguém entra na sua conta sem este código.</td></tr>')
+      '<tr><td style="padding:14px 24px 26px;font-size:14px;color:#6B5E4E">Ele vale por 10 minutos. Se não foi você que pediu, é só ignorar este email: ninguém entra na sua conta sem este código.</td></tr>', loja)
   };
 }
-function mensagemTeste() {
+function mensagemTeste(loja) {
   return {
-    assunto: 'Teste: o email da Pizzaria Pereira está funcionando',
-    texto: 'Tudo certo! Este é um teste enviado pela gestão da Pizzaria Pereira.\n\nÉ assim que os clientes recebem o código para entrar no site (este é só um exemplo): 123456',
+    assunto: 'Teste: o email da ' + loja + ' está funcionando',
+    texto: 'Tudo certo! Este é um teste enviado pela gestão da ' + loja + '.\n\nÉ assim que os clientes recebem o código para entrar no site (este é só um exemplo): 123456',
     html: cartao('<b>Tudo certo!</b> Este é um teste enviado pela gestão.<br>É assim que os clientes recebem o código para entrar no site:', digitos('123456', '#B9AE9C') +
-      '<tr><td style="padding:14px 24px 26px;font-size:14px;color:#6B5E4E">(código de exemplo: este não serve para entrar)</td></tr>')
+      '<tr><td style="padding:14px 24px 26px;font-size:14px;color:#6B5E4E">(código de exemplo: este não serve para entrar)</td></tr>', loja)
   };
 }
 
@@ -84,6 +84,11 @@ function explica(e, c) {
 module.exports = function criaEmail(ctx = {}) {
   const { pool, erro, json, lerCorpo, exigeAdmin, lerConfig, gravaConfig, limite, txt } = ctx;
   const comBanco = typeof lerConfig === 'function';
+  // nome de quem envia: a empresa (SaaS). O remetente do ambiente (EMAIL_DE) é um só para todas: vale o endereço dele
+  // com o nome da empresa
+  const nomeLoja = () => String((ctx.nomeLoja && ctx.nomeLoja()) || 'Delivery');
+  const enderecoDe = (d) => { const t = typeof d === 'string' ? d : (d && d.address) || ''; const m = t.match(/<([^>]+)>/); return (m ? m[1] : t).trim(); };
+  const remetente = (a) => (a.origem === 'ambiente' ? { name: nomeLoja(), address: enderecoDe(a.de) } : a.de);
 
   /* ---------------- ambiente: o padrão quando a gestão não configurou nada ---------------- */
   const ambiente = (() => {
@@ -127,7 +132,7 @@ module.exports = function criaEmail(ctx = {}) {
   async function atual() {
     const g = comBanco ? await lerConfig('email', null) : null;
     if (g && g.ativo) {
-      const base = { origem: 'gestao', tipo: 'smtp', via: g.host, cfg: g, de: { name: g.deNome || 'Pizzaria Pereira', address: g.deEmail } };
+      const base = { origem: 'gestao', tipo: 'smtp', via: g.host, cfg: g, de: { name: g.deNome || nomeLoja(), address: g.deEmail } };
       const senha = g.usuario ? decifra(g.senha) : '';
       if (senha == null) return Object.assign(base, { erro: 'A senha do email salva na gestão não abre mais (a CHAVE_SEGREDOS do servidor mudou?). Digite a senha de novo em Configurações → Email.' });
       return Object.assign(base, { opcoes: opcoesDe(g, senha) });
@@ -152,9 +157,9 @@ module.exports = function criaEmail(ctx = {}) {
     const a = await atual();
     if (a.tipo === 'simulado') { console.log('[email simulado] para ' + para + ': código ' + codigo); return; }
     if (a.erro) { marca({ erro: a.erro, erroEm: agora(), via: a.via }).catch(() => {}); throw new Error(a.erro); }
-    const m = mensagemCodigo(codigo, nome);
+    const m = mensagemCodigo(codigo, nome, nomeLoja());
     try {
-      await transporte(a.opcoes).sendMail({ from: a.de, to: para, subject: m.assunto, text: m.texto, html: m.html });
+      await transporte(a.opcoes).sendMail({ from: remetente(a), to: para, subject: m.assunto, text: m.texto, html: m.html });
       marca({ okEm: agora(), via: a.via }).catch(() => {});
     } catch (e) {
       marca({ erro: explica(e, a.cfg || { host: a.via }), erroEm: agora(), via: a.via }).catch(() => {});
@@ -197,7 +202,7 @@ module.exports = function criaEmail(ctx = {}) {
     if (usuario && seguranca === 'nenhuma' && !hostInterno(host)) throw erro(400, 'Sem segurança, a senha iria aberta pela internet. Use SSL ou STARTTLS.');
     const deEmail = String(provedor === 'gmail' ? usuario : b.deEmail || '').trim().toLowerCase();
     if (!emailValido(deEmail)) throw erro(400, provedor === 'gmail' ? 'Digite o Gmail completo (ex.: pizzaria@gmail.com).' : 'Confira o email do remetente.');
-    const deNome = txt(b.deNome, 80).replace(/["<>\\]/g, '').trim() || 'Pizzaria Pereira';
+    const deNome = txt(b.deNome, 80).replace(/["<>\\]/g, '').trim() || nomeLoja();
     let real = senha;
     if (usuario && !real) {
       const mesmo = !!(salvo && salvo.senha && salvo.host === host && salvo.porta === porta && salvo.seguranca === seguranca && salvo.usuario === usuario);
@@ -249,7 +254,7 @@ module.exports = function criaEmail(ctx = {}) {
         if (envio.tipo === 'simulado') throw erro(409, 'O servidor está sem envio de email: configure abaixo e tente de novo.');
         if (envio.erro) throw erro(422, envio.erro);
       }
-      const msg = mensagemTeste();
+      const msg = mensagemTeste(nomeLoja());
       try { await comTransporteNovo(envio.opcoes, (t) => t.sendMail({ from: envio.de, to: para, subject: msg.assunto, text: msg.texto, html: msg.html })); }
       catch (e) { throw erro(422, explica(e, envio.cfg || { host: envio.via })); }
       return json(res, 200, { ok: true, via: envio.via, para });
@@ -263,5 +268,13 @@ module.exports = function criaEmail(ctx = {}) {
     return (a.origem === 'gestao' ? 'pela gestão' : a.tipo === 'teste' ? 'para a caixa de teste' : 'pelo ambiente') + ' via SMTP (' + a.via + ')' + (a.erro ? ' COM ERRO: ' + a.erro : '');
   }
 
-  return { enviaCodigo, rota, descreve, atual };
+  // envio genérico (emails do SaaS: fatura, aviso de atraso, suspensão); html já pronto, ou texto em cartão
+  async function envia({ para, assunto, texto, html, ola }) {
+    const a = await atual();
+    if (a.tipo === 'simulado') { console.log('[email simulado] para ' + para + ': ' + assunto); return; }
+    if (a.erro) throw new Error(a.erro);
+    const corpo = html || cartao(esc(ola || 'Olá!'), '<tr><td style="padding:6px 24px 26px;font-size:15px;line-height:1.55">' + esc(texto || '').replace(/\n/g, '<br>') + '</td></tr>', nomeLoja());
+    await transporte(a.opcoes).sendMail({ from: remetente(a), to: para, subject: assunto, text: texto || '', html: corpo });
+  }
+  return { enviaCodigo, envia, rota, descreve, atual };
 };

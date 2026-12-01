@@ -1,4 +1,4 @@
-# Produção (servidor na internet). O servidor.js publicar copia este arquivo para /opt/pizzaria/docker-compose.yml
+# Produção (servidor na internet). SaaS: um banco de controle ("saas") e um banco por empresa, no mesmo PostgreSQL. O servidor.js publicar copia este arquivo para /opt/pizzaria/docker-compose.yml
 # junto com o .env (gerado em servidor/producao.env), o Caddyfile e o código em app/.
 #
 #   internet ──443/80──▶ caddy (https automático) ──▶ site (Node, porta 8080 só na rede interna) ──▶ banco
@@ -38,8 +38,12 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgres://pizzaria:${POSTGRES_PASSWORD}@banco:5432/pizzaria
+      # empresa nº 1 (Pereira): o domínio dela continua funcionando como domínio próprio
       SITE_URL: https://${DOMINIO:?defina DOMINIO no .env}
-      ENDERECO_REDE: https://${DOMINIO}
+      # SaaS: empresas em <empresa>.DOMINIO_BASE, portal em admin.DOMINIO_BASE, painel dos grupos em grupo.DOMINIO_BASE
+      DOMINIO_BASE: ${DOMINIO_BASE:-${DOMINIO}}
+      PRODUTO_NOME: ${PRODUTO_NOME:-Delivery}
+      OPERADOR_SENHA_INICIAL: ${OPERADOR_SENHA_INICIAL:-}
       # o Caddy fica na frente: o IP do cliente vem no X-Forwarded-For que ELE escreve
       PROXY_CONFIAVEL: "1"
       CHAVE_SEGREDOS: ${CHAVE_SEGREDOS:?defina CHAVE_SEGREDOS no .env}
@@ -49,7 +53,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       SMTP_URL: ${SMTP_URL:-}
       EMAIL_DE: ${EMAIL_DE:-}
-      PG_POOL: ${PG_POOL:-10}
+      PG_POOL: ${PG_POOL:-5}
     volumes:
       - ./dados-ibge:/app/dados-ibge:ro
     restart: unless-stopped

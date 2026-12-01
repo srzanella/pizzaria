@@ -1,0 +1,34 @@
+<script>
+/* Vitrine dentro da página do produto (iframe): antes de qualquer script do site, foco e rolagem automáticos passam a
+   mexer só dentro do iframe, para não puxar a página de quem está lendo. O que a pessoa faz (clicou ou digitou há
+   pouco) segue o normal do navegador. Fora de iframe, nada muda. */
+(function () {
+  'use strict';
+  if (window.parent === window) return;
+  var toque = 0;
+  var marca = function () { toque = Date.now(); };
+  document.addEventListener('pointerdown', marca, true);
+  document.addEventListener('keydown', marca, true);
+  var ativo = function () { return Date.now() - toque < 4000; };
+  function rolaJanela(el, o) {
+    var r = el.getBoundingClientRect(), b = 'start', y;
+    if (o === false) b = 'end'; else if (o && typeof o === 'object' && o.block) b = o.block;
+    if (b === 'center') y = r.top - (innerHeight - r.height) / 2;
+    else if (b === 'end') y = r.bottom - innerHeight;
+    else if (b === 'nearest') { if (r.top >= 0 && r.bottom <= innerHeight) return; y = r.top < 0 ? r.top : r.bottom - innerHeight; }
+    else y = r.top;
+    window.scrollTo({ top: Math.max(0, window.scrollY + y), behavior: o && o.behavior === 'smooth' ? 'smooth' : 'auto' });
+  }
+  var foco = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (o) {
+    if (ativo()) return foco.apply(this, arguments);
+    var x = {};
+    if (o && typeof o === 'object') for (var k in o) x[k] = o[k];
+    x.preventScroll = true;
+    return foco.call(this, x);
+  };
+  var siv = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (o) { if (ativo()) return siv.apply(this, arguments); rolaJanela(this, o); };
+  window.PPVitrine = { ativo: ativo, rolaJanela: rolaJanela };
+})();
+</script>

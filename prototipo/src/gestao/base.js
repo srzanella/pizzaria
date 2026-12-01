@@ -2,6 +2,15 @@
    (Este arquivo, graficos.js e paginas.js são juntados pelo build.js dentro de uma única função.) */
 const D = JSON.parse(document.getElementById('pp-data').textContent);
 const LOGOS = JSON.parse(document.getElementById('pp-logos').textContent);
+// a empresa (SaaS): { id, slug, nome, tipo: 'pizzaria' | 'hamburgueria', produto, legado }, posta pelo servidor
+const EMPRESA = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent); } catch (e) { return { tipo: 'pizzaria', legado: true }; } })();
+const ehLanches = () => EMPRESA.tipo === 'hamburgueria' || D.tipo === 'hamburgueria';
+// A gestão tem o visual próprio, igual para todas as empresas: o servidor não manda o CSS do template do site para ela
+// (loja.js, comCardapio com semTema). Se algum caminho ainda mandar, ele sai aqui, senão um template escuro deixava o
+// topo ilegível e as gavetas claras sobre cartões escuros.
+(() => { const t = document.getElementById('pp-tema'); if (!t) return; let f = t.previousElementSibling; while (f && (f.tagName === 'NOSCRIPT' || (f.tagName === 'LINK' && /fonts\.googleapis/.test(f.href)))) { const a = f.previousElementSibling; f.remove(); f = a; } t.remove(); })();
+// modo TV aberto direto (a TV da cozinha abre já em #/tv): a tela fica escura desde o "Carregando", sem clarão
+if (/^#\/tv(\/|$)/.test(location.hash)) document.documentElement.classList.add('tv-carregando');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -57,7 +66,7 @@ const E = {
   periodo: pref.get('periodo', '30d'), custom: pref.get('custom', null),
   analise: new Map(),          // "de|ate" → resposta da API
   clientes: null,              // lista agregada
-  vivo: new Map(), vivoCarregado: false, aoVivo: false, fonte: null, recentes: new Set(), naoVistos: 0,
+  vivo: new Map(), vivoCarregado: false, aoVivo: false, fonte: null, recentes: new Map(), naoVistos: 0, // recentes: id → quando chegou (ms)
   som: pref.get('som', true), notif: pref.get('notif', false)
 };
 
@@ -113,10 +122,14 @@ function calcula(rows, faixas) {
     heat: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => ({ qtd: 0, valor: 0 }))),
     porCanal: new Map(), porPag: new Map(), porModo: new Map(), porCidade: new Map(), porBairro: new Map(), porFaixa: new Map(),
     sabores: new Map(), pares: new Map(), tamanhos: new Map(), bordas: new Map(), bebidas: new Map(), meias: 0, pizzas: 0, comBorda: 0, comBebida: 0,
+    lanches: new Map(), combos: new Map(), qtdLanches: 0, qtdCombos: 0, comCombo: 0, comAcomp: 0, // hamburgueria
     entregadores: new Map(), motivos: new Map(), tempos: { confirma: [], saida: [], entrega: [], rota: [], retirada: [] }, porHoraTempo: Array.from({ length: 24 }, () => []),
     porCliente: new Map()
   };
-  const bebidaNomes = new Set((D.adicionais || []).filter((a) => a.tipo === 'bebida').map((a) => a.nome));
+  const bebidaNomes = new Set((D.adicionais || []).concat(D.itens || []).filter((a) => a.tipo === 'bebida').map((a) => a.nome)); // pizzaria: adicionais; hamburgueria: itens
+  // hamburgueria: a linha de análise só traz o nome do item; o cardápio diz se é lanche, combo ou bebida/acompanhamento
+  // (nome que não está no cardápio de hoje, numa hamburgueria, é um lanche que mudou de nome)
+  const LANCHES = ehLanches(), nomesItem = new Set((D.itens || []).map((x) => x.nome)), nomesCombo = new Set((D.combos || []).map((x) => x.nome));
   for (const p of rows) {
     if (p.s === 'cancelado') { R.cancelados++; soma(R.motivos, p.mo || 'sem motivo', { qtd: 1, valor: p.tot }); continue; }
     R.pedidos++; R.vendas += p.tot; R.descontos += p.des || 0; R.taxas += p.tx || 0;
@@ -142,7 +155,7 @@ function calcula(rows, faixas) {
       if (fx != null) { const gf = soma(R.porFaixa, fx, { qtd: 1, valor: p.tot, taxa: p.tx || 0 }); if (te != null) { gf.tempo = (gf.tempo || 0) + te; gf.tempoN = (gf.tempoN || 0) + 1; } }
     } else R.retiradas++;
     // itens
-    let temBebida = false;
+    let temBebida = false, temCombo = false, temAcomp = false;
     for (const it of p.it || []) {
       const [ehPizza, qtd, valor, tam, sabs, borda, nome] = it;
       if (ehPizza) {
@@ -152,12 +165,18 @@ function calcula(rows, faixas) {
         if (lista.length > 1) { R.meias += qtd; const par = lista.map(nomeSabor).sort().join(' + '); soma(R.pares, par, { qtd }); }
         lista.forEach((s) => soma(R.sabores, nomeSabor(s), { qtd: qtd / lista.length, valor: valor / lista.length }));
         if (borda && borda !== 'sem') { R.comBorda += qtd; soma(R.bordas, (BORDA.get(borda) || { nome: borda }).nome, { qtd }); }
+      } else if (LANCHES && nomesCombo.has(nome)) {
+        R.qtdCombos += qtd; temCombo = true; soma(R.combos, nome, { qtd, valor });
+      } else if (LANCHES && !nomesItem.has(nome)) {
+        R.qtdLanches += qtd; soma(R.lanches, nome, { qtd, valor });
       } else {
         soma(R.bebidas, nome, { qtd, valor, bebida: bebidaNomes.has(nome) ? 1 : 0 });
-        if (bebidaNomes.has(nome)) temBebida = true;
+        if (bebidaNomes.has(nome)) temBebida = true; else temAcomp = true;
       }
     }
     if (temBebida) R.comBebida++;
+    if (temCombo) R.comCombo++;
+    if (temAcomp) R.comAcomp++;
     // tempos
     if (p.s === 'concluido') {
       const conf = tempoAte(p, ['preparo']);

@@ -36,6 +36,153 @@ const DesenhoCD = (function () {
   return { ING, BASES, analiseAuto, desenharPizza, miniUrl };
 })();
 
+/* ---------- peças do cardápio visual (usadas também pelo editor de lanches, cardapio-lanches.js) ----------
+   ordenavel: arrastar para ordenar (mouse, dedo e teclado); precoReajustado e painelReajuste: reajuste em massa com
+   prévia; htmlCartaoSite: a prévia de como o item aparece no cardápio do site. */
+const VISTA_CD = { atual: pref.get('cardapio-vista', 'cartoes') }; // 'cartoes' (padrão) ou 'planilha'
+const ICO_ALCA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+// troca os itens de uma categoria de lugar no array sem mexer nos das outras (a ordem do array é a ordem do site)
+function reordenaPorIds(arr, ids) {
+  const pos = ids.map((id) => arr.findIndex((x) => x.id === id));
+  if (pos.some((p) => p < 0)) return false;
+  const itens = pos.map((p) => arr[p]);
+  pos.slice().sort((a, b) => a - b).forEach((p, k) => { arr[p] = itens[k]; });
+  return true;
+}
+/* Arrastar para ordenar dentro de uma grade (uma categoria). O cartão segue o dedo; os outros abrem espaço com FLIP
+   (só transform). Pela alça também dá com o teclado: setas mudam o item de lugar. op: { item, alca, aoSoltar(els, el),
+   anuncia(el, posicao, total) } */
+function ordenavel(grade, op) {
+  let arr = null, rolaRaf = 0;
+  const irmaos = (el) => $$(op.item, el.parentElement);
+  const flip = (els, antes) => { if (REDUZ) return; els.forEach((x) => { const a = antes.get(x); if (!a) return; const dx = a.x - x.offsetLeft, dy = a.y - x.offsetTop; if (dx || dy) x.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); }); };
+  const posicoes = (els) => new Map(els.map((x) => [x, { x: x.offsetLeft, y: x.offsetTop }]));
+  const segue = () => { const g = grade.getBoundingClientRect(); arr.el.style.transform = 'translate(' + (arr.x - arr.dx - g.left - arr.el.offsetLeft).toFixed(1) + 'px,' + (arr.y - arr.dy - g.top - arr.el.offsetTop).toFixed(1) + 'px) scale(1.04) rotate(-1.2deg)'; };
+  function troca() {
+    const el = arr.el, g = grade.getBoundingClientRect();
+    const cx = arr.x - arr.dx - g.left + el.offsetWidth / 2, cy = arr.y - arr.dy - g.top + el.offsetHeight / 2;
+    const todos = irmaos(el);
+    const alvo = todos.find((x) => x !== el && cx >= x.offsetLeft && cx <= x.offsetLeft + x.offsetWidth && cy >= x.offsetTop && cy <= x.offsetTop + x.offsetHeight);
+    if (!alvo) return;
+    const antes = posicoes(todos);
+    if (todos.indexOf(alvo) > todos.indexOf(el)) alvo.after(el); else alvo.before(el);
+    flip(todos.filter((x) => x !== el), antes);
+    segue();
+  }
+  function rola() { // perto da borda da tela, a página rola sozinha
+    if (!arr) return;
+    const v = arr.y < 90 ? -Math.ceil((90 - arr.y) / 6) : arr.y > innerHeight - 90 ? Math.ceil((arr.y - innerHeight + 90) / 6) : 0;
+    if (v) { window.scrollBy(0, v); segue(); troca(); }
+    rolaRaf = requestAnimationFrame(rola);
+  }
+  grade.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest(op.alca);
+    if (!h || e.button > 0) return;
+    const el = h.closest(op.item);
+    if (!el || el.parentElement !== grade) return;
+    e.preventDefault();
+    try { h.setPointerCapture(e.pointerId); } catch (er) { /* sem captura */ }
+    const r = el.getBoundingClientRect();
+    arr = { el, id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, x: e.clientX, y: e.clientY, inicio: irmaos(el).indexOf(el) };
+    el.classList.add('arrastando'); grade.classList.add('ordenando');
+    segue();
+    rolaRaf = requestAnimationFrame(rola);
+  });
+  grade.addEventListener('pointermove', (e) => { if (!arr || e.pointerId !== arr.id) return; arr.x = e.clientX; arr.y = e.clientY; segue(); troca(); });
+  const fim = (e) => {
+    if (!arr || e.pointerId !== arr.id) return;
+    const { el, inicio } = arr;
+    cancelAnimationFrame(rolaRaf);
+    const t = el.style.transform;
+    el.style.transform = ''; el.classList.remove('arrastando'); grade.classList.remove('ordenando');
+    if (t && !REDUZ) el.animate([{ transform: t }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    arr = null;
+    const todos = irmaos(el), agora = todos.indexOf(el);
+    if (agora !== inicio) { op.aoSoltar(todos, el); if (op.anuncia) op.anuncia(el, agora + 1, todos.length); if (window.PPEfeitos) PPEfeitos.vibra(10); }
+  };
+  grade.addEventListener('pointerup', fim);
+  grade.addEventListener('pointercancel', fim);
+  grade.addEventListener('keydown', (e) => {
+    const h = e.target.closest(op.alca);
+    if (!h) return;
+    const passo = e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : 0;
+    if (!passo) return;
+    e.preventDefault();
+    const el = h.closest(op.item), todos = irmaos(el), i = todos.indexOf(el), j = i + passo;
+    if (j < 0 || j >= todos.length) return;
+    const antes = posicoes(todos);
+    if (passo > 0) todos[j].after(el); else todos[j].before(el);
+    flip(todos, antes);
+    h.focus();
+    op.aoSoltar(irmaos(el), el);
+    if (op.anuncia) op.anuncia(el, j + 1, todos.length);
+  });
+}
+// reajuste: r = { dir: 1 | -1, modo: 'pct' | 'rs', valor, arred: '90' | '00' | '' }
+function precoReajustado(v, r) {
+  if (v == null || v === '' || !Number.isFinite(+v)) return v;
+  let n = r.modo === 'pct' ? +v * (1 + (r.dir * (+r.valor || 0)) / 100) : +v + r.dir * (+r.valor || 0);
+  if (r.arred === '90') n = Math.max(0.9, Math.round(n - 0.9) + 0.9);
+  else if (r.arred === '00') n = Math.max(1, Math.round(n));
+  return Math.max(0, Math.round(n * 100) / 100);
+}
+/* Painel de reajuste em massa (na gaveta lateral). cfg: { titulo, alvos: [[id, nome]], tamanhos: [[k, nome]] (opcional),
+   linhas(alvo, tamanhos) → [{ nome, sub, precos: [{ rot, obj, k }] }], aoAplicar(n) }. Nada muda até "Aplicar": a
+   prévia mostra cada preço antes e depois. */
+function painelReajuste(cfg) {
+  abreGaveta('reajuste', '');
+  const g = $('#gaveta');
+  g.classList.add('larga');
+  const r = { dir: 1, modo: 'pct', valor: 10, arred: '90', alvo: cfg.alvos[0][0], tams: (cfg.tamanhos || []).map(([k]) => k) };
+  const seg = (k, ops) => '<div class="seg-ctrl" role="group" data-rj="' + k + '">' + ops.map(([v, n]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(r[k]) === String(v)) + '">' + n + '</button>').join('') + '</div>';
+  g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">' + esc(cfg.titulo || 'Reajustar preços') + '</span></div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
+    '<div class="gav-corpo"><section class="bloco form rj"><h4>Reajuste</h4>' +
+    '<label class="fld"><span>O que reajustar</span><select class="campo" data-rj-alvo>' + cfg.alvos.map(([v, n]) => '<option value="' + esc(v) + '">' + esc(n) + '</option>').join('') + '</select></label>' +
+    (cfg.tamanhos ? '<div class="fld"><span>Tamanhos</span><div class="cd-multi">' + cfg.tamanhos.map(([k, n]) => '<label class="cd-marca"><input type="checkbox" data-rj-tam value="' + k + '" checked><span>' + esc(n) + '</span></label>').join('') + '</div></div>' : '') +
+    '<div class="rj-linha">' + seg('dir', [[1, 'Aumentar'], [-1, 'Diminuir']]) + '<label class="rj-valor"><span class="sr">Quanto</span><input class="campo" type="number" inputmode="decimal" min="0" step="0.5" value="10" data-rj-valor></label>' + seg('modo', [['pct', '%'], ['rs', 'R$']]) + '</div>' +
+    '<div class="fld"><span>Arredondar</span>' + seg('arred', [['90', 'Terminar em ,90'], ['00', 'Em ,00'], ['', 'Não arredondar']]) + '</div></section>' +
+    '<section class="bloco rj-previa"><h4>Prévia</h4><p class="rj-resumo" id="rjResumo" aria-live="polite"></p><div class="tab-wrap rj-tab" id="rjTab"></div></section>' +
+    '<div class="rj-acoes"><button type="button" class="btn prim grande" id="rjAplica">Aplicar ao rascunho</button><span class="nota">Os preços mudam aqui na gestão; o site muda quando você publicar.</span></div></div>';
+  const calc = () => cfg.linhas(r.alvo, r.tams).map((l) => Object.assign(l, { novos: l.precos.map((p) => precoReajustado(p.obj[p.k], r)) }));
+  const desenha = () => {
+    const ls = calc();
+    let n = 0, soma = 0;
+    ls.forEach((l) => l.precos.forEach((p, k) => { const a = p.obj[p.k], b = l.novos[k]; if (a != null && a !== '' && b !== +a) { n++; soma += b - a; } }));
+    $('#rjResumo').innerHTML = !ls.length ? 'Nada nesse grupo.' : n ? '<b>' + n + ' preço' + (n > 1 ? 's' : '') + ' muda' + (n > 1 ? 'm' : '') + '</b> · em média ' + (soma >= 0 ? '+' : '−') + brl(Math.abs(soma / n)) + ' cada' : 'Nenhum preço muda com esse reajuste.';
+    $('#rjTab').innerHTML = ls.length ? '<table class="tab compacta"><thead><tr><th>Item</th>' + (ls[0].precos.length > 1 || cfg.tamanhos ? '<th>Tamanho</th>' : '') + '<th class="n">Antes</th><th class="n">Depois</th></tr></thead><tbody>' +
+      ls.map((l) => l.precos.map((p, k) => { const a = p.obj[p.k], b = l.novos[k]; const muda = a != null && a !== '' && b !== +a; return '<tr' + (muda ? '' : ' class="rj-igual"') + '><td>' + (k ? '' : '<b>' + esc(l.nome) + '</b>' + (l.sub ? '<small> · ' + esc(l.sub) + '</small>' : '')) + '</td>' + (ls[0].precos.length > 1 || cfg.tamanhos ? '<td>' + esc(p.rot) + '</td>' : '') + '<td class="n">' + (a == null || a === '' ? '—' : brl(+a)) + '</td><td class="n">' + (a == null || a === '' ? '—' : '<b class="' + (b > a ? 'rj-sobe' : b < a ? 'rj-desce' : '') + '">' + brl(b) + '</b>') + '</td></tr>'; }).join('')).join('') + '</tbody></table>' : '';
+    $('#rjAplica').disabled = !n;
+  };
+  g.onclick = (e) => {
+    const b = e.target.closest('[data-rj] [data-v]');
+    if (b) { const k = b.parentElement.dataset.rj; r[k] = k === 'dir' ? +b.dataset.v : b.dataset.v; $$('[data-v]', b.parentElement).forEach((x) => x.setAttribute('aria-pressed', x === b)); desenha(); return; }
+    if (e.target.closest('#rjAplica')) {
+      const ls = calc(); let n = 0;
+      ls.forEach((l) => l.precos.forEach((p, k) => { const a = p.obj[p.k]; if (a != null && a !== '' && l.novos[k] !== +a) { p.obj[p.k] = l.novos[k]; n++; } }));
+      if (!n) return;
+      fechaGaveta(); cfg.aoAplicar(n);
+    }
+  };
+  g.oninput = g.onchange = (e) => {
+    const t = e.target;
+    if (t.matches('[data-rj-alvo]')) r.alvo = t.value;
+    else if (t.matches('[data-rj-valor]')) r.valor = Math.max(0, +t.value || 0);
+    else if (t.matches('[data-rj-tam]')) r.tams = $$('[data-rj-tam]', g).filter((x) => x.checked).map((x) => x.value);
+    else return;
+    desenha();
+  };
+  desenha();
+  setTimeout(() => { const v = $('[data-rj-valor]', g); if (v) v.focus(); }, 320);
+}
+// prévia do cartão como no cardápio do site. o: { arte, nome, texto, precos: [[rótulo, valor]], novo, esgotado, fora, foto, acao }
+function htmlCartaoSite(o) {
+  return '<div class="sitec' + (o.esgotado ? ' esgotado' : '') + (o.fora ? ' fora' : '') + '"><span class="sitec-thumb">' + (o.arte ? '<img src="' + esc(o.arte) + '" alt="">' : '') + '</span>' +
+    '<span class="sitec-txt"><span class="sitec-n">' + esc(o.nome || 'Sem nome') + (o.novo ? ' <i class="sitec-tag novo">novo</i>' : '') + (o.foto ? ' <i class="sitec-tag foto">foto</i>' : '') + (o.esgotado ? ' <i class="sitec-tag esg">esgotado hoje</i>' : '') + '</span>' +
+    '<span class="sitec-i">' + esc(o.texto || '') + '</span><span class="sitec-ps">' + (o.precos || []).filter(([, v]) => v != null && v !== '').map(([r, v]) => '<span>' + (r ? esc(r) + ' ' : '') + '<b>' + brl(+v) + '</b></span>').join('') + (o.acao && !o.esgotado ? '<span class="sitec-acao">' + esc(o.acao) + ' →</span>' : '') + '</span></span>' +
+    (o.fora ? '<span class="sitec-fora">Fora do cardápio: o cliente não vê</span>' : '') + '</div>';
+}
+const anunciaOrdem = (el, pos, total) => { const a = $('#avisoVivo'); if (a) a.textContent = (el.dataset.nome || 'Item') + ': posição ' + pos + ' de ' + total + ' na categoria.'; };
+
 /* ---------- carregar, rascunho guardado, publicar ---------- */
 const copia = (o) => JSON.parse(JSON.stringify(o));
 function poeRascunho(d) { Object.keys(RASC).forEach((k) => delete RASC[k]); Object.assign(RASC, copia(d)); }
@@ -79,6 +226,8 @@ async function publicaCD(forcar) {
 /* ---------- página ---------- */
 PAGINAS.cardapio = async () => {
   const c = $('#conteudo');
+  // hamburgueria: outro cardápio (lanches, adicionais, combos), editado em cardapio-lanches.js
+  if (EMPRESA.tipo === 'hamburgueria') { if (typeof paginaCardapioLanches === 'function') return paginaCardapioLanches(); c.innerHTML = '<div class="alerta">O editor de cardápio de hamburgueria não está nesta versão.</div>'; return; }
   if (!E.usuario.admin) { c.innerHTML = '<div class="alerta">Só administradores editam o cardápio. Peça a quem cuida da loja.</div>'; return; }
   if (!CD.carregado) await carregaCardapio();
   CD.aba = ABAS_CD.some(([id]) => id === E.param) ? E.param : CD.aba;
@@ -89,6 +238,12 @@ PAGINAS.cardapio = async () => {
   desenhaBarraCD();
   desenhaPreviaCD();
   ligaCD($('#cd'));
+  if (CD.aba === 'horarios') pref.set('passo-horarios', true); // primeiros passos: o dono abriu e conferiu os horários
+  // arrastar para ordenar: cada categoria é uma grade (a ordem do array é a ordem do site)
+  $$('.cdv-grade', c).forEach((g) => ordenavel(g, { item: '.cdv-card', alca: '[data-alca]', anuncia: anunciaOrdem, aoSoltar: (els) => {
+    const vis = CD.visual != null && RASC.sabores[CD.visual] ? RASC.sabores[CD.visual].id : null; // o editor de desenho aberto guarda a posição
+    if (reordenaPorIds(RASC.sabores, els.map((x) => x.dataset.id))) { if (vis) CD.visual = RASC.sabores.findIndex((x) => x.id === vis); marcaSujoCD(); }
+  } }));
   // aba atual visível na faixa de abas (só na horizontal: rolar a página esconderia as abas sob o topo)
   const atual = $('.cfg-abas [aria-current]', c);
   if (atual) { const nav = atual.parentElement; if (atual.offsetLeft + atual.offsetWidth > nav.scrollLeft + nav.clientWidth || atual.offsetLeft < nav.scrollLeft) nav.scrollLeft = atual.offsetLeft - 24; }
@@ -138,10 +293,13 @@ function htmlAbaCD() {
     const q = semAcento(CD.busca);
     const lista = D.sabores.map((s, i) => [s, i]).filter(([s]) => (CD.filtroCat === 'todas' || s.cat === CD.filtroCat) && (!q || semAcento(s.nome + ' ' + s.ing).includes(q)));
     const opCats = D.categorias.map((c) => [c.id, c.nome]);
-    return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') +
-      '<section class="card"><div class="card-topo"><div><h3>Sabores</h3><p>' + D.sabores.length + ' cadastrados · preço vazio = tamanho indisponível · "Esgotado" some do pedido só hoje, mas continua no cardápio · sem foto, o site desenha a pizza pelos ingredientes</p></div>' + cdAdd('add-sabor', 'Novo sabor') + '</div>' +
+    const cartoes = VISTA_CD.atual !== 'planilha';
+    const topo = '<section class="card"><div class="card-topo"><div><h3>Sabores</h3><p>' + D.sabores.length + ' cadastrados · ' + (cartoes ? 'toque no cartão para editar, com a prévia de como fica no site · arraste pela alça para mudar a ordem · "Esgotado" some do pedido só hoje' : 'preço vazio = tamanho indisponível · "Esgotado" some do pedido só hoje, mas continua no cardápio · o site desenha a pizza pelos ingredientes; clique na miniatura para pôr uma foto real (ela aparece no detalhe do sabor, e o desenho continua)') + '</p></div>' +
+      '<div class="cd-topo-acoes">' + htmlVistaCD() + '<button type="button" class="btn sm" data-cd="reajuste">' + icone('reajuste') + 'Reajustar preços</button>' + cdAdd('add-sabor', 'Novo sabor') + '</div></div>' +
       '<div class="barra"><label class="busca">' + icone('busca') + '<input id="cdBusca" placeholder="Buscar sabor ou ingrediente" value="' + esc(CD.busca) + '" aria-label="Buscar sabor"></label>' +
-      '<select class="campo" id="cdFiltroCat" aria-label="Categoria"><option value="todas">Todas as categorias</option>' + D.categorias.map((c) => '<option value="' + esc(c.id) + '"' + (CD.filtroCat === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>' +
+      '<select class="campo" id="cdFiltroCat" aria-label="Categoria"><option value="todas">Todas as categorias</option>' + D.categorias.map((c) => '<option value="' + esc(c.id) + '"' + (CD.filtroCat === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>';
+    if (cartoes) return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo + htmlSaboresCartoes(lista) + '</section>';
+    return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo +
       '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Ingredientes</th><th class="n">Broto R$</th><th class="n">Grande R$</th><th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       (lista.length ? lista.map(([s, i]) => '<tr' + (s.ativo === false ? ' class="cd-inativo"' : '') + '><td><label class="cd-foto" title="Trocar a foto"><img src="' + esc(s.foto || DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy"><input type="file" accept="image/*" data-foto="' + i + '" hidden></label></td>' +
         '<td>' + cdInp('sabores.' + i + '.nome', s.nome, 'aria-label="Nome"') + '</td><td>' + cdSel('sabores.' + i + '.cat', s.cat, opCats) + '</td>' +
@@ -165,7 +323,7 @@ function htmlAbaCD() {
       D.massas.map((m, i) => '<div class="cd-linha">' + cdFld('Nome', cdInp('massas.' + i + '.nome', m.nome)) + cdFld('Descrição', cdInp('massas.' + i + '.desc', m.desc), 'cd-cresce') + cdFld('Acréscimo R$', cdNum('massas.' + i + '.preco', m.preco, 'step="0.5"'), 'cd-curto') + (D.massas.length > 1 ? '<div class="cd-acoes-l">' + cdRemover('massas', i) + '</div>' : '') + '</div>').join('') + '</div></section>';
   }
   if (a === 'adicionais') {
-    return '<section class="card"><div class="card-topo"><div><h3>Bebidas e acompanhamentos</h3><p>No fechamento do pedido o cliente escolhe pelo menos um item de cada tipo ou marca "Não quero". O grupo junta itens parecidos (ex.: Refrigerantes).</p></div>' + cdAdd('add', 'Novo item', 'adicionais') + '</div>' +
+    return '<section class="card"><div class="card-topo"><div><h3>Bebidas e acompanhamentos</h3><p>No fechamento do pedido eles aparecem em "Combina com…": um toque põe no pedido e nada é obrigatório. O grupo junta itens parecidos (ex.: Refrigerantes).</p></div>' + cdAdd('add', 'Novo item', 'adicionais') + '</div>' +
       '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Tipo</th><th>Grupo</th><th>Nome</th><th class="n">Preço R$</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       D.adicionais.map((x, i) => '<tr' + (x.ativo === false ? ' class="cd-inativo"' : '') + '><td>' + cdSel('adicionais.' + i + '.tipo', x.tipo, [['acompanhamento', 'Acompanhamento'], ['bebida', 'Bebida']]) + '</td><td>' + cdInp('adicionais.' + i + '.grupo', x.grupo, 'aria-label="Grupo"') + '</td><td class="cd-larga">' + cdInp('adicionais.' + i + '.nome', x.nome, 'aria-label="Nome"') + '</td><td>' + cdNum('adicionais.' + i + '.preco', x.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td><td>' + cdSw('adicionais.' + i + '.esgotado', x.esgotado) + '</td><td>' + cdSw('adicionais.' + i + '.ativo', x.ativo !== false) + '</td><td class="cd-acoes-l">' + cdRemover('adicionais', i) + '</td></tr>').join('') +
       '</tbody></table></div></section>';
@@ -203,6 +361,119 @@ function htmlAbaCD() {
         '</tbody></table></div>' : '<p class="nota">Ainda não há publicações pela gestão: o site usa o cardápio que veio na instalação.</p>') + '</section>';
   }
   return '';
+}
+
+/* ---------- cardápio visual da pizzaria: cartões (padrão), painel de edição com prévia e reajuste em massa ---------- */
+ICO.reajuste = '<path d="M4 17l5-5 4 4 7-8"/><path d="M15 8h5v5"/>';
+const htmlVistaCD = () => '<div class="seg-ctrl cd-vista" role="group" aria-label="Como ver">' + [['cartoes', 'Cartões'], ['planilha', 'Planilha']].map(([v, n]) => '<button type="button" data-cd="vista" data-v="' + v + '" aria-pressed="' + (VISTA_CD.atual === v || (v === 'cartoes' && VISTA_CD.atual !== 'planilha')) + '">' + n + '</button>').join('') + '</div>';
+const saborCD = (id) => RASC.sabores.find((x) => x.id === id);
+function htmlCartaoSaborCD(s) {
+  const fora = s.ativo === false;
+  const preco = (v) => (v == null || v === '' ? '<b class="cdv-sem">—</b>' : '<b>' + brl(+v) + '</b>');
+  return '<article class="cdv-card' + (s.esgotado ? ' esgotado' : '') + (fora ? ' fora' : '') + '" data-id="' + esc(s.id) + '" data-nome="' + esc(s.nome) + '">' +
+    '<button type="button" class="cdv-alca" data-alca aria-label="Mudar ' + esc(s.nome) + ' de lugar: arraste ou use as setas" title="Arraste para mudar a ordem">' + ICO_ALCA + '</button>' +
+    '<button type="button" class="cdv-corpo" data-cd="editar" data-id="' + esc(s.id) + '" aria-label="Editar ' + esc(s.nome) + '"><span class="cdv-arte"><img src="' + esc(DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy" decoding="async"></span>' +
+    '<span class="cdv-info"><span class="cdv-nome">' + esc(s.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (s.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (s.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (s.foto ? '<i class="cdv-selo foto">foto</i>' : '') + '</span>' +
+    '<span class="cdv-ing">' + esc(s.ing || 'Sem ingredientes') + '</span></span></button>' +
+    '<div class="cdv-pe"><span class="cdv-precos"><span>Broto ' + preco(s.b) + '</span><span>Grande ' + preco(s.g) + '</span></span>' +
+    '<span class="cdv-atalhos"><button type="button" class="cdv-at esg" data-cd="alterna" data-campo="esgotado" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.esgotado + '" title="Some do pedido só hoje">Esgotado</button><button type="button" class="cdv-at" data-cd="alterna" data-campo="novo" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.novo + '" title="Selo de novidade no site">Novo</button></span></div></article>';
+}
+function htmlSaboresCartoes(lista) {
+  const D = RASC;
+  if (!lista.length) return vazio({ arte: 'lupa', titulo: 'Nenhum sabor com essa busca', texto: CD.busca ? 'Nada com "' + esc(CD.busca) + '" no nome ou nos ingredientes.' : 'Nenhum sabor nessa categoria ainda.', acoes: (CD.busca || CD.filtroCat !== 'todas' ? '<button type="button" class="btn sm prim" data-cd="limpa-busca">Ver todos os sabores</button>' : '') + cdAdd('add-sabor', 'Novo sabor') });
+  const grupos = D.categorias.map((c) => [c, lista.filter(([s]) => s.cat === c.id)]).filter(([, l]) => l.length);
+  const orfas = lista.filter(([s]) => !D.categorias.some((c) => c.id === s.cat));
+  if (orfas.length) grupos.push([{ id: '', nome: 'Sem categoria' }, orfas]);
+  return grupos.map(([c, l]) => '<div class="cdv-cat"><h4 class="cdv-cat-tit">' + esc(c.nome) + ' <small>' + l.length + (l.length === 1 ? ' sabor' : ' sabores') + '</small></h4><div class="cdv-grade" data-cat="' + esc(c.id) + '">' + l.map(([s]) => htmlCartaoSaborCD(s)).join('') + '</div></div>').join('');
+}
+// troca só o cartão daquele sabor (sem redesenhar a página: o foco e a rolagem ficam onde estão)
+function atualizaCartaoCD(id) {
+  const s = saborCD(id), el = $('.cdv-card[data-id="' + CSS.escape(id) + '"]');
+  if (!s || !el) return;
+  const foco = document.activeElement && el.contains(document.activeElement) ? document.activeElement.dataset.campo || (document.activeElement.matches('.cdv-corpo') ? 'corpo' : '') : '';
+  el.outerHTML = htmlCartaoSaborCD(s);
+  if (foco) { const n = $('.cdv-card[data-id="' + CSS.escape(id) + '"] ' + (foco === 'corpo' ? '.cdv-corpo' : '[data-campo="' + foco + '"]')); if (n) n.focus(); }
+}
+// painel lateral do sabor: os campos de sempre e, no alto, o cartão como fica no site (muda enquanto digita)
+function abreItemCD(id) {
+  const s = saborCD(id);
+  if (!s) return;
+  abreGaveta('item', id);
+  const g = $('#gaveta');
+  const opCats = RASC.categorias.map((c) => [c.id, c.nome]);
+  const previa = () => htmlCartaoSite({ arte: DesenhoCD.miniUrl(s), nome: s.nome, texto: s.ing || 'Consulte os ingredientes no WhatsApp', precos: [['Broto', s.b], ['Grande', s.g]], novo: s.novo, esgotado: s.esgotado, fora: s.ativo === false, foto: !!s.foto });
+  const vizinhos = () => { const l = RASC.sabores.filter((x) => x.cat === s.cat); const i = l.indexOf(s); return { ant: l[i - 1], prox: l[i + 1], pos: i + 1, tot: l.length }; };
+  const desenha = () => {
+    const v = vizinhos();
+    g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">' + esc(s.nome || 'Novo sabor') + '</span>' + (s.ativo === false ? '<span class="st">fora do cardápio</span>' : s.esgotado ? '<span class="st st-novo">esgotado hoje</span>' : '') + '</div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
+      '<div class="gav-corpo"><section class="cdp-previa" aria-label="Prévia no site"><span class="cdp-rot">Assim aparece no cardápio do site</span><div id="cdpPrevia">' + previa() + '</div></section>' +
+      '<section class="bloco form"><h4>Sabor</h4>' + cdFld('Nome', '<input class="campo" data-bp="nome" maxlength="80" value="' + esc(s.nome || '') + '">') +
+      cdFld('Categoria', '<select class="campo" data-bp="cat">' + opCats.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === s.cat ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>') +
+      cdFld('Ingredientes', '<textarea class="campo" data-bp="ing" rows="3" maxlength="400">' + esc(s.ing || '') + '</textarea>') +
+      '<p class="nota">' + (s.visual ? 'O desenho deste sabor foi ajustado à mão: mudar os ingredientes não muda o desenho.' : 'O desenho da pizza segue os ingredientes escritos aqui.') + '</p>' +
+      '<div class="duas">' + cdFld('Broto R$', '<input class="campo" data-bp="b" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.b == null ? '' : s.b) + '" placeholder="indisponível">') + cdFld('Grande R$', '<input class="campo" data-bp="g" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.g == null ? '' : s.g) + '" placeholder="indisponível">') + '</div>' +
+      '<div class="cdp-sws">' + [['novo', 'Novo', s.novo], ['esgotado', 'Esgotado hoje', s.esgotado], ['ativo', 'No cardápio', s.ativo !== false]].map(([k, n, on]) => '<label class="cd-sw"><input type="checkbox" data-bp="' + k + '"' + (on ? ' checked' : '') + '><span aria-hidden="true"></span><b>' + n + '</b></label>').join('') + '</div></section>' +
+      '<section class="bloco"><h4>Foto e desenho</h4><div class="cdp-foto">' + (s.foto ? '<img src="' + esc(s.foto) + '" alt="Foto de ' + esc(s.nome) + '">' : '<span class="cdp-sem-foto">sem foto</span>') + '<div class="linha-form"><label class="btn sm">' + (s.foto ? 'Trocar a foto' : 'Pôr uma foto') + '<input type="file" accept="image/*" data-bp-foto hidden></label>' + (s.foto ? '<button type="button" class="btn sm" data-cdp="sem-foto">Sem foto</button>' : '') + '<button type="button" class="btn sm" data-cdp="desenho">' + (s.visual ? 'Desenho ajustado ✎' : 'Ajustar o desenho') + '</button></div></div>' +
+      '<p class="nota">A foto aparece no detalhe do sabor, no site; o cardápio continua desenhado.</p></section>' +
+      '<section class="bloco"><h4>Ordem e cardápio</h4><p class="nota">' + v.pos + 'º de ' + v.tot + ' na categoria. Também dá para arrastar os cartões.</p><div class="linha-form"><button type="button" class="btn sm" data-cdp="sobe"' + (v.ant ? '' : ' disabled') + '>↑ Subir</button><button type="button" class="btn sm" data-cdp="desce"' + (v.prox ? '' : ' disabled') + '>↓ Descer</button><button type="button" class="btn sm perigo" data-cdp="remove">Remover sabor</button></div></section>' +
+      '<div class="cdp-nav">' + (v.ant ? '<button type="button" class="btn sm" data-cdp="vai" data-id="' + esc(v.ant.id) + '">‹ ' + esc(v.ant.nome) + '</button>' : '<span></span>') + (v.prox ? '<button type="button" class="btn sm" data-cdp="vai" data-id="' + esc(v.prox.id) + '">' + esc(v.prox.nome) + ' ›</button>' : '') + '</div></div>';
+  };
+  desenha();
+  let tPrev = null;
+  const atualiza = (forte) => {
+    clearTimeout(tPrev);
+    tPrev = setTimeout(() => { const p = $('#cdpPrevia'); if (p) p.innerHTML = previa(); atualizaCartaoCD(s.id); const t = $('.gav-cod', g); if (t) t.textContent = s.nome || 'Novo sabor'; }, forte ? 0 : 160);
+  };
+  g.oninput = (e) => {
+    const t = e.target, k = t.dataset.bp;
+    if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
+    s[k] = k === 'b' || k === 'g' ? (t.value === '' ? null : +t.value) : t.value;
+    marcaSujoCD(); atualiza();
+  };
+  g.onchange = async (e) => {
+    const t = e.target;
+    if (t.matches('[data-bp-foto]')) {
+      const f = t.files[0]; if (!f) return;
+      try { toast('Enviando a foto…'); const r = await api('POST', '/api/cardapio/fotos', await reduzFoto(f)); s.foto = r.url; delete s.fotoId; marcaSujoCD(); desenha(); atualizaCartaoCD(s.id); toast('Foto pronta. Publique para aparecer no site.'); } catch (er) { toast(er.message); }
+      return;
+    }
+    const k = t.dataset.bp;
+    if (!k) return;
+    if (t.type === 'checkbox') { s[k] = t.checked; marcaSujoCD(); atualiza(true); desenha(); $('[data-bp="' + k + '"]', g).focus(); return; }
+    if (k === 'cat') { s.cat = t.value; marcaSujoCD(); redesenhaCD(); desenha(); $('[data-bp="cat"]', g).focus(); }
+  };
+  g.onclick = (e) => {
+    const b = e.target.closest('[data-cdp]');
+    if (!b) return;
+    const k = b.dataset.cdp, v = vizinhos(), arr = RASC.sabores;
+    if (k === 'vai') { abreItemCD(b.dataset.id); return; }
+    if (k === 'sem-foto') { delete s.foto; delete s.fotoId; marcaSujoCD(); desenha(); atualizaCartaoCD(s.id); return; }
+    if (k === 'desenho') { CD.visual = arr.indexOf(s); fechaGaveta(); PAGINAS.cardapio().then(() => { const el = $('.cd-vis'); if (el) el.scrollIntoView({ behavior: REDUZ ? 'auto' : 'smooth', block: 'start' }); }); return; }
+    if (k === 'sobe' || k === 'desce') {
+      const outro = k === 'sobe' ? v.ant : v.prox; if (!outro) return;
+      const i = arr.indexOf(s), j = arr.indexOf(outro); [arr[i], arr[j]] = [arr[j], arr[i]];
+      marcaSujoCD(); redesenhaCD(); desenha(); const nb = $('[data-cdp="' + k + '"]', g); if (nb && !nb.disabled) nb.focus(); return;
+    }
+    if (k === 'remove') {
+      if (!confirm('Remover o sabor ' + (s.nome || '') + ' do cardápio? Ele sai do site quando você publicar.')) return;
+      arr.splice(arr.indexOf(s), 1); CD.visual = null; marcaSujoCD(); fechaGaveta(); redesenhaCD();
+    }
+  };
+}
+function abreReajusteCD() {
+  const D = RASC;
+  painelReajuste({
+    titulo: 'Reajustar preços',
+    alvos: [['todas', 'Todos os sabores']].concat(D.categorias.map((c) => ['cat:' + c.id, 'Sabores · ' + c.nome]), [['adicionais', 'Bebidas e acompanhamentos'], ['bordas', 'Bordas recheadas']]),
+    tamanhos: [['b', 'Broto'], ['g', 'Grande']],
+    linhas: (alvo, tams) => {
+      if (alvo === 'adicionais') return D.adicionais.map((x) => ({ nome: x.nome, sub: x.grupo, precos: [{ rot: 'único', obj: x, k: 'preco' }] }));
+      if (alvo === 'bordas') return D.bordas.filter((b) => b.id !== 'sem').map((b) => ({ nome: b.nome, precos: [{ rot: 'único', obj: b, k: 'preco' }] }));
+      const cat = alvo.startsWith('cat:') ? alvo.slice(4) : null;
+      return D.sabores.filter((s) => !cat || s.cat === cat).map((s) => ({ nome: s.nome, sub: cat ? '' : ((D.categorias.find((c) => c.id === s.cat) || {}).nome || ''), precos: tams.map((k) => ({ rot: k === 'b' ? 'Broto' : 'Grande', obj: s, k })) })).filter((l) => l.precos.length);
+    },
+    aoAplicar: (n) => { marcaSujoCD(); redesenhaCD(); toast(n + ' preço' + (n > 1 ? 's' : '') + ' reajustado' + (n > 1 ? 's' : '') + '. Confira e publique.'); }
+  });
 }
 
 function htmlVisualCD(i) {
@@ -322,10 +593,23 @@ function ligaCD(box) {
       return redesenhaCD();
     }
     if (acao === 'situacao') { D.config.statusManual = t.dataset.v; marcaSujoCD(); return redesenhaCD(); }
+    if (acao === 'vista') { VISTA_CD.atual = t.dataset.v; pref.set('cardapio-vista', VISTA_CD.atual); return redesenhaCD(); }
+    if (acao === 'editar') return abreItemCD(t.dataset.id);
+    if (acao === 'reajuste') return abreReajusteCD();
+    if (acao === 'limpa-busca') { CD.busca = ''; CD.filtroCat = 'todas'; return redesenhaCD(); }
+    if (acao === 'alterna') {
+      const s = saborCD(t.dataset.id), k = t.dataset.campo;
+      if (!s) return;
+      s[k] = !s[k]; marcaSujoCD(); atualizaCartaoCD(s.id);
+      const el = $('.cdv-card[data-id="' + CSS.escape(s.id) + '"]'); if (el && window.PPEfeitos) PPEfeitos.pulo(el, 0.35);
+      return;
+    }
     if (acao === 'add-sabor') {
       const cat0 = CD.filtroCat !== 'todas' ? CD.filtroCat : (D.categorias[0] || {}).id;
-      D.sabores.unshift({ id: 'sabor-' + Date.now().toString(36), nome: 'Novo sabor', cat: cat0, ing: '', g: null, b: null });
+      const novo = { id: 'sabor-' + Date.now().toString(36), nome: 'Novo sabor', cat: cat0, ing: '', g: null, b: null };
+      D.sabores.unshift(novo);
       CD.busca = ''; marcaSujoCD(); redesenhaCD();
+      if (VISTA_CD.atual !== 'planilha') { setTimeout(() => { abreItemCD(novo.id); setTimeout(() => { const c = $('#gaveta [data-bp="nome"]'); if (c) { c.focus(); c.select(); } }, 330); }, 60); return; }
       setTimeout(() => { const c = $('[data-bind="sabores.0.nome"]'); if (c) { c.focus(); c.select(); } }, 50);
       return;
     }

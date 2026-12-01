@@ -4,6 +4,9 @@
  *
  *  - A gestão cadastra o entregador e gera um código de pareamento (6 números, vale 15 minutos).
  *  - O app do entregador (Android, ou a página /motoboy no navegador) troca o código por um token próprio do aparelho.
+ *    O app Android é um só para todas as empresas: a gestão mostra o código num QR Code com o endereço da empresa
+ *    (enderecoApp + /motoboy?parear=<código>); o app guarda esse endereço e passa a falar só com ele.
+ *    enderecoApp: ENDERECO_REDE (sobreposição para testes na rede local) ou o endereço público da empresa (ctx.siteUrl).
  *  - Durante a jornada o app manda as posições (em lotes; guarda as que não saíram por falta de sinal).
  *    A posição só é registrada com a jornada aberta e fica guardada por 60 dias.
  *  - O cliente vê o entregador no mapa só enquanto o pedido dele está "saiu para entrega" com esse entregador.
@@ -126,7 +129,7 @@ module.exports = function entregadores(ctx) {
     if (u) {
       await pool.query('UPDATE entregadores SET lat = $2, lng = $3, precisao = $4, velocidade = $5, rumo = $6, posicao_em = to_timestamp($7::double precision / 1000), bateria = COALESCE($8, bateria), nativo = $9 WHERE id = $1 AND (posicao_em IS NULL OR posicao_em <= to_timestamp($7::double precision / 1000))',
         [e.id, u.lat, u.lng, u.prec, u.vel, u.rumo, u.t, bat, !!b.nativo]);
-      publicaEvento({ k: 'pos', e: e.id, lat: r6(u.lat), lng: r6(u.lng), rumo: u.rumo, vel: u.vel, prec: u.prec, t: u.t, bat });
+      publicaEvento({ k: 'pos', ent: e.id, lat: r6(u.lat), lng: r6(u.lng), rumo: u.rumo, vel: u.vel, prec: u.prec, t: u.t, bat }); // "ent": o "e" do aviso é a empresa (server.js)
     } else if (bat != null) await pool.query('UPDATE entregadores SET bateria = $2 WHERE id = $1', [e.id, bat]);
     return { jornada: true, intervalo: await intervaloIdeal(e.id), recebidos: pts.length };
   }
@@ -138,6 +141,19 @@ module.exports = function entregadores(ctx) {
       await pool.query('UPDATE entregadores SET jornada_id = NULL WHERE id = ANY($1)', [r.map((x) => x.id)]);
       r.forEach((x) => publicaEvento({ k: 'ent', id: x.id }));
     }
+  }
+
+  /* ---------------- endereço que vai no QR Code do pareamento ---------------- */
+  // O endereço público da empresa (domínio próprio ou subdomínio). ENDERECO_REDE só entra quando a empresa não tem
+  // um endereço que o celular alcance (teste local: localhost / *.localhost): por ser do servidor inteiro, se
+  // valesse sempre, todas as empresas mandariam os celulares para o mesmo endereço.
+  function enderecoApp() {
+    const limpa = (s) => String(s || '').trim().replace(/\/+$/, '');
+    const site = limpa((ctx.siteUrl && ctx.siteUrl()) || process.env.SITE_URL);
+    const rede = limpa(process.env.ENDERECO_REDE);
+    let local = !site;
+    try { if (site) local = /^(localhost|127\.|\[::1\]$)|\.localhost$/i.test(new URL(site).hostname); } catch (e) { local = true; }
+    return (local ? rede || site : site) || null;
   }
 
   /* ---------------- rotas ---------------- */
@@ -222,7 +238,7 @@ module.exports = function entregadores(ctx) {
       const ids = l.map((x) => x.id);
       const ents = ids.length ? (await todos("SELECT * FROM pedidos WHERE entregador_id = ANY($1) AND status = ANY($2) AND criado_em > now() - interval '18 hours' ORDER BY criado_em", [ids, ABERTOS])).map(linhaParaPedido) : [];
       return jsonZ(req, res, 200, {
-        enderecoApp: String(process.env.ENDERECO_REDE || process.env.SITE_URL || '').replace(/\/+$/, '') || null,
+        enderecoApp: enderecoApp(),
         app: hub.apk(),
         entregadores: l.map((x) => Object.assign(visaoEntregador(x), {
           hoje: { entregas: x.entregas_hoje, km: Math.round(x.km_hoje * 10) / 10 },

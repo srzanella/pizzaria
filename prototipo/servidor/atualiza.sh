@@ -37,7 +37,7 @@ done
 echo "Site no ar (saudável)."
 
 # base de endereços do IBGE (ponto do mapa pelo número): importa na primeira vez
-n=$(docker compose exec -T banco psql -U pizzaria -d pizzaria -tAc "SELECT count(*) FROM cidades_ibge" 2>/dev/null | tr -dc 0-9)
+n=$(docker compose exec -T banco psql -U pizzaria -d saas -tAc "SELECT count(*) FROM cidades_ibge" 2>/dev/null | tr -dc 0-9)
 if [ "${n:-0}" = 0 ]; then
   importou=0
   for z in dados-ibge/*.zip; do
