@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_nome">Entregador Pereira</string>
-    <!-- trocado pelo gerar-apk.js na hora de gerar o APK -->
+    <!-- nome neutro: o mesmo app serve todas as empresas (a empresa vem do QR Code do pareamento) -->
+    <string name="app_nome">Entregador</string>
+    <!-- só para testes: endereço sugerido na tela de início (gerar-apk.js com - -servidor); vazio no app normal -->
     <string name="servidor_padrao">%%SERVIDOR%%</string>
 </resources>

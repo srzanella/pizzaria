@@ -87,8 +87,13 @@ function criaEquipe(ctx) {
   const publico = (u) => ({ id: String(u.id), login: u.login, nome: u.nome, admin: !!u.admin, ativo: !!u.ativo, trocarSenha: !!u.trocar_senha, criadoEm: u.criado_em, senhaEm: u.senha_em, ultimoAcesso: u.ultimo_acesso || null });
 
   // primeira subida: cria o admin (dentro da trava do esquema; c = conexão já travada)
-  async function semeia(c) {
+  // inicial: { login, nome, senha } quando a empresa é criada pelo portal (a senha provisória aparece lá, uma vez)
+  async function semeia(c, inicial) {
     if ((await c.query('SELECT COUNT(*)::int AS n FROM equipe')).rows[0].n) return;
+    if (inicial && inicial.senha) {
+      await c.query('INSERT INTO equipe (login, nome, admin, senha_hash, trocar_senha) VALUES ($1, $2, true, $3, true)', [normLogin(inicial.login || 'admin'), inicial.nome || 'Administrador', await geraHash(inicial.senha)]);
+      return;
+    }
     let senha = String(process.env.ADMIN_SENHA_INICIAL || '');
     const gerada = !senha;
     if (gerada) senha = senhaProvisoria();
@@ -141,7 +146,8 @@ function criaEquipe(ctx) {
     }
     const s = await exigeAdmin(req);
     if (p === '/api/equipe') {
-      if (m === 'GET') return json(res, 200, { usuarios: (await todos('SELECT * FROM equipe ORDER BY ativo DESC, admin DESC, lower(nome)')).map(publico), eu: String(s.usuario) });
+      // demonstração da vitrine (só para olhar): a lista aparece, mas sem os usuários de entrada de verdade
+      if (m === 'GET') return json(res, 200, { usuarios: (await todos('SELECT * FROM equipe ORDER BY ativo DESC, admin DESC, lower(nome)')).map(publico).map((u) => (s.usuario === 'demo' ? Object.assign(u, { login: 'demonstracao' }) : u)), eu: String(s.usuario) });
       if (m !== 'POST') throw erro(405, 'use GET ou POST');
       if (!(await limite('equipe:' + ipDe(req), 60, 3600))) throw erro(429, 'Muitas mudanças seguidas. Espere um pouco.');
       const b = await lerCorpo(req, 4096);

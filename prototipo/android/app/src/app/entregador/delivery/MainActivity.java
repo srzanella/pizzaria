@@ -1,4 +1,4 @@
-package br.com.pizzariapereira.entregador;
+package app.entregador.delivery;
 
 import android.Manifest;
 import android.app.Activity;
@@ -14,9 +14,11 @@ import android.provider.Settings;
 import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,21 +26,29 @@ import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 /**
- * Tela do app: a página /motoboy do servidor da pizzaria dentro de um WebView, mais a ponte "PereiraNativo"
+ * Tela do app: a página /motoboy do servidor da empresa dentro de um WebView, mais a ponte "EntregadorNativo"
  * que liga e desliga o serviço de localização em primeiro plano (RastreioService).
+ * Um app só para todas as empresas: o endereço da empresa vem do pareamento (QR Code da gestão, lido pela tela de
+ * início com a câmera, ou digitado) e fica guardado até "Trocar de empresa".
  * Links para outros endereços (Maps, Waze, WhatsApp, telefone) abrem fora do app.
  */
 public class MainActivity extends Activity {
     static final String PREFS = "entregador";
-    private static final int PEDIDO_PERMISSAO = 7;
-    private static final String INICIO = "file:///android_asset/inicio.html";
+    private static final int PEDIDO_PERMISSAO = 7, PEDIDO_CAMERA = 8;
+    // a tela de início (assets/) é servida num endereço https falso, interceptado aqui: só assim a página é um
+    // "contexto seguro" de verdade e o WebView libera a câmera (getUserMedia) para ler o QR Code
+    private static final String ASSETS = "appassets.androidplatform.net";
+    private static final String INICIO = "https://" + ASSETS + "/inicio.html";
 
     private WebView web;
     private SharedPreferences prefs;
     private boolean querIniciar = false;
+    private PermissionRequest pedidoCamera = null;
 
     @Override
     protected void onCreate(Bundle salvo) {
@@ -62,10 +72,18 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setUserAgentString(s.getUserAgentString() + " PereiraEntregador/" + versao());
+        s.setUserAgentString(s.getUserAgentString() + " AppEntregador/" + versao());
         CookieManager.getInstance().setAcceptCookie(true);
-        web.addJavascriptInterface(new Ponte(), "PereiraNativo");
-        web.setWebChromeClient(new WebChromeClient());
+        Ponte ponte = new Ponte();
+        web.addJavascriptInterface(ponte, "EntregadorNativo");
+        // nome antigo: a página /motoboy de servidores ainda não atualizados procura por ele
+        web.addJavascriptInterface(ponte, "PereiraNativo");
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest pedido) {
+                runOnUiThread(() -> pedeCamera(pedido));
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -73,8 +91,13 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return ASSETS.equals(r.getUrl().getHost()) ? arquivoLocal(r.getUrl().getPath()) : null;
+            }
+
+            @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) mostraErro(String.valueOf(e.getDescription()));
+                if (r.isForMainFrame() && !ASSETS.equals(r.getUrl().getHost())) mostraErro(String.valueOf(e.getDescription()));
             }
         });
         RastreioService.ouvinte = this::avisaPagina;
@@ -95,10 +118,41 @@ public class MainActivity extends Activity {
         web.loadUrl(INICIO + "#erro=" + Uri.encode(desc));
     }
 
-    /** Endereço do servidor da pizzaria: o mesmo host continua no app; o resto vai para o app certo do celular. */
+    /** Arquivos da tela de início (assets/), no endereço https falso. */
+    private WebResourceResponse arquivoLocal(String caminho) {
+        String nome = caminho == null ? "" : caminho.replaceAll("^/+", "");
+        HashMap<String, String> cab = new HashMap<>();
+        cab.put("Cache-Control", "no-store");
+        if (nome.isEmpty() || nome.contains("..")) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", cab, null);
+        String tipo = nome.endsWith(".html") ? "text/html" : nome.endsWith(".js") ? "text/javascript" : nome.endsWith(".css") ? "text/css" : nome.endsWith(".svg") ? "image/svg+xml" : "text/plain";
+        try {
+            InputStream in = getAssets().open(nome);
+            return new WebResourceResponse(tipo, "utf-8", 200, "OK", cab, in);
+        } catch (Exception e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", cab, null);
+        }
+    }
+
+    /* ---------------- câmera (QR Code do pareamento) ---------------- */
+    /** A câmera só é liberada para a tela de início do próprio app, nunca para a página de uma empresa. */
+    private void pedeCamera(PermissionRequest pedido) {
+        boolean video = false;
+        for (String r : pedido.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) video = true;
+        if (!video || !ASSETS.equals(pedido.getOrigin().getHost())) { pedido.deny(); return; }
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            pedido.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            return;
+        }
+        if (pedidoCamera != null) pedidoCamera.deny();
+        pedidoCamera = pedido;
+        requestPermissions(new String[] { Manifest.permission.CAMERA }, PEDIDO_CAMERA);
+    }
+
+    /** Endereço da empresa: o mesmo host continua no app; o resto vai para o app certo do celular. */
     private boolean abreFora(Uri u) {
         String esquema = u.getScheme() == null ? "" : u.getScheme();
         if (esquema.equals("file")) return false;
+        if (esquema.equals("https") && ASSETS.equals(u.getHost())) return false;
         if (esquema.equals("http") || esquema.equals("https")) {
             Uri srv = Uri.parse(prefs.getString("servidor", "http://x"));
             if (u.getHost() != null && u.getHost().equalsIgnoreCase(srv.getHost()) && u.getPort() == srv.getPort()) return false;
@@ -144,12 +198,20 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int codigo, String[] permissoes, int[] resultados) {
+        if (codigo == PEDIDO_CAMERA) {
+            PermissionRequest p = pedidoCamera;
+            pedidoCamera = null;
+            if (p == null) return;
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) p.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            else p.deny();
+            return;
+        }
         if (codigo != PEDIDO_PERMISSAO || !querIniciar) return;
         querIniciar = false;
         boolean fina = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         boolean grossa = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         if (!fina && !grossa) {
-            avisaPagina("permissao", json("ok", false, "msg", "Sem permissão de localização a pizzaria não acompanha a entrega. Libere em Configurações > Apps > Entregador Pereira > Permissões > Localização."));
+            avisaPagina("permissao", json("ok", false, "msg", "Sem permissão de localização a loja não acompanha a entrega. Libere em Configurações > Apps > Entregador > Permissões > Localização."));
             return;
         }
         if (!fina) avisaPagina("aviso", json("msg", "Ative a \"localização precisa\" para o cliente ver a moto no lugar certo."));
@@ -199,16 +261,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String aparelho() { return (Build.MANUFACTURER + " " + Build.MODEL).trim() + " · Android " + Build.VERSION.RELEASE; }
         @JavascriptInterface public String servidor() { return prefs.getString("servidor", ""); }
         @JavascriptInterface public String servidorPadrao() { String s = getString(R.string.servidor_padrao); return s.startsWith("%%") ? "" : s; }
-        @JavascriptInterface public void definirServidor(String url) {
+        @JavascriptInterface public void definirServidor(String url) { definirEmpresa(url, ""); }
+        /**
+         * Guarda o endereço da empresa (lido do QR Code ou digitado) e abre a página /motoboy dela; com o código,
+         * a página já faz o pareamento sozinha (#parear=, que não vai para o servidor no endereço).
+         */
+        @JavascriptInterface public boolean definirEmpresa(String url, String codigo) {
             String u = limpaServidor(url);
-            if (u.isEmpty()) return;
+            if (u.isEmpty() || !u.matches("(?i)^https?://[^\\s/?#@]+$")) return false;
             if (!u.equals(prefs.getString("servidor", ""))) {
                 RastreioService.parar(MainActivity.this);
                 prefs.edit().putString("servidor", u).putString("token", "").apply();
             }
-            runOnUiThread(MainActivity.this::carrega);
+            String cod = codigo == null ? "" : codigo.replaceAll("\\D", "");
+            runOnUiThread(() -> { if (cod.length() == 6) web.loadUrl(u + "/motoboy#parear=" + cod); else carrega(); });
+            return true;
         }
-        @JavascriptInterface public void trocarServidor() { runOnUiThread(() -> web.loadUrl(INICIO + "#trocar")); }
+        /** Trocar de empresa: para a jornada, esquece o endereço e o token e volta para a tela de início. */
+        @JavascriptInterface public void trocarEmpresa() {
+            runOnUiThread(() -> {
+                RastreioService.parar(MainActivity.this);
+                prefs.edit().putString("servidor", "").putString("token", "").apply();
+                web.clearHistory();
+                web.loadUrl(INICIO + "#trocar");
+            });
+        }
+        // nome antigo (página /motoboy de servidores ainda não atualizados)
+        @JavascriptInterface public void trocarServidor() { trocarEmpresa(); }
+        /** Tela de erro: tenta abrir de novo a empresa guardada. */
+        @JavascriptInterface public void tentarDeNovo() { runOnUiThread(MainActivity.this::carrega); }
         @JavascriptInterface public void guardarToken(String t) { prefs.edit().putString("token", t == null ? "" : t).apply(); }
         @JavascriptInterface public void iniciarJornada() { runOnUiThread(MainActivity.this::iniciaComPermissao); }
         @JavascriptInterface public void encerrarJornada() { runOnUiThread(() -> RastreioService.parar(MainActivity.this)); }

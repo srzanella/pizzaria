@@ -1,0 +1,281 @@
+/* Acompanhamento do pedido e conta do cliente (src/pedidos.js, src/conta.js): estilos compartilhados pelo site da
+   pizza e o de lanche (o build põe este arquivo nas duas páginas, depois do CSS da própria página; o CSS do template
+   vem depois deste e pode mudar as cores). Tudo usa as variáveis dos templates. Só transform e opacity animam
+   (o anel da previsão faz uma transição curta no traço, num círculo pequeno). */
+
+/* ======================= acompanhamento: a janela ======================= */
+.ac-caixa{position:relative;gap:12px;padding:16px 20px 20px}
+.ac-topo{min-height:42px}
+.ac-topo img{max-width:62%;object-fit:contain}
+.ac-nome-loja{font:800 20px/1.1 var(--f-display);color:var(--verde)}
+.ac-cod-linha{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;margin-top:-2px}
+.ac-cod{margin:0}
+.ac-partilha{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 13px 0 10px;border:0;border-radius:var(--r,999px);background:var(--sup);color:var(--verde);font:800 12.5px/1 var(--f-corpo);box-shadow:inset 0 0 0 1.5px var(--linha);cursor:pointer;transition:box-shadow .2s,transform .15s}
+.ac-partilha:hover{box-shadow:inset 0 0 0 1.5px var(--verde)}
+.ac-partilha:active{transform:scale(.95)}
+.ac-partilha svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ac-tit{margin:0}
+.ac-sub{margin:-4px 0 0}
+.ac-anuncio{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* ===== palco das cenas: cada etapa num quadro; o novo entra enquanto o antigo sai ===== */
+.ac-cena{position:relative;display:block;height:204px;overflow:hidden;isolation:isolate}
+.ac-cena.cena-mapa{height:300px}
+.ac-quadro{position:absolute;inset:0;display:grid;place-items:center}
+.ac-quadro.sai{pointer-events:none}
+.ac-quadro>svg{width:100%;height:100%;max-width:360px;overflow:hidden}
+.ac-quadro.q-mapa{display:block}
+.ac-sombra{fill:#2B1A0E;opacity:.12}
+
+/* ----- recebido: o celular com a mensagem ----- */
+.ac-ondas circle{stroke:var(--verde);opacity:0;transform-box:fill-box;transform-origin:center}
+.viva .ac-ondas circle{animation:acpOnda 2.8s ease-out infinite}
+.viva .ac-ondas circle:nth-child(2){animation-delay:1.4s}
+@keyframes acpOnda{0%{transform:scale(.7);opacity:.5}100%{transform:scale(1.32);opacity:0}}
+.viva .ac-zap-cel{animation:acpFlutua 3.4s ease-in-out infinite}
+@keyframes acpFlutua{50%{transform:translateY(-4px)}}
+.ac-zap-msg{transform-box:fill-box;transform-origin:100% 100%}
+.viva .ac-zap-msg{animation:acpMsg .6s cubic-bezier(.3,1.6,.5,1) .15s both}
+@keyframes acpMsg{from{transform:scale(.35);opacity:0}to{transform:none;opacity:1}}
+.viva .ac-zap-lido{animation:acpAparece .35s 1.3s both}
+@keyframes acpAparece{from{opacity:0}to{opacity:1}}
+.ac-bolha{transform-box:fill-box;transform-origin:0 100%}
+.viva .ac-bolha{animation:acpBolhaEntra .5s 1.7s cubic-bezier(.3,1.6,.5,1) both,acpRespira 2.4s 2.2s ease-in-out infinite}
+@keyframes acpBolhaEntra{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+@keyframes acpRespira{50%{transform:scale(1.05)}}
+.viva .ac-d1,.viva .ac-d2,.viva .ac-d3{animation:acpPonto 1.2s ease-in-out infinite}
+.viva .ac-d2{animation-delay:.15s}
+.viva .ac-d3{animation-delay:.3s}
+@keyframes acpPonto{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}
+
+/* ----- lanche em preparo: as camadas caem uma por uma ----- */
+.viva .ac-cam{animation:acpCai1 6.4s cubic-bezier(.3,.7,.4,1) infinite}
+.viva .ac-cam.k2{animation-name:acpCai2}
+.viva .ac-cam.k3{animation-name:acpCai3}
+.viva .ac-cam.k4{animation-name:acpCai4}
+.viva .ac-cam.k5{animation-name:acpCai5}
+@keyframes acpCai1{0%,3%{transform:translateY(-130px);opacity:0}4%{opacity:1}11%{transform:translateY(3px)}14%,86%{transform:none;opacity:1}93%,100%{transform:none;opacity:0}}
+@keyframes acpCai2{0%,16%{transform:translateY(-130px);opacity:0}17%{opacity:1}24%{transform:translateY(3px)}27%,86%{transform:none;opacity:1}93%,100%{transform:none;opacity:0}}
+@keyframes acpCai3{0%,29%{transform:translateY(-130px);opacity:0}30%{opacity:1}37%{transform:translateY(3px)}40%,86%{transform:none;opacity:1}93%,100%{transform:none;opacity:0}}
+@keyframes acpCai4{0%,42%{transform:translateY(-130px);opacity:0}43%{opacity:1}50%{transform:translateY(3px)}53%,86%{transform:none;opacity:1}93%,100%{transform:none;opacity:0}}
+@keyframes acpCai5{0%,55%{transform:translateY(-130px);opacity:0}56%{opacity:1}63%{transform:translateY(4px)}66%,86%{transform:none;opacity:1}93%,100%{transform:none;opacity:0}}
+.ac-brilhos path{transform-box:fill-box;transform-origin:center}
+.viva .ac-brilhos path{animation:acpBrilha 2.2s ease-in-out infinite}
+.viva .ac-brilhos path:nth-child(2){animation-delay:.7s}
+.viva .ac-brilhos path:nth-child(3){animation-delay:1.4s}
+.viva .ac-brilhos path:nth-child(4){animation-delay:.35s}
+@keyframes acpBrilha{0%,100%{transform:scale(.4);opacity:.3}50%{transform:scale(1.15);opacity:1}}
+
+/* ----- pizza no forno: fogo tremulando, brasas e fumaça ----- */
+.ac-chama{transform-box:fill-box;transform-origin:50% 100%}
+.viva .ac-chama{animation:acpChama .9s ease-in-out infinite alternate}
+.viva .ac-chama.c2{animation-duration:.7s;animation-delay:-.3s}
+.viva .ac-chama.c3{animation-duration:1.05s;animation-delay:-.5s}
+.viva .ac-chama.c4{animation-duration:.8s;animation-delay:-.2s}
+.viva .ac-chama.c5{animation-duration:.95s;animation-delay:-.6s}
+@keyframes acpChama{0%{transform:scale(1,.82) skewX(-5deg)}50%{transform:scale(.92,1.08) skewX(3deg)}100%{transform:scale(1.05,.94) skewX(-2deg)}}
+.viva .ac-brilho{animation:acpLume 1.6s ease-in-out infinite alternate}
+@keyframes acpLume{0%{opacity:.7}40%{opacity:1}70%{opacity:.82}100%{opacity:.95}}
+.viva .ac-brasas circle{animation:acpBrasa 1.3s ease-in-out infinite alternate}
+.viva .ac-brasas circle:nth-child(2n){animation-delay:-.6s}
+@keyframes acpBrasa{from{opacity:.35}to{opacity:1}}
+.ac-fumaca circle{opacity:0;transform-box:fill-box;transform-origin:center}
+.viva .ac-fumaca circle{animation:acpFumaca 3.6s ease-out infinite}
+.viva .ac-fumaca circle:nth-child(2){animation-delay:1.2s}
+.viva .ac-fumaca circle:nth-child(3){animation-delay:2.4s}
+@keyframes acpFumaca{0%{transform:translate(0,4px) scale(.5);opacity:0}15%{opacity:.6}100%{transform:translate(24px,-30px) scale(2.2);opacity:0}}
+.ac-forno-pizza{transform-box:fill-box;transform-origin:center}
+.viva .ac-forno-pizza{animation:acpAssa 4s ease-in-out infinite}
+@keyframes acpAssa{50%{transform:translateY(-1px) scaleX(1.02)}}
+
+/* ----- lanche na chapa: chiado, vapor e a chama do gás ----- */
+.ac-vapor-chapa path,.ac-vapor-caixa path{opacity:.35;transform-box:fill-box;transform-origin:50% 100%}
+.viva .ac-vapor-chapa path,.viva .ac-vapor-caixa path{opacity:0;animation:acpVapor 2.8s ease-out infinite}
+.viva .ac-vapor-chapa .v2,.viva .ac-vapor-caixa .v2{animation-delay:.9s}
+.viva .ac-vapor-chapa .v3,.viva .ac-vapor-caixa .v3{animation-delay:1.8s}
+@keyframes acpVapor{0%{transform:translateY(10px) scaleY(.6);opacity:0}30%{opacity:.6}100%{transform:translateY(-18px) scaleY(1.1);opacity:0}}
+.ac-gotas circle{opacity:0}
+.viva .ac-gotas circle{animation:acpGota .8s ease-out infinite}
+.viva .ac-gotas .g2{animation-delay:.3s;animation-duration:.7s}
+.viva .ac-gotas .g3{animation-delay:.55s}
+.viva .ac-gotas .g4{animation-delay:.15s;animation-duration:.9s}
+.viva .ac-gotas .g5{animation-delay:.45s;animation-duration:.75s}
+.viva .ac-gotas .g6{animation-delay:.7s}
+.viva .ac-gotas .g7{animation-delay:.25s;animation-duration:.85s}
+.viva .ac-gotas .g8{animation-delay:.6s;animation-duration:.7s}
+@keyframes acpGota{0%{transform:translateY(0);opacity:0}20%{opacity:1}100%{transform:translateY(-13px);opacity:0}}
+.ac-gas-chama{transform-box:fill-box;transform-origin:50% 100%;opacity:.9}
+.viva .ac-gas-chama{animation:acpGas .5s ease-in-out infinite alternate}
+.viva .ac-gas-chama.q1{animation-delay:-.2s}
+.viva .ac-gas-chama.q2{animation-delay:-.35s;animation-duration:.62s}
+@keyframes acpGas{from{transform:scaleY(.72)}to{transform:scaleY(1.12)}}
+.ac-queijo{transform-box:fill-box;transform-origin:50% 0}
+.viva .ac-queijo{animation:acpDerrete 3s ease-in-out infinite alternate}
+@keyframes acpDerrete{from{transform:scaleY(.88)}to{transform:scaleY(1.1)}}
+
+/* ----- pronto: a caixa (pizza) ou a sacola (lanche) fecha e ganha o selo ----- */
+.ac-marca{fill:var(--tomate)}
+.ac-marca-txt{fill:#fff;font-family:var(--f-display)}
+.ac-selo rect{fill:var(--verde)}
+.ac-selo text{fill:var(--on-principal,#fff);font-family:var(--f-corpo)}
+.ac-selo>g{transform-box:fill-box;transform-origin:center;transform:rotate(-8deg)}
+.viva .ac-selo>g{animation:acpSelo .55s cubic-bezier(.3,1.5,.5,1) both}
+.viva .ac-caixa-cena .ac-selo>g{animation-delay:1.75s}
+.viva .ac-sacola .ac-selo>g{animation-delay:1.95s}
+@keyframes acpSelo{0%{transform:scale(1.9) rotate(-26deg);opacity:0}100%{transform:rotate(-8deg);opacity:1}}
+.ac-tampa-dentro,.ac-tampa-fora{transform-box:view-box;transform-origin:160px 104px}
+.ac-tampa-dentro{opacity:0}
+.viva .ac-tampa-dentro{animation:acpFechaD .5s .7s cubic-bezier(.55,0,.8,.3) both}
+.viva .ac-tampa-fora{animation:acpFechaF .55s 1.2s cubic-bezier(.2,.9,.3,1.3) both}
+@keyframes acpFechaD{0%{opacity:1;transform:none}99%{opacity:1;transform:scaleY(.02)}100%{opacity:0;transform:scaleY(0)}}
+@keyframes acpFechaF{from{transform:scaleY(0)}to{transform:none}}
+.ac-aba-dentro,.ac-aba-fora{transform-box:view-box;transform-origin:160px 70px}
+.ac-aba-dentro{opacity:0}
+.viva .ac-aba-dentro{animation:acpFechaD .45s 1s cubic-bezier(.55,0,.8,.3) both}
+.viva .ac-aba-fora{animation:acpFechaF .5s 1.45s cubic-bezier(.2,.9,.3,1.3) both}
+.ac-cai{transform:translateY(60px)}
+.viva .ac-cai{animation:acpCaiSacola .75s .15s cubic-bezier(.5,0,.7,.4) both}
+@keyframes acpCaiSacola{from{transform:translateY(-34px);opacity:0}20%{opacity:1}to{transform:translateY(60px);opacity:1}}
+
+/* ----- saiu: a moto anda (paralaxe, rodas girando, vento e fumacinha) ----- */
+.ac-ceu{fill:var(--massa)}
+.ac-sol{fill:var(--ouro);opacity:.35}
+.ac-longe{fill:var(--texto);opacity:.08}
+.viva .ac-longe{animation:acpPassa 18s linear infinite}
+.viva .ac-perto{animation:acpPassa 6s linear infinite}
+@keyframes acpPassa{to{transform:translateX(-320px)}}
+.viva .ac-faixa{animation:acpFaixa .6s linear infinite}
+@keyframes acpFaixa{to{transform:translateX(-40px)}}
+.ac-roda{transform-box:fill-box;transform-origin:center}
+.viva .ac-roda{animation:acpRoda .38s linear infinite}
+@keyframes acpRoda{to{transform:rotate(360deg)}}
+.viva .ac-moto-corpo{animation:acpTreme .32s ease-in-out infinite alternate}
+@keyframes acpTreme{to{transform:translateY(-.5px) rotate(-1deg)}}
+.ac-vento line{opacity:0}
+.viva .ac-vento line{animation:acpVento .7s linear infinite}
+.viva .ac-vento line:nth-child(2){animation-delay:.25s}
+.viva .ac-vento line:nth-child(3){animation-delay:.48s}
+@keyframes acpVento{0%{transform:translateX(0);opacity:0}30%{opacity:.9}100%{transform:translateX(-46px);opacity:0}}
+.ac-escape circle{opacity:0;transform-box:fill-box;transform-origin:center}
+.viva .ac-escape circle{animation:acpEscape 1s ease-out infinite}
+.viva .ac-escape circle:nth-child(2){animation-delay:.5s}
+@keyframes acpEscape{0%{transform:translate(0,0) scale(.6);opacity:.7}100%{transform:translate(-26px,-6px) scale(2.2);opacity:0}}
+
+/* ----- chegou / retirado ----- */
+.ac-fim{position:relative;width:100%;height:100%}
+.ac-fim-fundo{position:absolute;inset:0;width:100%;height:100%}
+.ac-fim-arte{position:absolute;left:50%;top:50%;width:136px;height:136px;margin:-80px 0 0 -68px}
+.ac-fim-arte svg{width:100%;height:100%;filter:drop-shadow(0 12px 16px rgba(60,40,10,.28))}
+.ac-fim-arte.ac-arte-lanche{width:200px;height:170px;margin:-84px 0 0 -100px}
+.ac-fim-arte.ac-arte-lanche svg{filter:none}
+.viva .ac-fim-arte{animation:acpServe .7s cubic-bezier(.3,1.5,.5,1) both}
+.viva .ac-fim-arte:not(.ac-arte-lanche) svg{animation:acpGira 18s linear .7s infinite}
+@keyframes acpServe{from{transform:translateY(-26px) scale(.7);opacity:0}to{transform:none;opacity:1}}
+@keyframes acpGira{to{transform:rotate(360deg)}}
+.ac-fim-selo{position:absolute;left:calc(50% + 42px);top:calc(50% - 86px);width:46px;height:46px;border-radius:50%;background:var(--verde);display:grid;place-items:center;box-shadow:0 0 0 4px var(--creme),var(--sombra)}
+.ac-fim-selo svg{width:24px;height:24px;fill:none;stroke:var(--on-principal,#fff);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.viva .ac-fim-selo{animation:acpPop .6s .45s cubic-bezier(.3,1.7,.5,1) both}
+@keyframes acpPop{from{transform:scale(0) rotate(-40deg)}to{transform:none}}
+
+/* ===== mapa ao vivo: chip de tempo e distância, rastro com as cores do template ===== */
+.ac-eta{top:10px;left:10px;right:auto;bottom:auto;display:flex;align-items:baseline;gap:8px;max-width:calc(100% - 128px);border-radius:999px;padding:7px 14px}
+.ac-eta:empty{display:none}
+.ac-eta b{font-size:17px;white-space:nowrap}
+.ac-eta span{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mp-casa-gota{fill:var(--tomate)}
+.mp-moto .mp-seta path{fill:var(--verde)}
+
+/* ===== previsão: anel com contagem regressiva ===== */
+.ac-prev{display:flex;align-items:center;gap:14px;text-align:left;background:var(--sup);border-radius:var(--r-lg,20px);padding:10px 16px 10px 10px;box-shadow:var(--sombra)}
+.ac-anel{position:relative;flex:none;width:58px;height:58px}
+.ac-anel>svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+.ac-anel-fundo{fill:none;stroke:var(--linha);stroke-width:5}
+.ac-anel-vai{fill:none;stroke:var(--verde);stroke-width:5;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .9s cubic-bezier(.3,.7,.3,1)}
+.ac-prev.quase .ac-anel-vai{stroke:var(--tomate)}
+.ac-anel-num{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;line-height:1}
+.ac-anel-num b{font:800 20px/1 var(--f-display);color:var(--verde);font-variant-numeric:tabular-nums}
+.ac-anel-num b.ac-anel-faixa{font-size:13px;letter-spacing:-.02em}
+.ac-anel-num small{font-size:9.5px;font-weight:800;color:var(--texto-2);text-transform:uppercase;letter-spacing:.08em;margin-top:2px}
+.ac-anel-num svg{width:26px;height:26px;fill:none;stroke:var(--verde);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.ac-anel-quase{width:12px;height:12px;border-radius:50%;background:var(--tomate)}
+.acomp .ac-anel-quase{animation:acpQuase 1.4s ease-in-out infinite}
+@keyframes acpQuase{50%{transform:scale(1.45);opacity:.55}}
+.ac-prev-txt{display:grid;gap:2px;min-width:0}
+.ac-prev-tit{font:800 17px/1.2 var(--f-display);color:var(--texto)}
+.ac-prev-sub{font-size:13px;line-height:1.35;color:var(--texto-2);font-weight:600}
+
+/* ===== linha do tempo: um trilho só, que enche com mola (as cores vêm dos trechos do template) ===== */
+.ac-passos-box{position:relative}
+.ac-passos.ac-mola{position:relative;z-index:1}
+.ac-mola li::before{opacity:0}
+.ac-mola li{transition:color .3s}
+.ac-passos.ac-mola li[aria-current="step"]{color:var(--texto)}
+.ac-mola.cancelado li{opacity:.6}
+.ac-trilho{position:absolute;left:10%;width:80%;top:10px;height:var(--ac-trilho-h,3px);transform:translateY(-50%);border-radius:99px;background:var(--ac-trilho-cor,var(--linha));overflow:hidden;pointer-events:none;z-index:0}
+.ac-trilho-enche{position:absolute;inset:0;border-radius:inherit;background:var(--ac-enche-cor,var(--verde));transform:scaleX(0);transform-origin:0 50%}
+.ac-passos.ac-sonda{position:absolute;left:0;top:0;width:240px;height:0;margin:0;overflow:hidden;visibility:hidden;pointer-events:none}
+
+/* ===== itens e botões ===== */
+.ac-itens summary{display:flex;align-items:center;gap:10px;list-style:none}
+.ac-itens summary::-webkit-details-marker{display:none}
+.ac-itens summary b{margin-left:auto;font-family:var(--f-display);color:var(--verde)}
+.ac-itens summary::after{content:"";flex:none;width:8px;height:8px;margin:-3px 2px 0 0;border:solid var(--texto-2);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .25s}
+.ac-itens[open] summary::after{transform:rotate(-135deg);margin-top:3px}
+.ac-botoes .btn{white-space:normal;line-height:1.2;text-align:center}
+.ac-avisar svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ac-avisar.ligado{background:var(--verde-claro,var(--sup))}
+.ac-avisar[disabled]{opacity:.7;cursor:default}
+
+/* ===== pílula do pedido em andamento: ponto pulsando e anel com o progresso da etapa ===== */
+.pp-pilula{padding:7px 16px 7px 7px;transition:transform .2s}
+.pp-pilula:hover{transform:translateY(-2px)}
+.pp-pilula:focus-visible{outline:3px solid var(--verde);outline-offset:3px}
+.pp-pilula .pp-pilula-anel{position:relative;flex:none;width:32px;height:32px;display:grid;place-items:center;overflow:visible}
+.pp-pilula-anel svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.pp-pa-fundo{fill:none;stroke:var(--linha);stroke-width:3}
+.pp-pa-vai{fill:none;stroke:var(--verde);stroke-width:3;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .8s cubic-bezier(.3,.7,.3,1)}
+.pp-pilula.fim .pp-pa-vai{stroke:var(--texto-2)}
+.pp-pilula .pp-pilula-ponto{position:relative;width:10px;height:10px;box-shadow:none}
+.pp-pilula.viva .pp-pilula-ponto::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;animation:ppPulsa 1.8s ease-out infinite}
+@keyframes ppPulsa{0%{transform:scale(1);opacity:.7}100%{transform:scale(3);opacity:0}}
+.pp-pilula .pp-pilula-seta{flex:none;overflow:visible;transition:transform .2s}
+.pp-pilula:hover .pp-pilula-seta{transform:translateX(3px)}
+
+/* ======================= conta do cliente ======================= */
+.ct-caixa{position:relative}
+.ct-abas{position:relative}
+.ct-abas button{transition:background .2s,color .2s,box-shadow .2s}
+.ct-abas button:focus-visible,.ct-modo button:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+.ct-ico{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--massa);color:var(--verde);flex:none}
+.ct-ico svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ct-ends li{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.ct-ped{position:relative}
+.ct-ped-pz{display:grid;place-items:center;width:76px;height:76px;border-radius:50%;background:var(--massa)}
+.ct-ped-pz svg{width:68px;height:68px}
+.ct-ped-pz.ct-pz-lanche{border-radius:var(--r,14px)}
+.ct-ped-pz.ct-pz-lanche svg{width:74px;height:74px}
+.ct-ped.andamento .ct-st{display:inline-flex;align-items:center;gap:6px}
+.ct-ped.andamento .ct-st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;animation:ctpPonto 1.6s ease-in-out infinite}
+@keyframes ctpPonto{50%{transform:scale(.55);opacity:.45}}
+.ct-esqueleto{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;background:var(--sup);border-radius:20px;padding:12px;box-shadow:var(--sombra)}
+.ct-esqueleto i{display:block;border-radius:10px;background:var(--massa);position:relative;overflow:hidden}
+.ct-esqueleto i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--sup) 70%,transparent),transparent);transform:translateX(-100%);animation:ctBrilho 1.3s ease-in-out infinite}
+.ct-esqueleto .ct-e-pz{width:76px;height:76px;border-radius:50%}
+.ct-esqueleto div{display:grid;gap:8px;align-content:center}
+.ct-esqueleto div i{height:12px}
+.ct-esqueleto div i:nth-child(1){width:60%}
+.ct-esqueleto div i:nth-child(2){width:90%}
+.ct-esqueleto div i:nth-child(3){width:40%}
+@keyframes ctBrilho{to{transform:translateX(100%)}}
+.ct-carregando-lista{display:grid;gap:10px}
+.ct-so-leitor{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.ct-aba:focus-visible{outline:2px solid var(--verde);outline-offset:4px;border-radius:12px}
+.ct-a-mao .ct-mao{transform-box:fill-box;transform-origin:60% 95%;animation:ctpAceno 1.6s ease-in-out infinite}
+@keyframes ctpAceno{0%,60%,100%{transform:rotate(0)}15%{transform:rotate(20deg)}30%{transform:rotate(-10deg)}45%{transform:rotate(14deg)}}
+.ct-a-pula{transform-box:fill-box;transform-origin:50% 100%;animation:ctpPula 1.8s cubic-bezier(.3,.7,.4,1) infinite}
+@keyframes ctpPula{0%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}55%{transform:translateY(0) scaleY(.94)}70%{transform:none}}
+
+/* ======================= reduzir movimento: no máximo um retorno discreto ======================= */
+@media (prefers-reduced-motion:reduce){
+  .acomp *,.acomp *::before,.acomp *::after,.pp-pilula *,.pp-pilula *::after,.conta-veu *,.conta-veu *::before,.conta-veu *::after{animation:none!important;transition:none!important}
+}

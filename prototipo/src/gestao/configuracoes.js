@@ -41,6 +41,7 @@ PAGINAS.configuracoes = async () => {
   else if (aba === 'google') await cfgGoogle(abas);
   else if (aba === 'equipe') await cfgEquipe(abas);
   else if (aba === 'loja') await cfgLoja(abas);
+  else if (aba === 'marca') await cfgMarca(abas);
   else await cfgGeral(abas);
   const atual = $('.cfg-abas [aria-current]');
   if (atual && atual.scrollIntoView) atual.scrollIntoView({ block: 'nearest', inline: 'nearest' });

@@ -28,7 +28,8 @@ do celular na gestão (Entregadores), app Android (`dist/entregador.apk`, em `/m
    campo do ID, o botão para testar o login ali mesmo e "Salvar e ligar". O Google só aceita https ou localhost:
    hoje dá para testar em http://localhost:8090; para os clientes, depois do domínio, cadastrar a origem https dele.
    Pelo IP da rede (http://192.168.1.13:8090) o site esconde o botão, porque o Google recusaria.
-4. **App do entregador**: gerar o APK já com o endereço público (`node android/gerar-apk.js --servidor https://…`),
+4. **App do entregador** (um app para todas as empresas desde 28/11/2026; o endereço da empresa vem do QR Code do
+   pareamento): gerar o APK (`node android/gerar-apk.js`),
    instalar nos celulares (o Android pede para permitir instalar desta fonte) e parear pela gestão.
    **Guardar** `android/assinatura/entregador.jks` e `ANDROID_ASSINATURA_SENHA` do `.env`: sem eles, versões novas do
    app não instalam por cima (teria de desinstalar em cada celular). iPhone: só a página `/motoboy` no navegador
@@ -39,7 +40,7 @@ do celular na gestão (Entregadores), app Android (`dist/entregador.apk`, em `/m
    num Android de verdade.
    **Verificação de desenvolvedor do Android:** desde 30/09/2026, no Brasil, ela vale só para apps baixados de lojas
    (Play, Galaxy Store, Xiaomi etc.); um APK instalado direto, como este, ainda instala normalmente. Em 2027 passa a
-   valer para todo app em celular Android certificado. Antes disso, registrar o pacote `br.com.pizzariapereira.entregador`
+   valer para todo app em celular Android certificado. Antes disso, registrar o pacote `app.entregador.delivery` (o antigo `br.com.pizzariapereira.entregador` foi aposentado)
    com a chave de assinatura no Android Developer Console (developer.android.com/developer-verification): a conta
    completa custa US$ 25 e pede documento (empresa: D-U-N-S, que pode levar até 28 dias); a de distribuição limitada é
    grátis e sem documento, mas só para até 20 aparelhos e uso pessoal. Sem registro, cada celular teria de ligar o
@@ -166,3 +167,38 @@ Variável vazia não é aceita pela Meta: mandar "em breve" quando não houver p
 - [Registro de números e coexistência (Meta)](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/registration/)
 - [Envio de mensagens pela Cloud API](https://scriptagc.wasmer.app/https_developers_facebook_com/docs/whatsapp/cloud-api/guides/send-messages)
 - Coexistência, visão de provedores: [360dialog](https://docs.360dialog.com/partner/waba-management/whatsapp-coexistence), [seven.io](https://help.seven.io/en/whatsapp/whatsapp-coexistence), [TalkAll](https://talkall.com.br/en/novidades/whatsapp-coexistence)
+
+## SaaS (construído em 28/11/2026; veja SAAS.md)
+
+**Pronto:** várias empresas no mesmo sistema (um banco por empresa), portal gestor, marca por empresa, site e
+editor de hamburgueria, planos e cobrança (baixa manual + Mercado Pago), grupos com painel, app do entregador único,
+HTTPS sob demanda para domínios próprios, backup de todos os bancos, 20 templates de site com seções e textos
+editáveis pela equipe no portal (veja TEMAS.md).
+
+**Falta:**
+1. **Nome e domínio do produto.** Até lá, a produção usa o domínio da Pereira como base (DNS de `admin`, `grupo` e
+   `*` apontando para o servidor). Depois: `publicar --dominio-base … --produto "…"`.
+2. **Mercado Pago de verdade:** colar o Access Token e a assinatura do webhook no portal e conferir o primeiro
+   pagamento (só foi testado com uma API simulada).
+3. **Email do SaaS** (faturas e avisos): configurar no portal → Cobrança (sem ele, os emails não saem).
+4. **App do entregador** num Android de verdade (leitura do QR e envio da posição para a empresa certa). Os
+   entregadores da Pereira reinstalam uma vez (pacote novo `app.entregador.delivery`).
+5. **Hamburgueria:** promoções só por valor do pedido (combos fazem o papel das promoções por item); as análises
+   reconhecem lanche e combo pelo nome (a linha de análise não traz os adicionais).
+6. Autoatendimento (a empresa se cadastra sozinha) e nota fiscal das mensalidades.
+
+## Visual e movimento (fases 0 a 5, feitas em 29/11/2026; veja DESIGN.md)
+
+**Pronto:** abertura rápida dos dois sites (desenho do topo na primeira pintura, logos fora da página), montador e
+personalização animados, voo até a sacola, imagem para compartilhar, checkout em 3 passos, "pedir de novo",
+acompanhamento com cenas, previsão, mapa e aviso no celular (Web Push), gestão com pedido chegando, modo TV, meta do
+dia, resumo do fechamento, cardápio em cartões e primeiros passos, página do produto com vitrine e simulador.
+
+**Falta:**
+1. **Testar num celular de verdade** (Android e iPhone): tudo foi conferido em emulação. No iPhone o aviso no celular
+   só funciona com o site instalado na tela inicial; o toque no aviso não foi testado num aparelho.
+2. **Vitrine:** criar uma pizzaria e uma hamburgueria só para isso e escolher em Portal → Vitrine antes de divulgar a
+   página do produto (`conheca.<base>`); o nome do produto ainda está em aberto.
+3. **Celular lento:** o tempo de bloqueio no carregamento ainda é alto (o ScrollTrigger força um layout de ~0,9 s e o
+   `pedidos.js` tem 76 KB). Medido em 29/11 (celular médio, 4G, HTTPS, mediana de 5): site da pizza com primeira
+   pintura em 1,2 s e maior pintura em 1,4 s (antes: 1,75 s e 14,5 s); lanche 1,3 s; gestão 0,5 s.

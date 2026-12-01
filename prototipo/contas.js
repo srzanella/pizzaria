@@ -192,7 +192,8 @@ module.exports = function contas(ctx) {
     return r.rowCount;
   }
   function itemHistorico(i) {
-    return { qtd: i.qtd, tipo: i.tipo, nome: i.nome, detalhe: i.detalhe || '', obs: i.obs || '', valor: i.valor, sabores: i.sabores, tamanho: i.tamanho, borda: i.borda, massa: i.massa, itemId: i.itemId };
+    return { qtd: i.qtd, tipo: i.tipo, nome: i.nome, detalhe: i.detalhe || '', obs: i.obs || '', valor: i.valor, sabores: i.sabores, tamanho: i.tamanho, borda: i.borda, massa: i.massa, itemId: i.itemId,
+      lancheId: i.lancheId, comboId: i.comboId, tira: i.tira, adicionais: i.adicionais, ponto: i.ponto, acompanhamentoId: i.acompanhamentoId, bebidaId: i.bebidaId }; // lanche: "pedir de novo" de outro aparelho
   }
   async function historico(conta) {
     const linhas = await todos('SELECT * FROM pedidos WHERE NOT demo AND (conta_id = $1 OR ($2::text IS NOT NULL AND cliente_chave = $2)) ORDER BY criado_em DESC LIMIT 40', [conta.id, conta.historico_chave || null]);
@@ -375,7 +376,7 @@ module.exports = function contas(ctx) {
     const [g, a] = await Promise.all([lerConfig('google', null), googleAtual()]);
     return {
       ligado: !!a.clientId, clientId: a.clientId, origem: a.origem, ambiente: !!GOOGLE_AMBIENTE,
-      siteUrl: String(process.env.SITE_URL || '').trim(),
+      siteUrl: ctx.siteUrl ? ctx.siteUrl() : String(process.env.SITE_URL || '').trim(),
       config: g ? { ativo: !!g.ativo, clientId: g.clientId || '', atualizadoEm: g.atualizadoEm || null, atualizadoPor: g.atualizadoPor || '' } : null
     };
   }

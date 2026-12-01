@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Entregador Pereira</title>
+<title>Entregador</title>
 <style>
+  /* Tela de início do app (antes de ter uma empresa): ler o QR Code do pareamento ou digitar endereço e código.
+     O app é um só para todas as empresas, então aqui não vai marca nenhuma. */
   :root{color-scheme:dark}
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   body{margin:0;min-height:100vh;background:#07170D;color:#F6EFE0;font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:24px}
   main{width:min(420px,100%);display:grid;gap:16px;text-align:center}
   h1{margin:0;font:800 30px/1.1 Georgia,serif}
@@ -14,40 +17,188 @@
   label{display:grid;gap:6px;text-align:left;font-weight:700;font-size:14px;color:#B9C7B5}
   input{width:100%;min-height:54px;border-radius:14px;border:2px solid #24502F;background:#0F2B19;color:#F6EFE0;font-size:17px;padding:0 14px}
   input:focus{outline:none;border-color:#2FBF6B}
-  button{min-height:54px;border:0;border-radius:16px;background:#2FBF6B;color:#062012;font-weight:800;font-size:16px}
+  button{min-height:54px;border:0;border-radius:16px;background:#2FBF6B;color:#062012;font-weight:800;font-size:16px;font-family:inherit}
+  button.sec{background:#163A23;color:#F6EFE0;box-shadow:inset 0 0 0 1.5px #24502F}
+  button.link{min-height:44px;background:transparent;color:#8FE6B1;text-decoration:underline;font-weight:700}
   .erro{background:rgba(240,82,74,.14);color:#FFB3AE;border-radius:14px;padding:12px;font-weight:700;font-size:14px}
-  svg{width:120px;height:120px;margin:0 auto}
+  .ok{background:rgba(47,191,107,.14);color:#8FE6B1;border-radius:14px;padding:12px;font-weight:700;font-size:14px}
+  svg.moto{width:120px;height:120px;margin:0 auto}
   small{color:#7F927C;font-size:12.5px}
+  form{display:grid;gap:12px}
+  .camera{position:relative;width:100%;aspect-ratio:1;border-radius:22px;overflow:hidden;background:#000}
+  .camera video{width:100%;height:100%;object-fit:cover;display:block}
+  .camera .mira{position:absolute;inset:14%;border:3px solid rgba(255,255,255,.85);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+  .passos{text-align:left;margin:0;padding-left:20px;color:#B9C7B5;display:grid;gap:4px;font-size:14.5px}
+  .passos b{color:#F6EFE0}
 </style>
 </head>
 <body>
 <main>
-  <svg viewBox="-14 -16 28 26" aria-hidden="true"><circle cx="-5.5" cy="5" r="2.8" fill="#F6EFE0"/><circle cx="6" cy="5" r="2.8" fill="#F6EFE0"/><path d="M-7.5,4 C-7.5,1 -4.5,0 -1.5,0 L4,0 L6.8,-3.4 L8.3,-2.6 L6,2 L4.6,4.2 Z" fill="#F0524A"/><rect x="-10" y="-7" width="7.4" height="6.4" rx="1.2" fill="#FBF4E6" stroke="#E5B23C" stroke-width=".8"/><path d="M-1.4,-0.6 C-1.4,-5 0.8,-7.6 2.8,-7.6 C4.4,-7.6 5,-6 4.6,-4.4 L3.6,-0.6 Z" fill="#2FBF6B"/><circle cx="3.2" cy="-9.6" r="2.7" fill="#F0524A"/></svg>
-  <h1>Entregador Pereira</h1>
-  <p id="txt">Digite o endereço do sistema da pizzaria. Quem cuida da gestão sabe (aparece em Entregadores → App do entregador).</p>
-  <div class="erro" id="erro" hidden></div>
-  <label>Endereço da pizzaria<input id="srv" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://192.168.0.10:8090"></label>
-  <button type="button" id="ir">Conectar</button>
+  <svg class="moto" viewBox="-14 -16 28 26" aria-hidden="true"><circle cx="-5.5" cy="5" r="2.8" fill="#F6EFE0"/><circle cx="6" cy="5" r="2.8" fill="#F6EFE0"/><path d="M-7.5,4 C-7.5,1 -4.5,0 -1.5,0 L4,0 L6.8,-3.4 L8.3,-2.6 L6,2 L4.6,4.2 Z" fill="#F0524A"/><rect x="-10" y="-7" width="7.4" height="6.4" rx="1.2" fill="#FBF4E6" stroke="#E5B23C" stroke-width=".8"/><path d="M-1.4,-0.6 C-1.4,-5 0.8,-7.6 2.8,-7.6 C4.4,-7.6 5,-6 4.6,-4.4 L3.6,-0.6 Z" fill="#2FBF6B"/><circle cx="3.2" cy="-9.6" r="2.7" fill="#F0524A"/></svg>
+  <h1>Entregador</h1>
+
+  <!-- sem conseguir abrir a empresa guardada -->
+  <section id="telaErro" hidden>
+    <div class="erro" id="erro"></div>
+    <p style="margin:14px 0">Confira se o celular está com internet (ou na mesma rede Wi-Fi, se a loja usa o sistema pela rede local).</p>
+    <div style="display:grid;gap:10px"><button type="button" id="deNovo">Tentar de novo</button><button type="button" class="sec" id="trocar">Trocar de empresa</button></div>
+  </section>
+
+  <!-- primeira abertura ou depois de "Trocar de empresa" -->
+  <section id="telaInicio" hidden style="display:grid;gap:14px">
+    <ol class="passos">
+      <li>Na gestão da loja, peça para abrirem <b>Entregadores → Parear celular</b>.</li>
+      <li>Toque em <b>Ler o QR Code</b> e aponte para o código que aparece na tela.</li>
+    </ol>
+    <div class="erro" id="aviso" role="alert" hidden></div>
+    <div class="camera" id="camera" hidden><video id="video" playsinline muted></video><div class="mira" aria-hidden="true"></div></div>
+    <button type="button" id="ler">Ler o QR Code</button>
+    <button type="button" class="sec" id="cancelar" hidden>Cancelar</button>
+    <button type="button" class="link" id="digitarB">Sem câmera? Digitar o endereço e o código</button>
+    <form id="digitar" hidden>
+      <label>Endereço da loja<input id="srv" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="loja.exemplo.com.br"></label>
+      <label>Código de 6 números (aparece junto do QR)<input id="cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
+      <button type="submit">Conectar</button>
+    </form>
+  </section>
   <small id="ver"></small>
 </main>
 <script>
-  var N = window.PereiraNativo;
-  var campo = document.getElementById('srv');
-  campo.value = (N && (N.servidor() || N.servidorPadrao())) || '';
-  var m = location.hash.match(/^#erro=(.*)$/);
-  if (m) {
-    var e = document.getElementById('erro');
-    e.hidden = false;
-    e.textContent = 'Não deu para abrir ' + (campo.value || 'o endereço') + ' (' + decodeURIComponent(m[1]) + '). Confira se o celular está na mesma rede (Wi-Fi) e se o endereço está certo.';
-    document.getElementById('ir').textContent = 'Tentar de novo';
+(function () {
+  'use strict';
+  var N = window.EntregadorNativo || window.PereiraNativo || null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Entende o que o QR Code (ou o campo de endereço) trouxe. Formatos aceitos:
+       https://loja.exemplo.com.br/motoboy?parear=123456   (o QR da gestão)
+       https://loja.exemplo.com.br/motoboy#parear=123456
+       https://loja.exemplo.com.br/motoboy  ou  loja.exemplo.com.br  (sem código: o código é digitado depois)
+     Devolve { servidor, codigo } ou { erro }. */
+  function lerEndereco(texto, exigeMotoboy) {
+    var t = String(texto || '').trim();
+    if (!t) return { erro: 'Endereço vazio.' };
+    // digitado sem http(s): domínio → https; IP da rede local ou com porta (ex.: 192.168.1.13:8090) → http
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = (/^(\d{1,3}\.){3}\d{1,3}(?![\d.])|^[^/]*:\d+|^localhost\b/i.test(t) ? 'http://' : 'https://') + t;
+    var u;
+    try { u = new URL(t); } catch (e) { return { erro: 'Endereço inválido: ' + texto }; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return { erro: 'Este QR Code não é do app do entregador.' };
+    if (u.username || u.password || !u.hostname) return { erro: 'Endereço inválido: ' + texto };
+    var caminho = u.pathname.replace(/\/+$/, '');
+    if (exigeMotoboy && caminho !== '/motoboy') return { erro: 'Este QR Code não é do pareamento do app do entregador. Use o que aparece em Entregadores → Parear celular.' };
+    if (!exigeMotoboy && caminho && caminho !== '/motoboy') return { erro: 'Digite só o endereço da loja (ex.: loja.exemplo.com.br).' };
+    var m = (u.search + u.hash).match(/[?&#]parear=(\d{6})\b/);
+    return { servidor: u.origin, codigo: m ? m[1] : '' };
   }
-  if (N && N.versao) document.getElementById('ver').textContent = 'versão ' + N.versao();
-  document.getElementById('ir').addEventListener('click', function () {
-    var v = campo.value.trim();
-    if (!v) { campo.focus(); return; }
-    if (N) N.definirServidor(v); else location.href = (/^https?:\/\//i.test(v) ? v : 'http://' + v).replace(/\/+$/, '') + '/motoboy';
+  window.__lerEndereco = lerEndereco; // para os testes
+
+  function conecta(r) {
+    if (N && N.definirEmpresa) {
+      if (N.definirEmpresa(r.servidor, r.codigo || '') === false) avisa('Endereço inválido: ' + r.servidor);
+      return;
+    }
+    if (N) { N.definirServidor(r.servidor); return; } // app antigo sem definirEmpresa
+    location.href = r.servidor + '/motoboy' + (r.codigo ? '#parear=' + r.codigo : '');
+  }
+  function avisa(msg, bom) { var a = $('aviso'); a.hidden = !msg; a.className = bom ? 'ok' : 'erro'; a.textContent = msg || ''; }
+
+  /* ---------- câmera e leitura do QR ---------- */
+  var C = { stream: null, timer: null, detector: null, canvas: null, lendo: false };
+  function carregaJsQR() {
+    if (window.jsQR) return Promise.resolve();
+    return new Promise(function (ok, falha) { var s = document.createElement('script'); s.src = 'jsQR.js'; s.onload = ok; s.onerror = falha; document.head.appendChild(s); });
+  }
+  async function abreCamera() {
+    avisa('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { avisa('Este celular não deixou o app usar a câmera. Digite o endereço e o código.'); mostraDigitar(); return; }
+    try {
+      C.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    } catch (e) {
+      avisa(e && e.name === 'NotFoundError' ? 'Não achamos a câmera deste celular. Digite o endereço e o código.'
+        : 'Sem permissão para a câmera. Libere em Configurações → Apps → Entregador → Permissões, ou digite o endereço e o código.');
+      mostraDigitar();
+      return;
+    }
+    var v = $('video');
+    v.srcObject = C.stream;
+    try { await v.play(); } catch (e) { /* toca sozinho quando puder */ }
+    $('camera').hidden = false; $('cancelar').hidden = false; $('ler').hidden = true;
+    try { if ('BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats()).indexOf('qr_code') >= 0) C.detector = new window.BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { C.detector = null; }
+    if (!C.detector) { try { await carregaJsQR(); } catch (e) { fechaCamera(); avisa('Não deu para abrir o leitor de QR Code. Digite o endereço e o código.'); mostraDigitar(); return; } }
+    C.canvas = C.canvas || document.createElement('canvas');
+    C.timer = setInterval(procura, 180);
+  }
+  async function procura() {
+    var v = $('video');
+    if (C.lendo || !C.stream || v.readyState < 2 || !v.videoWidth) return;
+    C.lendo = true;
+    try {
+      var texto = null;
+      if (C.detector) {
+        var achados = await C.detector.detect(v);
+        if (achados && achados.length) texto = achados[0].rawValue;
+      } else {
+        var k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+        var w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k);
+        C.canvas.width = w; C.canvas.height = h;
+        var cx = C.canvas.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(v, 0, 0, w, h);
+        var q = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
+        if (q && q.data) texto = q.data;
+      }
+      if (texto) achou(texto);
+    } catch (e) { /* quadro ruim: tenta o próximo */ }
+    C.lendo = false;
+  }
+  function achou(texto) {
+    var r = lerEndereco(texto, true);
+    if (r.erro) { avisa(r.erro); return; } // segue lendo: pode ser outro QR na frente
+    try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) { /* sem vibração */ }
+    fechaCamera();
+    avisa('Conectando a ' + r.servidor.replace(/^https?:\/\//, '') + '…', true);
+    conecta(r);
+  }
+  function fechaCamera() {
+    clearInterval(C.timer); C.timer = null;
+    if (C.stream) { C.stream.getTracks().forEach(function (t) { t.stop(); }); C.stream = null; }
+    $('video').srcObject = null;
+    $('camera').hidden = true; $('cancelar').hidden = true; $('ler').hidden = false;
+  }
+  function mostraDigitar() { $('digitar').hidden = false; $('digitarB').hidden = true; }
+
+  /* ---------- telas ---------- */
+  var atual = N && N.servidor ? N.servidor() : '';
+  var m = location.hash.match(/^#erro=(.*)$/);
+  if (m && atual) {
+    $('telaErro').hidden = false;
+    $('erro').textContent = 'Não deu para abrir ' + atual.replace(/^https?:\/\//, '') + ' (' + decodeURIComponent(m[1]) + ').';
+    $('deNovo').addEventListener('click', function () { if (N && N.tentarDeNovo) N.tentarDeNovo(); else if (N) N.definirServidor(atual); });
+    $('trocar').addEventListener('click', function () {
+      if (!confirm('Trocar de empresa? Este celular deixa de estar pareado com ' + atual.replace(/^https?:\/\//, '') + '.')) return;
+      if (N && N.trocarEmpresa) N.trocarEmpresa(); else location.hash = '#trocar';
+    });
+  } else {
+    $('telaInicio').hidden = false;
+    var padrao = N && N.servidorPadrao ? N.servidorPadrao() : '';
+    if (padrao) $('srv').value = padrao; // só em APK de teste (gerar-apk.js --servidor)
+  }
+  $('ler').addEventListener('click', abreCamera);
+  $('cancelar').addEventListener('click', fechaCamera);
+  $('digitarB').addEventListener('click', function () { mostraDigitar(); fechaCamera(); setTimeout(function () { $('srv').focus(); }, 50); });
+  $('cod').addEventListener('input', function () { this.value = this.value.replace(/\D/g, '').slice(0, 6); });
+  $('digitar').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = $('srv').value.trim(), cod = $('cod').value;
+    if (!v) { $('srv').focus(); return; }
+    var r = lerEndereco(v, false);
+    if (r.erro) { avisa(r.erro); return; }
+    if (cod && cod.length !== 6) { avisa('O código tem 6 números (ou deixe em branco e digite depois).'); return; }
+    if (cod) r.codigo = cod;
+    conecta(r);
   });
-  campo.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') document.getElementById('ir').click(); });
+  window.addEventListener('pagehide', fechaCamera);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && C.stream) fechaCamera(); });
+  if (N && N.versao) $('ver').textContent = 'versão ' + N.versao();
+})();
 </script>
 </body>
 </html>

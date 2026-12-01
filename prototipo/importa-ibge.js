@@ -22,7 +22,9 @@ try {
     if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
 } catch (e) { /* sem .env */ }
-const DATABASE_URL = process.env.DATABASE_URL || (process.env.POSTGRES_PASSWORD ? 'postgres://pizzaria:' + encodeURIComponent(process.env.POSTGRES_PASSWORD) + '@127.0.0.1:5433/pizzaria' : '');
+const BASE_URL = process.env.DATABASE_URL || (process.env.POSTGRES_PASSWORD ? 'postgres://pizzaria:' + encodeURIComponent(process.env.POSTGRES_PASSWORD) + '@127.0.0.1:5433/pizzaria' : '');
+// SaaS: a base do IBGE fica no banco de controle (uma só para todas as empresas)
+const DATABASE_URL = process.env.CONTROLE_URL || (BASE_URL ? BASE_URL.replace(/\/[^/?]+(\?|$)/, '/saas$1') : '');
 
 // .zip com um .csv dentro: lê o diretório central e descompacta o arquivo (sem programa externo)
 function csvDoZip(buf) {

@@ -1,0 +1,55 @@
+/* Base de todos os templates: seções extras (aviso, sobre, galeria, depoimentos, Instagram) e o topo com foto.
+   Usa só as variáveis dos sites (--sup, --texto, --verde, --tomate, --r-lg, --f-display…), então já sai com a cara
+   de qualquer template; cada template pode refinar estas classes. */
+.sx-aviso{background:var(--tomate);color:#fff;text-align:center;font-weight:800;font-size:14px;padding:10px 16px;position:relative;z-index:61}
+.sx .sx-cabeca{display:grid;gap:8px;margin-bottom:28px;max-width:760px}
+.sx .sx-cabeca h2{font-size:clamp(32px,4.6vw,56px);font-weight:900;line-height:1.02}
+.sx .sx-texto{color:var(--texto-2);font-size:17px;white-space:pre-line;margin:0}
+.sx-sobre-grade{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:48px;align-items:center}
+.sx-sobre-foto{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:var(--r-lg);box-shadow:var(--sombra-forte)}
+.sx-sobre-selo{width:min(320px,70%);aspect-ratio:1;justify-self:center;background:center/contain no-repeat}
+.sx-galeria-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.sx-galeria-grade img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--r);display:block}
+.sx-galeria-grade img:first-child{grid-column:span 2;grid-row:span 2;aspect-ratio:auto;height:100%}
+.sx-depo-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.sx-depo{margin:0;background:var(--sup);border-radius:var(--r-lg);padding:22px 24px;box-shadow:var(--sombra);display:grid;gap:12px}
+.sx-depo blockquote{margin:0;font-size:17px;line-height:1.5}
+.sx-depo figcaption{font-weight:800;color:var(--verde)}
+.sx-insta-caixa{display:flex;flex-wrap:wrap;gap:24px;align-items:end;justify-content:space-between}
+.sx-insta-caixa .sx-cabeca{margin-bottom:0}
+@media (max-width:860px){
+  .sx-sobre-grade{grid-template-columns:minmax(0,1fr);gap:28px}
+  .sx-galeria-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* topo com foto grande (variante "Foto grande"): a foto da empresa no fundo, o desenho sai */
+.hero.hero-foto{min-height:min(78vh,680px);display:flex;align-items:center;padding-block:96px 120px;background:linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.35) 60%,rgba(0,0,0,.15)),var(--hero-foto) center/cover no-repeat}
+.hero.hero-foto .hero-bg,.hero.hero-foto .palco,.hero.hero-foto .palco-lanche,.hero.hero-foto #flutuantes{display:none}
+.hero.hero-foto .wrap{grid-template-columns:minmax(0,1fr);width:100%}
+.hero.hero-foto .hero-txt{color:#fff;max-width:640px}
+.hero.hero-foto h1,.hero.hero-foto .sub,.hero.hero-foto .meta{color:#fff}
+.hero.hero-foto .btn-ghost{color:#fff;border-color:rgba(255,255,255,.7)}
+
+/* ================= fotos reais dos produtos (src/fotos-produto.js) =================
+   Selo "foto" no cartão, botão "Ver foto" no detalhe, a janela da foto e a moldura de cada família de template:
+   Forno = polaroide com fita · Urbano = duas cores com retícula · Clássico = filete duplo · Vitrine = foto limpa ·
+   Leve = redonda e suave. A mesma moldura vale para a foto no cartão (modo "No cartão do cardápio").
+   O selo, a janela e a moldura do Forno ficam em src/fotos-produto.css (valem também no site sem template). */
+/* Urbano: duas cores (preto e branco sobre a cor do template), retícula de impresso e sombra dura */
+html[data-tema^="urbano"] .foto-moldura{background:var(--tomate,var(--destaque,#e63946));border:3px solid var(--texto,#111);box-shadow:6px 6px 0 var(--texto,#111);overflow:hidden}
+html[data-tema^="urbano"] .foto-moldura img{filter:grayscale(1) contrast(1.25);mix-blend-mode:multiply}
+html[data-tema^="urbano"] .foto-moldura::after{content:"";position:absolute;inset:0;background:radial-gradient(rgba(0,0,0,.28) 1px,transparent 1.4px) 0 0/6px 6px;pointer-events:none}
+html[data-tema^="urbano"] img.foto-produto{filter:grayscale(1) contrast(1.2);border:2px solid currentColor;border-radius:0 !important;box-shadow:4px 4px 0 var(--tomate,var(--destaque,#e63946))}
+
+/* Clássico: filete duplo, como num cardápio impresso */
+html[data-tema^="classico"] .foto-moldura{padding:8px;border:1px solid var(--ouro,var(--linha,#b9a46a));outline:1px solid var(--ouro,var(--linha,#b9a46a));outline-offset:4px;background:var(--sup,#fff)}
+html[data-tema^="classico"] .foto-moldura img{filter:saturate(.92) contrast(1.02)}
+html[data-tema^="classico"] img.foto-produto{padding:3px;background:var(--sup,#fff);border:1px solid var(--ouro,var(--linha,#b9a46a));outline:1px solid var(--ouro,var(--linha,#b9a46a));outline-offset:2px;border-radius:2px !important}
+
+/* Vitrine: a foto é a estrela, limpa, cantos do template */
+html[data-tema^="vitrine"] .foto-moldura img{border-radius:var(--r-lg,18px)}
+html[data-tema^="vitrine"] img.foto-produto{border-radius:var(--r,14px) !important}
+
+/* Leve: redonda, com anel claro e sombra suave */
+html[data-tema^="leve"] .foto-moldura{width:min(340px,100%)}
+html[data-tema^="leve"] .foto-moldura img{border-radius:50%;box-shadow:0 0 0 8px var(--sup,#fff),0 0 0 9px var(--linha,#e6e6e6),0 16px 40px rgba(0,0,0,.14)}
+html[data-tema^="leve"] img.foto-produto{border-radius:50% !important;box-shadow:0 0 0 3px var(--sup,#fff),0 6px 16px rgba(0,0,0,.12)}

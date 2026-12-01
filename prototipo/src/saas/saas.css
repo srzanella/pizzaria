@@ -1,0 +1,77 @@
+/* Portal gestor e painel do grupo: o resto do visual vem do CSS da gestão (src/gestao/gestao.html) */
+.pt-logo{font:800 22px var(--f-display);color:var(--verde);letter-spacing:-.01em}
+.pt-logo.sm{font-size:15px;display:block;color:var(--texto-3)}
+.pt-marca{flex-direction:column;align-items:flex-start;gap:0}
+.pt-marca b{font:800 19px var(--f-display);color:var(--verde)}
+.pt-marca span{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--texto-3)}
+.pt-slug{display:flex;align-items:center;gap:6px}
+.pt-slug .campo{flex:1}
+.pt-slug span{color:var(--texto-3);font-weight:700;white-space:nowrap}
+.pt-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:0;align-items:center}
+.pt-dl dt{font-weight:800;color:var(--texto-2);font-size:13px}
+.pt-dl dd{margin:0;min-width:0}
+.pt-copia{display:inline-block;max-width:100%;overflow-wrap:anywhere;background:var(--creme);border-radius:8px;padding:4px 9px;font:600 13.5px ui-monospace,Consolas,monospace;cursor:copy;box-shadow:inset 0 0 0 1px var(--linha)}
+.pt-copia:hover{box-shadow:inset 0 0 0 1.5px var(--verde)}
+.pt-lojas{border:0;padding:0;margin:0;display:grid;gap:6px}
+.pt-lojas legend{font-weight:800;font-size:13px;color:var(--texto-2);margin-bottom:4px}
+.pt-ok{box-shadow:var(--sombra),inset 0 0 0 2px var(--verde)}
+.lateral-pe span{font-size:12px;opacity:.75}
+.topo-acoes .usuario-nome{font-weight:700;font-size:14px}
+.gp-topo{position:sticky;top:0}
+.gp-topo h1{font:800 24px var(--f-display);margin:0}
+.gp .conteudo{margin:0 auto}
+.gp-barra{position:relative;height:26px;border-radius:8px;background:var(--linha-2);overflow:hidden}
+.gp-barra i{position:absolute;inset:0 auto 0 0;background:var(--verde-claro);box-shadow:inset -3px 0 0 var(--verde)}
+.gp-barra span{position:relative;font-weight:800;font-size:13px;padding:0 8px;line-height:26px}
+/* Aparência do site (editor de templates) */
+.ap-grade{display:grid;grid-template-columns:minmax(340px,460px) minmax(0,1fr);gap:18px;align-items:start}
+.ap-painel{display:grid;gap:14px;min-width:0}
+.ap-previa{position:sticky;top:76px;display:grid;gap:10px;min-width:0}
+.ap-previa-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ap-previa-barra .btn{margin-left:auto}
+.ap-moldura{background:var(--sup);border-radius:var(--r-lg);box-shadow:var(--sombra);overflow:hidden;height:calc(100vh - 150px);min-height:520px}
+.ap-moldura iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.ap-moldura.cel{background:#1E1B16;padding:16px;display:grid;justify-items:center}
+.ap-moldura.cel iframe{width:390px;max-width:100%;border-radius:22px}
+.ap-temas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ap-tema{border:0;border-radius:14px;padding:0;overflow:hidden;cursor:pointer;display:grid;text-align:left;box-shadow:inset 0 0 0 1.5px #0000001a;min-height:132px;transition:transform .15s,box-shadow .15s}
+.ap-tema:hover{transform:translateY(-2px)}
+.ap-tema.sel{box-shadow:0 0 0 3px var(--verde),0 10px 22px -12px rgba(0,0,0,.5)}
+.ap-tema-topo{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-bottom:1px solid}
+.ap-tema-topo b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ap-tema-topo i{width:22px;height:10px;border-radius:999px;flex:none}
+.ap-tema-titulo{padding:10px 11px 4px;font-size:19px;font-weight:800;line-height:1.05}
+.ap-tema-pe{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px 11px;margin-top:auto}
+.ap-tema-btn{border-radius:999px;padding:4px 10px;font-size:11px;font-weight:800}
+.ap-tema-nome{font-size:12px;font-weight:700;opacity:.8}
+.ap-cor{display:flex;gap:8px;align-items:center}
+.ap-cor input[type=color]{width:46px;height:42px;border:0;padding:0;background:none;cursor:pointer}
+.ap-cor .campo{flex:1}
+.ap-secoes{display:grid;gap:8px}
+.ap-sec{border-radius:var(--r);background:var(--fundo);box-shadow:inset 0 0 0 1px var(--linha-2)}
+.ap-sec.desligada .ap-sec-nome{opacity:.5}
+.ap-sec-topo{display:flex;align-items:center;gap:8px;padding:6px 10px}
+.ap-sec-nome{flex:1;border:0;background:none;text-align:left;font-weight:700;font-size:14px;padding:8px 4px;cursor:pointer;color:var(--texto)}
+.ap-sec.aberta .ap-sec-nome{color:var(--verde)}
+.ap-sw{min-height:32px}
+.ap-sw.fixo{width:40px;text-align:center;color:var(--verde);font-size:12px}
+.ap-sec-corpo{display:grid;gap:12px;padding:4px 14px 16px}
+.ap-fotos{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ap-foto{display:grid;gap:4px;justify-items:center}
+.ap-foto img{width:84px;height:64px;object-fit:cover;border-radius:10px;box-shadow:inset 0 0 0 1px var(--linha)}
+.ap-item{display:grid;gap:6px;padding:10px;border-radius:10px;background:var(--sup);margin-bottom:8px}
+.ap-item .link{justify-self:start}
+.ap-publicar{box-shadow:var(--sombra),inset 0 0 0 2px var(--ouro)}
+@media (max-width:1100px){.ap-grade{grid-template-columns:minmax(0,1fr)}.ap-previa{position:static}.ap-moldura{height:70vh}}
+
+/* aparência: fotos dos produtos */
+.ap-fotos { display: grid; gap: 8px; }
+.ap-foto-op { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--linha, #e5e0d6); border-radius: 10px; cursor: pointer; }
+.ap-foto-op:has(input:checked) { border-color: var(--verde, #1f6b3a); background: var(--verde-claro, #eef6f0); }
+.ap-foto-op input { margin-top: 3px; }
+.ap-foto-op b { display: block; }
+.ap-foto-op small { display: block; color: var(--texto-2, #6b6457); line-height: 1.4; }
+
+/* bloco de número com texto longo (ex.: nome do banco): corta com reticências em vez de vazar a página */
+.tile { min-width: 0; }
+.tile-val { overflow: hidden; text-overflow: ellipsis; }

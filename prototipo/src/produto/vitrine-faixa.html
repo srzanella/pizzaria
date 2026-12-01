@@ -1,0 +1,114 @@
+<style id="ppv-css">
+/* Vitrine (site de uma empresa de demonstração): faixa "Demonstração" e o aviso no lugar do WhatsApp. Usa as
+   variáveis dos templates, então pega a cara de qualquer um dos 20. */
+.ppv-selo{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:2147480000;pointer-events:none;display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 9px;border-radius:999px;background:rgba(20,17,13,.84);background:color-mix(in srgb,var(--texto,#1E1B16) 86%,transparent);color:var(--creme,#FBF4E6);font:800 10.5px/1.2 var(--f-corpo,system-ui,sans-serif);letter-spacing:.09em;text-transform:uppercase;box-shadow:0 8px 20px -10px rgba(0,0,0,.5)}
+.ppv-selo i{width:7px;height:7px;border-radius:50%;background:var(--tomate,#C1121F)}
+.ppv-veu{position:fixed;inset:0;z-index:2147481000;display:grid;place-items:center;padding:18px;background:rgba(12,9,6,.56)}
+.ppv-veu[hidden]{display:none}
+.ppv-caixa{box-sizing:border-box;width:min(440px,100%);max-height:calc(100% - 16px);overflow:auto;background:var(--sup,#fff);color:var(--texto,#1E1B16);border-radius:var(--r-lg,22px);box-shadow:0 30px 70px -24px rgba(0,0,0,.6);padding:24px 22px 20px;font-family:var(--f-corpo,system-ui,sans-serif);text-align:left}
+.ppv-caixa h2{font:800 24px/1.12 var(--f-display,Georgia,serif);margin:8px 0 10px;color:var(--texto,#1E1B16);text-transform:none;letter-spacing:0}
+.ppv-caixa p{margin:0 0 14px;color:var(--texto-2,#5F5A4F);font-size:15px;line-height:1.5}
+.ppv-eti{display:inline-block;font:800 11px/1 var(--f-corpo,system-ui,sans-serif);letter-spacing:.14em;text-transform:uppercase;color:var(--tomate,#C1121F)}
+.ppv-zap{margin:0 0 16px;background:#E7FFDB;color:#111B21;border-radius:14px 14px 14px 4px;padding:11px 13px;font:13.5px/1.45 system-ui,sans-serif;white-space:pre-wrap;word-break:break-word;max-height:210px;overflow:auto;box-shadow:0 1px 1.5px rgba(0,0,0,.14)}
+.ppv-zap[hidden]{display:none}
+.ppv-acoes{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.ppv-btn{appearance:none;border:0;cursor:pointer;border-radius:999px;padding:12px 18px;font:800 14px/1 var(--f-corpo,system-ui,sans-serif);text-decoration:none;display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box}
+.ppv-btn.prim{background:var(--principal,var(--verde,#0F4D23));color:var(--on-principal,var(--creme,#fff))}
+.ppv-btn.sec{background:transparent;color:var(--texto,#1E1B16);box-shadow:inset 0 0 0 2px var(--linha,#E5DCCB)}
+.ppv-btn:focus-visible{outline:3px solid var(--tomate,#C1121F);outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.ppv-caixa{animation:ppvEntra .34s cubic-bezier(.2,.9,.3,1.15)}}
+@keyframes ppvEntra{from{transform:translateY(18px) scale(.97);opacity:0}}
+</style>
+<div class="ppv-selo" role="note"><i aria-hidden="true"></i>Demonstração</div>
+<div class="ppv-veu" id="ppvVeu" hidden><div class="ppv-caixa" role="dialog" aria-modal="true" aria-labelledby="ppvTit" aria-describedby="ppvTxt"><span class="ppv-eti">Demonstração</span><h2 id="ppvTit"></h2><p id="ppvTxt"></p><pre class="ppv-zap" id="ppvZap" hidden></pre><div class="ppv-acoes"><a class="ppv-btn sec" id="ppvQuero" href="%%PRODUTO%%#contato" target="_top">Quero um site assim</a><button class="ppv-btn prim" id="ppvOk" type="button">Entendi</button></div></div></div>
+<script>
+(function () {
+  'use strict';
+  var ORIGEM = '%%ORIGEM%%';
+  var veu = document.getElementById('ppvVeu'), ok = document.getElementById('ppvOk'), volta = null;
+  var dentro = window.parent !== window;
+
+  /* ---------- no lugar do WhatsApp, o aviso (com a mensagem que a loja receberia) ---------- */
+  function fecha() { veu.hidden = true; if (volta && volta.focus) volta.focus(); volta = null; }
+  function abre(pedido, texto) {
+    var z = document.getElementById('ppvZap');
+    document.getElementById('ppvTit').textContent = pedido ? 'Aqui o pedido não sai de verdade' : 'Este é um site de exemplo';
+    document.getElementById('ppvTxt').textContent = pedido
+      ? 'Na sua loja, o pedido iria agora direto para o seu WhatsApp, já escrito assim, e apareceria na gestão, ao vivo:'
+      : 'No site da sua loja, este botão abre o WhatsApp da loja. Aqui é só demonstração: nada é enviado.';
+    z.hidden = !(pedido && texto);
+    z.textContent = pedido ? texto : '';
+    veu.hidden = false;
+    setTimeout(function () { ok.focus(); }, 30);
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (!a) return;
+    var h = a.getAttribute('href') || '';
+    if (!/^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(h)) return;
+    if (a.id === 'btnZap' && a.getAttribute('aria-disabled') === 'true') return; // o site mostra o que falta preencher
+    e.preventDefault(); e.stopImmediatePropagation();
+    volta = a;
+    var t = '';
+    try { t = new URL(h).searchParams.get('text') || ''; } catch (er) { t = ''; }
+    abre(a.id === 'btnZap', t);
+  }, true);
+  veu.addEventListener('click', function (e) { if (e.target === veu) fecha(); });
+  ok.addEventListener('click', fecha);
+  document.addEventListener('keydown', function (e) {
+    if (veu.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fecha(); }
+    else if (e.key === 'Tab') { var f = [document.getElementById('ppvQuero'), ok], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); }
+  }, true);
+
+  if (!dentro) return;
+
+  /* ---------- dentro da página do produto (iframe) ---------- */
+  // (o foco e a rolagem automáticos já ficam dentro do iframe: vitrine-guarda.html, no começo da página)
+  var G = window.PPVitrine || { ativo: function () { return false; }, rolaJanela: function (el, o) { window.scrollTo({ top: Math.max(0, window.scrollY + el.getBoundingClientRect().top), behavior: o && o.behavior === 'smooth' ? 'smooth' : 'auto' }); } };
+  var ativo = G.ativo, rolaJanela = G.rolaJanela;
+
+  function manda(o) { try { o.ppv = 1; window.parent.postMessage(o, ORIGEM); } catch (er) { /* sem a página do produto */ } }
+  function vai(sel, suave) {
+    if (sel === 'topo') { window.scrollTo({ top: 0, behavior: suave ? 'smooth' : 'auto' }); return; }
+    var el = document.querySelector(sel);
+    if (el) rolaJanela(el, { block: 'start', behavior: suave ? 'smooth' : 'auto' });
+  }
+  // passeio: o site desce seção por seção e volta ao topo (a página do produto liga e desliga)
+  var passeioT = null, passeioI = 0;
+  function passeio(on) {
+    clearTimeout(passeioT);
+    if (!on) return;
+    var lista = ['topo', '#promocoes', '#combos', '#montar', '#cardapio', '#entrega', '#faq'].filter(function (s) {
+      if (s === 'topo') return true;
+      var el = document.querySelector(s);
+      return el && el.offsetHeight > 0;
+    });
+    (function passo() {
+      vai(lista[passeioI % lista.length], true);
+      passeioI++;
+      passeioT = setTimeout(passo, passeioI % lista.length === 1 ? 3600 : 3000);
+    })();
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== ORIGEM || !e.data || e.data.ppv !== 1) return;
+    var d = e.data;
+    if (d.acao === 'rolar') {
+      var alvo = String(d.alvo || 'topo');
+      vai(alvo, d.suave !== false);
+      // o site ainda monta coisas acima (promoções, fotos): confere de novo depois, se a pessoa não mexeu
+      setTimeout(function () { if (!ativo()) vai(alvo, false); }, 900);
+    }
+    else if (d.acao === 'passeio') passeio(!!d.ligado);
+  });
+  // pronto para aparecer: fontes carregadas e dois quadros pintados (sem esperar todas as imagens); no máximo no load
+  var avisou = false;
+  function pronto() { if (avisou) return; avisou = true; manda({ acao: 'pronto', tema: document.documentElement.getAttribute('data-tema') || '' }); }
+  function quasePronto() {
+    var f = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    Promise.race([f, new Promise(function (r) { setTimeout(r, 1800); })]).then(function () { requestAnimationFrame(function () { requestAnimationFrame(function () { setTimeout(pronto, 120); }); }); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', quasePronto); else quasePronto();
+  window.addEventListener('load', function () { setTimeout(pronto, 60); });
+})();
+</script>

@@ -1,4 +1,4 @@
-package br.com.pizzariapereira.entregador;
+package app.entregador.delivery;
 
 import android.Manifest;
 import android.app.Notification;
@@ -294,7 +294,7 @@ public class RastreioService extends Service implements LocationListener {
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null && nm.getNotificationChannel(CANAL) == null) {
             NotificationChannel ch = new NotificationChannel(CANAL, "Jornada de entrega", NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription("Fica visível enquanto a jornada está aberta e a localização está sendo enviada para a pizzaria.");
+            ch.setDescription("Fica visível enquanto a jornada está aberta e a localização está sendo enviada para a loja.");
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }

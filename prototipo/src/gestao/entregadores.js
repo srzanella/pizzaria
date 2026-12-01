@@ -215,7 +215,8 @@ function desenhaEntregadores() {
     tile({ rotulo: 'Pedidos na rua', valor: num(rua), sub: 'clientes acompanhando a moto no mapa' }) +
     tile({ rotulo: 'Entregas hoje', valor: num(l.reduce((s, x) => s + (x.hoje ? x.hoje.entregas : 0), 0)), sub: 'marcadas como entregues' }) +
     tile({ rotulo: 'Km rodados hoje', valor: num(l.reduce((s, x) => s + (x.hoje ? x.hoje.km : 0), 0), 1), sub: 'somando as jornadas do dia' });
-  box.innerHTML = l.length ? l.map(htmlCartaoEnt).join('') : '<p class="vazio grande">Cadastre quem faz as entregas. Cada um instala o app no celular e, durante a jornada, aparece aqui no mapa (e o cliente acompanha a moto).</p>';
+  box.innerHTML = l.length ? l.map(htmlCartaoEnt).join('') : vazio({ arte: 'moto', compacto: true, titulo: 'Nenhum entregador ainda', texto: 'Cadastre quem faz as entregas. Cada um instala o app no celular e, durante a jornada, aparece aqui no mapa, e o cliente acompanha a moto.', acoes: '<button type="button" class="btn sm prim" data-ent-novo>+ Cadastrar entregador</button>' });
+  const bn = box.querySelector('[data-ent-novo]'); if (bn) bn.addEventListener('click', () => { const b = $('#entNovo'); if (b) b.click(); });
   desenhaApp();
   if (ENT.mapa) desenhaCamadas();
 }
@@ -252,12 +253,20 @@ async function abreEntregador(id, parear) {
     g.dataset.pareando = '1';
     const u = urlApp();
     const fim = Date.parse(r.expira);
+    // o app é um só para todas as empresas: o QR do pareamento leva o endereço desta empresa e o código
+    // (lido com a câmera comum, o mesmo QR abre a versão web já pareando)
+    const qrPar = u.base + '/motoboy?parear=' + r.codigo;
+    const local = /^(localhost|127\.|\[::1\])/.test(new URL(u.base).hostname);
     g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">Parear o celular de ' + esc(primeiroNome(x.nome)) + '</span></div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
-      '<div class="gav-corpo par"><ol class="par-passos"><li><b>Instale o app no celular dele</b><span>Aponte a câmera para o QR (Android 8 ou mais novo). Se o celular pedir, permita instalar apps desta fonte.</span><div class="ent-qr" id="parQr"></div></li>' +
-      '<li><b>Abra o app e digite o código</b><div class="par-codigo" aria-label="Código de pareamento">' + r.codigo.split('').map((d, i) => '<span style="--i:' + i + '">' + d + '</span>').join('') + '</div><span class="par-vale" id="parVale"></span></li>' +
+      '<div class="gav-corpo par"><ol class="par-passos">' +
+      (ENT.app ? '<li><b>Instale o app "Entregador" no celular dele</b><span>Se ainda não tem: aponte a câmera para este QR (Android 8 ou mais novo). Se o celular pedir, permita instalar apps desta fonte.</span><div class="ent-qr" id="parQrApp"></div></li>' : '') +
+      '<li><b>No app, toque em "Ler o QR Code" e aponte para este</b><div class="ent-qr" id="parQr"></div><span>Sem câmera? Toque em "Digitar o endereço e o código": endereço <b>' + esc(u.base.replace(/^https?:\/\//, '')) + '</b> e o código</span>' +
+      '<div class="par-codigo" aria-label="Código de pareamento">' + r.codigo.split('').map((d, i) => '<span style="--i:' + i + '">' + d + '</span>').join('') + '</div><span class="par-vale" id="parVale"></span>' +
+      (local ? '<span class="ruim">Este endereço só funciona neste computador: abra a gestão pelo endereço da loja (ou pelo IP da rede, ex.: http://192.168.x.x:8090) ou defina ENDERECO_REDE.</span>' : '') + '</li>' +
       '<li><b>Pronto</b><span>Ao iniciar a jornada, o celular manda a posição até ela terminar. O cliente vê a moto só enquanto o pedido dele está na rua.</span></li></ol>' +
-      '<p class="nota">Sem Android? No navegador do celular: <b>' + esc(u.web) + '</b> (rastreia só com a tela ligada).</p><div class="par-ok" id="parOk" hidden></div></div>';
-    qrEm($('#parQr'), ENT.app ? u.apk : u.web);
+      '<p class="nota">Sem Android (iPhone)? Leia o QR do passo ' + (ENT.app ? '2' : '1') + ' com a câmera: abre a versão no navegador, já pareada (rastreia só com a tela ligada). Ou abra <b>' + esc(u.web) + '</b> e digite o código.</p><div class="par-ok" id="parOk" hidden></div></div>';
+    if (ENT.app) qrEm($('#parQrApp'), u.apk);
+    qrEm($('#parQr'), qrPar);
     const tic = () => { const v = $('#parVale'); if (!v) return clearInterval(t); const s = Math.max(0, Math.round((fim - Date.now()) / 1000)); v.textContent = s ? 'vale por mais ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'venceu: feche e gere outro'; if (!s) clearInterval(t); };
     const t = setInterval(tic, 1000); tic();
     return;

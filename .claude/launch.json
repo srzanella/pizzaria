@@ -25,6 +25,26 @@
         "prototipo/server.js"
       ],
       "port": 5180
+    },
+    {
+      "name": "servidor-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "--disable-warning=ExperimentalWarning",
+        "prototipo/server.js"
+      ],
+      "port": 5180,
+      "env": {
+        "TEMA_DEV": "1"
+      }
+    },
+    {
+      "name": "antes",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "prototipo/dados/antes/iniciar.js"
+      ],
+      "port": 5190
     }
   ]
 }

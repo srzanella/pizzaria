@@ -1,0 +1,174 @@
+/* Forno · Cantina: toalha xadrez e família italiana. Creme, vermelho de toalha e verde de manjericão; Playfair
+   Display com itálico nas frases; moldura vermelha em volta da página, faixa xadrez no cabeçalho, cartões com borda
+   tracejada (como guardanapo costurado), preços em verde e botões em pílula. */
+:root{
+  --verde:#1F5132; --verde-2:#153A23; --verde-claro:#E2EEE4;
+  --principal:#1F5132; --principal-2:#153A23; --principal-claro:#E2EEE4;
+  --tomate:#B8262B; --tomate-hover:#951C21; --tomate-suave:#FBE4E2;
+  --destaque:#B8262B; --destaque-hover:#951C21; --destaque-suave:#FBE4E2;
+  --ouro:#C99A3A; --ouro-claro:#F4E2B6; --mostarda:#D9A441;
+  --creme:#FFF8EE; --sup:#FFFFFF; --massa:#FBEEDC; --massa-2:#F4DFC3;
+  --texto:#3A1A12; --texto-2:#6E4B3A; --linha:#EACFC0;
+  --sombra:0 1px 2px rgba(90,30,20,.06),0 10px 24px -14px rgba(90,30,20,.22);
+  --sombra-forte:0 2px 4px rgba(90,30,20,.08),0 26px 48px -18px rgba(90,30,20,.35);
+  --f-display:"Playfair Display",Georgia,"Times New Roman",serif;
+  --f-corpo:"Karla","Segoe UI",system-ui,-apple-system,sans-serif;
+  --r:12px; --r-lg:18px;
+  --xadrez:repeating-linear-gradient(90deg,rgba(184,38,43,.55) 0 12px,transparent 12px 24px),repeating-linear-gradient(0deg,rgba(184,38,43,.55) 0 12px,transparent 12px 24px),#FFF8EE;
+}
+h1,h2,h3,h4{font-family:var(--f-display);letter-spacing:-.01em;font-variation-settings:normal;color:var(--texto)}
+/* moldura vermelha da página (fica atrás das gavetas e dos modais) */
+body::after{content:"";position:fixed;inset:0;border:5px solid var(--tomate);pointer-events:none;z-index:58}
+::selection{background:var(--tomate);color:#fff}
+
+/* ---------- frase em itálico ---------- */
+.eyebrow{font-family:var(--f-display);font-style:italic;font-weight:700;font-size:19px;letter-spacing:0;text-transform:none;color:var(--verde)}
+h1 em,h2 em,.hero h1 em,.final h2 em{font-style:italic}
+.hero .sub{font-style:italic}
+
+/* ---------- botões ---------- */
+.btn{border-radius:999px;font-weight:700;box-shadow:0 8px 18px -8px rgba(184,38,43,.6),inset 0 -2px 0 rgba(0,0,0,.15)}
+.btn:hover{box-shadow:0 10px 24px -8px rgba(184,38,43,.7),inset 0 -2px 0 rgba(0,0,0,.15)}
+.btn-ghost{color:var(--tomate);box-shadow:inset 0 0 0 2px var(--tomate);background:var(--sup)}
+.btn-ghost:hover{background:var(--tomate);color:#fff;box-shadow:inset 0 0 0 2px var(--tomate)}
+.topo .btn{--bg:var(--verde);box-shadow:0 6px 16px -8px rgba(31,81,50,.6)}
+.topo .btn:hover{--bg:var(--verde-2)}
+.chip{border-style:dashed;border-color:var(--tomate);color:var(--texto);background:var(--sup)}
+.chip:hover{border-style:solid}
+.chip[aria-pressed="true"]{background:var(--tomate);border-color:var(--tomate);border-style:solid;color:#fff}
+
+/* ---------- topo: faixa xadrez ---------- */
+.topo{background:var(--creme);box-shadow:0 2px 0 var(--tomate)}
+.topo::before{content:"";display:block;height:14px;background:var(--xadrez)}
+.topo.solido{background:rgba(255,248,238,.95);box-shadow:0 2px 0 var(--tomate)}
+.topo .wrap{height:70px}
+.topo.solido .wrap{height:58px}
+.marca-nome{font-family:var(--f-display);font-style:italic;color:var(--tomate);font-weight:800}
+.topo nav a.lnk{font-family:var(--f-display);font-style:italic;font-size:16px;font-weight:700}
+.topo nav a.lnk::after{background:var(--verde)}
+.status{box-shadow:inset 0 0 0 1px var(--linha)}
+.card-tabs{top:calc(env(safe-area-inset-top,0px) + 74px)}
+
+/* ---------- hero ---------- */
+.hero-bg{background:
+  radial-gradient(44% 42% at 76% 48%,rgba(217,164,65,.22),transparent 70%),
+  radial-gradient(30% 30% at 92% 10%,rgba(184,38,43,.10),transparent 70%),
+  radial-gradient(40% 40% at 0% 100%,rgba(31,81,50,.10),transparent 70%)}
+.hero h1{color:var(--texto);font-weight:800;letter-spacing:-.02em}
+.hero h1 em{color:var(--tomate)}
+.selo-huum,.selo-hero{color:var(--verde);border:1.5px dashed var(--tomate);box-shadow:none;background:var(--sup)}
+.selo-huum b,.selo-hero b{background:var(--tomate)}
+/* toalha xadrez embaixo da pizza / do lanche */
+.hero .palco .tabua{box-shadow:0 0 0 14px #FFF8EE,0 0 0 16px rgba(184,38,43,.5),var(--sombra-forte)}
+.palco .selo-giro{opacity:.08}
+.palco-lanche .tabua{background:radial-gradient(circle at 50% 50%,#fff 0 46%,transparent 47%),var(--xadrez);-webkit-mask:radial-gradient(circle,#000 60%,transparent 71%);mask:radial-gradient(circle,#000 60%,transparent 71%);opacity:.9}
+.palco .rotulo,.palco-lanche .rotulo{border:1.5px dashed var(--tomate);box-shadow:var(--sombra);color:var(--texto);font-family:var(--f-display);font-style:italic}
+.palco .rotulo small,.palco-lanche .rotulo small{color:var(--verde);font-family:var(--f-corpo);font-style:normal}
+
+/* ---------- faixa: vermelha com barra xadrez ---------- */
+.faixa{background:var(--tomate);color:#FFF8EE;transform:none;margin:0;padding-block:26px}
+.faixa::before,.faixa::after{content:"";position:absolute;left:0;right:0;height:8px;background:repeating-linear-gradient(90deg,#FFF8EE 0 8px,transparent 8px 16px),repeating-linear-gradient(0deg,rgba(255,248,238,.55) 0 4px,transparent 4px 8px)}
+.faixa::before{top:0}.faixa::after{bottom:0}
+.faixa .trilho{font-style:italic;font-weight:700}
+.faixa .trilho span::after{background:#FFF8EE;width:8px;height:8px}
+.faixa .trilho span.huum{color:#FBE5A7}
+
+/* ---------- seções ---------- */
+.sec-head{flex-direction:column;align-items:center;text-align:center;justify-content:center}
+.sec-head h2{color:var(--texto);font-weight:800;margin-inline:auto}
+.sec-head h2::after{content:"";display:block;width:90px;height:6px;margin:18px auto 0;background:repeating-linear-gradient(90deg,var(--tomate) 0 6px,transparent 6px 12px),repeating-linear-gradient(0deg,rgba(184,38,43,.4) 0 3px,transparent 3px 6px)}
+.sec-head p{margin-inline:auto}
+.promos,.combos,.faq{background:var(--massa)}
+.cardapio{background:var(--creme)}
+.card-tabs{background:var(--creme)}
+.cat-titulo{color:var(--tomate);font-style:italic;border-bottom:1.5px dashed var(--tomate);padding-bottom:8px}
+.cat-titulo small{font-style:normal}
+/* cartões com borda tracejada */
+.item,.lanche,.avulso,.faixa-linha,.acc-item,.sx-depo,.linha-item,.info-box,.consulta,.ck-local{border:1.5px dashed var(--tomate);box-shadow:none;background:var(--sup)}
+.item:hover,.lanche:hover{border-style:solid;border-color:var(--tomate);box-shadow:var(--sombra)}
+.cupom,.combo-card{box-shadow:0 0 0 1.5px var(--tomate),var(--sombra);outline:1.5px dashed var(--tomate);outline-offset:-9px}
+.cupom .picote,.combo-picote{border-top-color:var(--tomate);opacity:.5}
+.cupom .nome,.combo-card .nome{color:var(--texto)}
+/* preços em verde */
+.cupom .preco,.combo-card .preco,.item .ps b,.lanche .ps b,.avulso .p,.op .preco,.sab .p,.linha-item .p,.mt-cab .pb,.ad .sub{color:var(--verde)}
+.combo-card .quero{background:var(--tomate)}
+.mais-redondo{background:var(--tomate)}
+.item .thumb img{box-shadow:0 0 0 3px #fff,0 0 0 4.5px rgba(184,38,43,.35)}
+.lanche .thumb{background:radial-gradient(circle,#fff 0 55%,transparent 56%),var(--xadrez);border-radius:50%}
+.busca{border-style:dashed;border-color:var(--tomate);background:var(--sup)}
+.busca:focus-within{border-style:solid}
+.campo,textarea{border-color:var(--linha);background:var(--sup)}
+textarea:focus,input.campo:focus,select.campo:focus{border-color:var(--verde)}
+
+/* ---------- montador / personalização ---------- */
+.painel{border:1.5px solid var(--tomate);box-shadow:var(--sombra-forte)}
+.stepper{background:var(--massa)}
+.st-barras .atual{background:var(--tomate)}
+.st-barras .feito{background:var(--verde)}
+.st-info b{color:var(--tomate)}
+.op[aria-pressed="true"],.op[aria-checked="true"]{border-color:var(--verde);background:var(--verde-claro)}
+.metade{border-color:var(--tomate);background:var(--creme)}
+.metade span{color:var(--texto)}
+.sab{background:var(--creme)}
+.sab:hover{border-color:var(--tomate);border-style:dashed}
+.mont-resumo .titulo,.mont-rodape .total b,.gav-rodape .linha-total b{color:var(--texto)}
+.mont-rodape .total b,.gav-rodape .linha-total b{color:var(--verde)}
+.mt-passos b{color:var(--tomate)}
+.mont-palco{background:radial-gradient(circle at 50% 50%,#fff 0 42%,rgba(255,248,238,.85) 60%,rgba(255,248,238,.55) 80%),var(--xadrez)}
+.mont-grid .mont-palco{background:none}
+.mt-cab h2{color:var(--texto)}
+.mt-sec h3{color:var(--texto)}
+.tira{border-style:dashed}
+.tira[aria-pressed="true"]{border-style:solid}
+.ad{border-style:dashed}
+.ad.tem{border-style:solid}
+
+/* ---------- entrega, faq, final, rodapé ---------- */
+.faixa-linha b{color:var(--verde)}
+.acc-item button{font-family:var(--f-display);font-weight:700;font-size:18px;color:var(--texto)}
+.acc-item button[aria-expanded="true"] .mais{background:var(--tomate)}
+.acc-item button .mais::before,.acc-item button .mais::after{background:var(--tomate)}
+.acc-item button[aria-expanded="true"] .mais::before,.acc-item button[aria-expanded="true"] .mais::after{background:#fff}
+.final{background:var(--verde);position:relative}
+.final::before{content:"";position:absolute;left:0;right:0;top:0;height:16px;background:var(--xadrez)}
+.final h2 em{color:#FBE5A7}
+.final p.lead{color:#DCEADF}
+.final .btn{--bg:var(--tomate)}
+.selo-final{box-shadow:0 0 0 10px #FFF8EE,0 0 0 13px var(--tomate),0 30px 60px -20px rgba(0,0,0,.5)}
+.rodape{background:var(--verde-2);color:#D4E3D8}
+.rodape h4{color:#F4C6C3;font-family:var(--f-display);font-style:italic;text-transform:none;letter-spacing:0;font-size:17px}
+.rodape .base{border-top:1px dashed rgba(255,255,255,.25)}
+
+/* ---------- seções extras ---------- */
+.sx .sx-cabeca h2{color:var(--texto)}
+.sx-depo blockquote{font-family:var(--f-display);font-style:italic}
+.sx-depo figcaption{color:var(--tomate)}
+.sx-sobre-foto{border:6px solid #fff;outline:1.5px dashed var(--tomate);outline-offset:4px}
+
+/* ---------- pedido, gaveta, contas ---------- */
+.fab{background:var(--verde);box-shadow:0 14px 30px -10px rgba(31,81,50,.7),0 0 0 3px #FFF8EE,0 0 0 4.5px var(--tomate)}
+.gav-topo{border-bottom:2px solid var(--tomate);background:var(--sup)}
+.gav-topo h3,.ajuda-card h3,.ct-caixa h2,.ac-tit,.lp-topo h2{color:var(--texto)}
+.gav-rodape{border-top:1.5px dashed var(--tomate)}
+.barra-promo{border-color:var(--tomate)}
+.ac-caixa,.ct-caixa{border:1.5px dashed var(--tomate)}
+.ct-ped,.ct-ends li{border:1.5px dashed var(--linha);box-shadow:none}
+.end-salvo{box-shadow:none;border:1.5px dashed var(--linha)}
+.end-salvo[aria-pressed="true"]{border:2px solid var(--verde);box-shadow:none}
+.conta-convite{box-shadow:none;border:1.5px dashed var(--tomate)}
+.ajuda-card{border:1.5px dashed var(--tomate)}
+.ct-cod-caixas span{color:var(--tomate)}
+
+@media (max-width:860px){
+  .card-tabs{top:calc(env(safe-area-inset-top,0px) + 72px)}
+  .mont-grid .mont-palco{background:var(--creme)}
+}
+@media (max-width:560px){
+  body::after{border-width:4px}
+  .topo::before{height:10px}
+  .topo .wrap{height:60px}
+  .sec-head h2::after{margin-top:14px}
+  .eyebrow{font-size:17px}
+}
+/* números alinhados (a Playfair usa algarismos de texto por padrão) */
+h1,h2,h3,h4,.cupom .preco,.combo-card .preco,.gav-rodape .linha-total b,.mont-rodape .total b,.faixa .trilho,.cat-titulo{font-variant-numeric:lining-nums}

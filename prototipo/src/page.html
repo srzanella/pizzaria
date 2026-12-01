@@ -1,8 +1,14 @@
 <title>Pizzaria Pereira</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<!-- primeiro quadro: as bibliotecas de animação (GSAP, no fim da página) começam a vir já aqui; as fontes do Google não
+     seguram a pintura (o texto aparece na fonte do sistema e troca quando a fonte chega: display=swap) -->
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..900,0..100&family=Plus+Jakarta+Sans:wght@400..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..900,0..100&family=Plus+Jakarta+Sans:wght@400..800&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..900,0..100&family=Plus+Jakarta+Sans:wght@400..800&display=swap"></noscript>
 <style>
 /* Layout: creme de massa como chão; a pizza ao vivo é o centro de gravidade de cada dobra; verde fecha a página como o forno à noite. */
 :root{
@@ -19,8 +25,15 @@
   --gutter-l:max(16px,env(safe-area-inset-left,0px));
   --gutter-r:max(16px,env(safe-area-inset-right,0px));
   --max:1200px;
+  /* movimento da família do template (o app copia de PPEfeitos.mov(); aqui ficam os mesmos valores para o
+     primeiro quadro, antes do script) */
+  --pp-curva:cubic-bezier(.2,.8,.2,1); --pp-mola:cubic-bezier(.34,1.56,.64,1); --pp-dur:1;
   color-scheme:light;
 }
+html[data-tema^="urbano"]{--pp-curva:cubic-bezier(.7,0,.3,1);--pp-mola:cubic-bezier(.5,1.9,.4,1);--pp-dur:.72}
+html[data-tema^="classico"]{--pp-curva:cubic-bezier(.25,.1,.25,1);--pp-mola:cubic-bezier(.22,1.15,.36,1);--pp-dur:1.35}
+html[data-tema^="vitrine"]{--pp-curva:cubic-bezier(.16,1,.3,1);--pp-mola:cubic-bezier(.3,1.4,.5,1);--pp-dur:1.12}
+html[data-tema^="leve"]{--pp-curva:cubic-bezier(.22,1,.36,1);--pp-mola:cubic-bezier(.3,1.6,.5,1);--pp-dur:.95}
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;overflow-x:clip}
 body{background:var(--creme);color:var(--texto);font-family:var(--f-corpo);font-size:16px;line-height:1.55;overflow-x:clip}
@@ -36,9 +49,10 @@ p{margin:0}
 .num{font-variant-numeric:tabular-nums}
 
 /* ---------- botões ---------- */
-.btn{--bg:var(--tomate);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;border:0;background:var(--bg);color:#fff;font-weight:800;font-size:15px;letter-spacing:.01em;text-decoration:none;position:relative;transition:background .2s,transform .2s,box-shadow .2s;box-shadow:0 6px 18px -6px rgba(193,18,31,.55),inset 0 -2px 0 rgba(0,0,0,.15);white-space:nowrap}
+.btn{--bg:var(--tomate);display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;border:0;background:var(--bg);color:#fff;font-weight:800;font-size:15px;letter-spacing:.01em;text-decoration:none;position:relative;transition:background .2s,transform .2s,box-shadow .2s,color .2s,scale .5s var(--pp-mola);box-shadow:0 6px 18px -6px rgba(193,18,31,.55),inset 0 -2px 0 rgba(0,0,0,.15);white-space:nowrap}
 .btn:hover{--bg:var(--tomate-hover);box-shadow:0 10px 26px -8px rgba(193,18,31,.7),inset 0 -2px 0 rgba(0,0,0,.15)}
-.btn:active{transform:scale(.97)}
+/* pressão e volta com mola (a propriedade "scale" soma com o transform dos templates e do botão magnético) */
+.btn:active{scale:.95;transition-duration:.2s,.2s,.2s,.2s,.08s}
 .btn .seta{transition:transform .25s}
 .btn:hover .seta{transform:translateX(4px)}
 .btn-lg{min-height:58px;padding:0 32px;font-size:17px}
@@ -47,7 +61,7 @@ p{margin:0}
 .btn-verde{--bg:var(--verde);box-shadow:0 6px 18px -6px rgba(15,77,35,.5),inset 0 -2px 0 rgba(0,0,0,.2)}
 .btn-verde:hover{--bg:var(--verde-2)}
 .btn[disabled],.btn[aria-disabled="true"]{background:#cbbfa8;box-shadow:none;cursor:not-allowed;color:#fff}
-.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--linha);background:var(--sup);font-weight:600;font-size:14px;transition:all .18s}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;border:1.5px solid var(--linha);background:var(--sup);font-weight:600;font-size:14px;transition:background .18s,border-color .18s,color .18s,box-shadow .18s,scale .45s var(--pp-mola)}
 .chip:hover{border-color:var(--verde)}
 .chip[aria-pressed="true"]{background:var(--verde);border-color:var(--verde);color:#fff}
 .tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
@@ -99,8 +113,18 @@ p{margin:0}
 .palco .tabua{position:absolute;inset:6%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#d9b077,#b98544 60%,#a06f34);box-shadow:var(--sombra-forte)}
 .palco .tabua::after{content:"";position:absolute;inset:3%;border-radius:50%;background:repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.04) 0 6px,rgba(0,0,0,.035) 6px 7px)}
 .palco svg.pizza{position:absolute;inset:9%;width:82%;height:82%;overflow:visible;filter:drop-shadow(0 18px 24px rgba(70,40,10,.35))}
-.palco .rotulo{position:absolute;left:50%;bottom:-2%;transform:translateX(-50%);background:var(--sup);border-radius:999px;padding:8px 18px;font-weight:800;color:var(--verde);box-shadow:var(--sombra);font-size:14px;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.palco .rotulo{position:absolute;left:50%;bottom:-2%;transform:translateX(-50%);background:var(--sup);border-radius:999px;padding:8px 18px;font-weight:800;color:var(--verde);box-shadow:var(--sombra);font-size:14px;white-space:nowrap;display:flex;gap:8px;align-items:center;transition:opacity .35s}
+.palco .rotulo:empty{opacity:0}
 .palco .rotulo small{font-weight:700;color:var(--tomate)}
+/* primeiro quadro, sem depender do script: título, frase e botões já visíveis; a entrada é só decoração por cima
+   (a tábua gira até o lugar e o risco se desenha), nada começa escondido */
+#heroPalco{animation:palcoEntra calc(1.1s * var(--pp-dur,1)) var(--pp-curva,cubic-bezier(.16,1,.3,1)) both}
+@keyframes palcoEntra{from{transform:scale(.9) rotate(-16deg)}}
+#risco{stroke-dasharray:220;animation:riscoDesenha .7s .45s cubic-bezier(.65,0,.35,1) both}
+@keyframes riscoDesenha{from{stroke-dashoffset:220}to{stroke-dashoffset:0}}
+/* textos e logo que vêm da empresa: esperam o app (a Pereira tem os dela na página; as outras empresas trocam) */
+html:not(.pp-pronto) .selo-huum{visibility:hidden}
+img[data-logo]:not([src]){visibility:hidden}
 .flutua{position:absolute;pointer-events:none;will-change:transform}
 .flutua svg{display:block;filter:drop-shadow(0 8px 10px rgba(70,40,10,.25))}
 
@@ -143,7 +167,7 @@ section{position:relative}
 /* ---------- montador ---------- */
 .montador{background:var(--creme)}
 .mont-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:48px;align-items:start}
-.mont-palco{position:sticky;top:calc(env(safe-area-inset-top,0px) + 84px);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"palco palco" "resumo forno";align-items:center;column-gap:16px;row-gap:12px;width:100%;max-width:520px;justify-self:center}
+.mont-palco{position:sticky;top:calc(env(safe-area-inset-top,0px) + 76px);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"palco palco" "resumo forno";align-items:center;column-gap:16px;row-gap:12px;width:100%;max-width:520px;justify-self:center}
 .mont-palco .palco{grid-area:palco;max-width:min(520px,calc(100vh - 300px));justify-self:center}
 .mont-resumo{grid-area:resumo;text-align:left;display:grid;gap:4px}
 .forninho{grid-area:forno;width:230px}
@@ -169,7 +193,7 @@ section{position:relative}
 .etapa .ajuda{color:var(--texto-2);font-size:14px;margin-top:-10px}
 .opcoes{display:grid;gap:10px}
 .opcoes.duas{grid-template-columns:1fr 1fr}
-.op{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--r);border:2px solid var(--linha);background:var(--sup);text-align:left;width:100%;transition:border-color .18s,background .18s,transform .18s}
+.op{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--r);border:2px solid var(--linha);background:var(--sup);text-align:left;width:100%;transition:border-color .18s,background .18s,transform .18s,scale .45s var(--pp-mola)}
 .op:hover{border-color:var(--ouro)}
 .op[aria-pressed="true"],.op[aria-checked="true"]{border-color:var(--verde);background:var(--verde-claro)}
 .op .nome{font-weight:800}
@@ -181,7 +205,7 @@ section{position:relative}
 .op .ico-tam{flex:none;display:grid;place-items:center;width:64px;height:64px}
 .op[disabled]{opacity:.45;cursor:not-allowed}
 .metades{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.metade{border:2px dashed var(--linha);border-radius:var(--r);padding:12px 14px;text-align:left;background:var(--creme);min-height:68px;display:grid;gap:2px;align-content:center;transition:all .18s}
+.metade{border:2px dashed var(--linha);border-radius:var(--r);padding:12px 14px;text-align:left;background:var(--creme);min-height:68px;display:grid;gap:2px;align-content:center;transition:border-color .18s,background .18s,scale .45s var(--pp-mola)}
 .metade[aria-pressed="true"]{border-style:solid;border-color:var(--tomate);background:var(--sup)}
 .metade small{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--texto-2)}
 .metade span{font-weight:800;color:var(--verde)}
@@ -192,7 +216,7 @@ section{position:relative}
 .cats{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
 .cats .chip{flex:none}
 .lista-sabores{display:grid;gap:8px;max-height:420px;overflow-y:auto;padding-right:4px;overscroll-behavior:contain}
-.sab{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--r);border:2px solid transparent;background:var(--creme);text-align:left;width:100%;transition:border-color .15s,background .15s}
+.sab{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:var(--r);border:2px solid transparent;background:var(--creme);text-align:left;width:100%;transition:border-color .15s,background .15s,scale .45s var(--pp-mola)}
 .sab:hover{border-color:var(--ouro-claro);background:#fff}
 .sab[aria-pressed="true"]{border-color:var(--verde);background:var(--verde-claro)}
 .sab[disabled]{cursor:not-allowed}.sab[disabled]>img,.sab[disabled] .i,.sab[disabled] .p{opacity:.45;filter:grayscale(.6)}
@@ -217,8 +241,10 @@ textarea:focus,input.campo:focus,select.campo:focus{outline:0;border-color:var(-
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px;margin-top:16px}
 .cat-titulo{grid-column:1/-1;font-family:var(--f-display);font-weight:800;font-size:28px;color:var(--verde);margin-top:24px;display:flex;align-items:baseline;gap:12px;font-variation-settings:"SOFT" 100}
 .cat-titulo small{font-family:var(--f-corpo);font-size:13px;color:var(--texto-2);font-weight:700}
-.item{display:grid;grid-template-columns:76px 1fr;gap:14px;padding:14px;border-radius:var(--r-lg);background:var(--creme);text-align:left;border:2px solid transparent;transition:transform .25s,border-color .2s,box-shadow .25s;width:100%;align-items:start}
+.item{display:grid;grid-template-columns:76px 1fr;gap:14px;padding:14px;border-radius:var(--r-lg);background:var(--creme);text-align:left;border:2px solid transparent;transition:transform .25s,border-color .2s,box-shadow .25s,scale .45s var(--pp-mola);width:100%;align-items:start}
 .item:hover{transform:translateY(-3px);border-color:var(--ouro-claro);box-shadow:var(--sombra)}
+/* inclinação leve seguindo o mouse (só computador; o app escreve --rx/--ry) */
+.item.inclina{transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-3px);transition:transform .12s linear,border-color .2s,box-shadow .25s,scale .45s var(--pp-mola)}
 .item:hover .thumb{transform:rotate(25deg)}
 .item .thumb{width:76px;height:76px;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .item .thumb img{width:76px;height:76px;border-radius:50%;object-fit:cover}
@@ -310,10 +336,14 @@ html.zap-recolhido .zap-flutuante{transform:translateX(calc(100% + 28px));opacit
 .veu.aberto{opacity:1;pointer-events:auto}
 .gaveta{position:fixed;top:0;right:0;height:100vh;height:100dvh;width:min(520px,100%);background:var(--creme);z-index:90;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr auto;transform:translateX(105%);visibility:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),visibility 0s .45s;box-shadow:-20px 0 60px -20px rgba(0,0,0,.35);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
 .gaveta.aberto{transform:none;visibility:visible;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+/* linhas fixas: sem o indicador de passos (gaveta vazia, "quase lá") o corpo continua na linha que estica e o rodapé
+   não vira um botão gigante */
+.gaveta{grid-template-rows:auto auto minmax(0,1fr) auto}
+.gaveta>.gav-topo{grid-row:1}.gaveta>#gavPassos{grid-row:2}.gaveta>.gav-corpo{grid-row:3}.gaveta>.gav-rodape{grid-row:4}
 .gav-topo{display:flex;align-items:center;gap:12px;padding:18px 22px;border-bottom:1px solid var(--linha);background:var(--sup)}
 .gav-topo h3{font-size:24px;font-weight:800}
 .gav-topo .fechar{margin-left:auto;width:44px;height:44px;border-radius:50%;border:0;background:var(--creme);font-size:22px;line-height:1}
-.gav-corpo{overflow-y:auto;padding:22px;display:grid;gap:16px;align-content:start;overscroll-behavior:contain}
+.gav-corpo{overflow-x:hidden;overflow-y:auto;padding:22px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-content:start;overscroll-behavior:contain}
 .gav-rodape{padding:16px 22px;border-top:1px solid var(--linha);background:var(--sup);display:grid;gap:10px}
 .gav-rodape .linha-total{display:flex;justify-content:space-between;align-items:baseline}
 .gav-rodape .linha-total b{font-family:var(--f-display);font-size:28px;color:var(--verde);font-weight:900}
@@ -371,8 +401,9 @@ html.zap-recolhido .zap-flutuante{transform:translateX(calc(100% + 28px));opacit
 .aviso-final b:first-child{display:block;font-size:16px;color:var(--tomate);margin-bottom:2px}
 .aviso-final .ico{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--tomate);color:#fff;font-weight:900}
 .como-concluir{margin:0;padding-left:22px;display:grid;gap:4px;font-size:14px;color:var(--texto-2)}
-#btnZap:not([aria-disabled="true"]){animation:chamaZap 1.8s ease-in-out infinite}
-@keyframes chamaZap{0%,100%{box-shadow:0 0 0 0 rgba(15,77,35,.45)}50%{box-shadow:0 0 0 8px rgba(15,77,35,0)}}
+/* chamada discreta no botão do WhatsApp: um anel que se abre e some (só transform e opacity) */
+#btnZap:not([aria-disabled="true"])::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 3px var(--verde);opacity:0;pointer-events:none;animation:chamaZap 2.2s ease-out 1s infinite}
+@keyframes chamaZap{0%{opacity:.55;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.06,1.3)}}
 .enviado{display:grid;justify-items:center;text-align:center;gap:14px;padding-block:16px}
 .enviado img{width:180px;mix-blend-mode:multiply}
 .caixa{width:180px;height:140px;position:relative;perspective:600px}
@@ -463,10 +494,12 @@ table.p-tab{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}
 .assar:focus{outline:none}
 .assar[hidden]{display:none}
 .assar-cena{display:block;width:min(860px,100%,calc((100vh - 140px) * 1.6));height:auto;overflow:visible}
-.assar-msgs{height:70px;width:100%;text-align:center}
-.assar-msgs span{position:absolute;left:0;right:0;font-family:var(--f-display);font-variation-settings:"SOFT" 100;font-size:clamp(26px,4vw,34px);font-weight:850;color:var(--verde);opacity:0}
-.assar-msgs small{display:block;margin-top:4px;padding:0 16px;font-family:var(--f-corpo);font-size:15px;font-weight:700;letter-spacing:0;color:var(--texto-2)}
-.assar-pula{font-size:12.5px;font-weight:700;color:var(--texto-2);opacity:.7}
+/* as duas mensagens ocupam a mesma célula: a caixa cresce com a maior (título + frase pequena, que pode quebrar em
+   duas linhas no celular) e nada passa por cima do "pular" logo abaixo */
+.assar-msgs{display:grid;width:100%;text-align:center;padding:0 16px}
+.assar-msgs>span{grid-area:1/1;align-self:start;font-family:var(--f-display);font-variation-settings:"SOFT" 100;font-size:clamp(26px,4vw,34px);line-height:1.12;font-weight:850;color:var(--verde);opacity:0}
+.assar-msgs small{display:block;margin-top:6px;font-family:var(--f-corpo);font-size:15px;line-height:1.4;font-weight:700;letter-spacing:0;text-transform:none;color:var(--texto-2)}
+.assar-pula{margin-top:10px;font-size:12.5px;font-weight:700;color:var(--texto-2)}
 @media (max-width:560px){.assar{padding:16px 0}.assar-cena{width:100vw}.assar-pula{font-size:11.5px}}
 /* ---------- montador: abertura (celular) e fim do fluxo ---------- */
 .mont-teaser,.mont-barra,.pista-pontos{display:none}
@@ -516,7 +549,7 @@ table.p-tab{width:100%;border-collapse:collapse;font-size:14px;min-width:760px}
   .mont-resumo .titulo{font-size:18px;line-height:1.2}
   .painel{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:var(--r-lg) var(--r-lg) 0 0}
   .etapa{padding:18px}
-  #etapa{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #etapa{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
   .lista-sabores{max-height:none;overflow:visible}
   .filtro-sab{position:sticky;top:-18px;z-index:2;display:grid;gap:10px;background:var(--sup);margin:-18px -18px 0;padding:18px 18px 10px;box-shadow:0 8px 12px -12px rgba(0,0,0,.25)}
   .painel.concluido{justify-content:center}
@@ -1022,10 +1055,131 @@ html.balcao .topo{top:52px}
   .lp-topo{padding-top:calc(14px + env(safe-area-inset-top,0px))}
   .lp-ok{flex:1}
 }
+/* ===================== microinterações ===================== */
+.chip:active,.metade:active,.op:active:not([disabled]),.sab:active:not([disabled]),.item:active:not([disabled]),.qtd-ctrl button:active,.combina-add:active,.ck-pag:active,.denovo-card .btn:active{scale:.96;transition-duration:.08s}
+.qtd-ctrl button{transition:background .15s,scale .45s var(--pp-mola)}
+/* indicador que desliza sob a categoria escolhida (fica por cima do estilo do template, sem substituí-lo) */
+.cats{position:relative}
+.chip-ind{position:absolute;left:0;bottom:0;width:100px;height:3px;border-radius:3px;background:var(--tomate);transform-origin:0 50%;pointer-events:none;transition:transform .5s var(--pp-mola),opacity .2s}
+.chip-ind.sem-anim{transition:none}
+/* miniatura desenhada enquanto a de verdade não fica pronta */
+img.pz-thumb{transition:opacity .25s}
+img.pz-thumb.chegou{animation:thumbChega .45s var(--pp-mola) both}
+@keyframes thumbChega{from{opacity:.55;scale:.86}}
+
+/* ===================== montador no computador: pizza e painel cabem juntos na tela ===================== */
+@media (min-width:861px){
+  .montador.sec{padding-top:clamp(56px,7vw,96px)}
+  .montador .sec-head{margin-bottom:28px}
+  #montGrid{scroll-margin-top:calc(env(safe-area-inset-top,0px) + 70px)}
+  .forninho{width:clamp(150px,calc((100vh - 520px) * 1.2),230px)}
+  .painel{position:sticky;top:calc(env(safe-area-inset-top,0px) + 76px);display:flex;flex-direction:column;max-height:calc(100vh - 92px)}
+  .painel>.stepper,.painel>.mont-rodape{flex:none}
+  #etapa{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .lista-sabores{max-height:none;overflow:visible;padding-right:0}
+  .filtro-sab{position:sticky;top:-18px;z-index:2;background:var(--sup);margin:-18px -24px 0;padding:18px 24px 12px;box-shadow:0 10px 12px -14px rgba(0,0,0,.35)}
+}
+/* celular: o pedido aparece também dentro do montador (a pizza voa até ele) */
+.mont-sacola{display:none}
+@media (max-width:860px){
+  .mont-sacola{display:inline-flex;min-height:40px;padding:0 12px 0 6px;font-size:14px;gap:8px;margin-left:auto;flex:none}
+  .mont-sacola[hidden]{display:none}
+  .mont-sacola .qtd{display:grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:rgba(0,0,0,.2);color:inherit;font-size:13px}
+  .mont-sacola:not([hidden])~.ajuda-zap{margin-left:0;padding:0 10px}
+  .mont-sacola:not([hidden])~.ajuda-zap span{display:none}
+  .mont-barra b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+}
+/* "pizza no pedido": compartilhar a pizza montada */
+.btn-partilha svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn.ocupado-claro{opacity:.7;pointer-events:none}
+
+/* ===================== checkout em 3 passos ===================== */
+.ck-bloco{display:grid;gap:12px}
+.ck-tit{margin:0;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--texto-2)}
+.ck-modos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ck-modos .op{flex-direction:column;align-items:flex-start;gap:6px;padding:14px}
+.ck-modos .op .ck-ico{width:34px;height:34px}
+.ck-modos .op small{color:var(--texto-2);font-size:13px;font-weight:600}
+.ck-ico{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;color:var(--verde)}
+.ck-pags{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ck-pags .op{gap:10px;padding:12px 14px;min-height:60px}
+.ck-pags .op .ck-ico{width:28px;height:28px}
+.ck-pags .op .nome{font-size:15px;line-height:1.2}
+.ck-pags .op .sub{display:block;font-size:12px;line-height:1.3}
+.ck-troco{display:grid;gap:10px;padding:14px;border-radius:var(--r);background:var(--sup);box-shadow:var(--sombra)}
+.ck-troco .check-sn{min-height:0}
+/* sugestões que combinam: cartões desenhados, um toque põe no pedido (nada obrigatório) */
+.combina{display:grid;gap:10px;margin-top:4px}
+.combina-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.combina-cab h4{margin:0;font-family:var(--f-display);font-variation-settings:"SOFT" 100;font-size:22px;font-weight:800;color:var(--verde);line-height:1.1}
+.combina-cab span{font-size:13px;color:var(--texto-2);font-weight:600}
+.combina-sub{font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--texto-2);margin:2px 0 -2px}
+.combina-trilho{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;margin:0 -2px;scroll-snap-type:x proximity;scrollbar-width:thin;overscroll-behavior-x:contain}
+.combina-card{position:relative;flex:none;width:132px;display:grid;justify-items:center;gap:4px;text-align:center;padding:12px 10px 10px;border-radius:var(--r);background:var(--sup);box-shadow:var(--sombra);scroll-snap-align:start;cursor:pointer;border:2px solid transparent;transition:border-color .2s,box-shadow .2s,scale .45s var(--pp-mola)}
+.combina-card:hover{border-color:var(--ouro-claro)}
+.combina-card.no-pedido{border-color:var(--verde)}
+.combina-card.esgotado{cursor:default;opacity:.55}
+.combina-arte{display:block;width:64px;height:64px}
+.combina-arte svg{width:100%;height:100%;display:block;overflow:visible}
+.combina-nome{font-size:13px;font-weight:800;line-height:1.25;min-height:2.5em;display:grid;place-items:center;color:var(--texto)}
+.combina-preco{font-size:13px;font-weight:800;color:var(--tomate)}
+.combina-add{min-height:36px;min-width:84px;padding:0 12px;border-radius:999px;border:0;background:var(--verde);color:var(--on-principal,var(--creme));font-weight:800;font-size:13px;transition:background .2s,scale .45s var(--pp-mola)}
+.combina-add[disabled]{background:var(--linha);color:var(--texto-2)}
+.combina-card .qtd-ctrl{background:var(--verde-claro)}
+.combina-card .qtd-ctrl button{width:34px;height:34px}
+.linha-item .arte-ad{display:grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--massa)}
+.linha-item .arte-ad svg{width:42px;height:42px;overflow:visible}
+.promo-aplicada svg,.barra-promo p svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px}
+.barra-promo p{display:flex;gap:8px;align-items:flex-start}
+.entrar-dica svg,.end-salvo i svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+/* confirmar: tudo à vista, tom positivo */
+.ck-ok-topo{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}
+.ck-ok-topo .ck-ok-pz{position:relative;width:64px;height:64px}
+.ck-ok-topo .ck-ok-pz svg{width:100%;height:100%}
+.ck-ok-topo .ck-ok-pz i{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--verde);display:grid;place-items:center;box-shadow:0 0 0 3px var(--creme)}
+.ck-ok-topo .ck-ok-pz i::after{content:"";width:6px;height:11px;border:solid var(--on-principal,var(--creme));border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+.ck-ok-topo h4{margin:0;font-family:var(--f-display);font-variation-settings:"SOFT" 100;font-size:24px;font-weight:800;line-height:1.1;color:var(--verde)}
+.ck-ok-topo p{font-size:14px;color:var(--texto-2);margin-top:4px}
+.ck-resumo{display:grid;background:var(--sup);border-radius:var(--r);box-shadow:var(--sombra)}
+.ck-res-linha{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px}
+.ck-res-linha+.ck-res-linha{border-top:1px solid var(--linha)}
+.ck-res-linha .ck-ico{width:24px;height:24px}
+.ck-res-linha b{display:block;font-size:15px}
+.ck-res-linha span{display:block;font-size:13px;color:var(--texto-2);line-height:1.35;overflow-wrap:anywhere}
+.ck-como{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:var(--r);background:var(--verde-claro);color:var(--texto);font-size:14px;line-height:1.45}
+.ck-como svg{flex:none;width:28px;height:28px;color:var(--verde)}
+.ck-como b{color:var(--verde)}
+.btn-zap{min-height:56px;font-size:16px}
+.btn-zap svg{width:24px;height:24px;flex:none}
+.gav-rodape .botoes .btn-zap{flex:2}
+/* gaveta vazia e "pedir de novo" */
+.ck-vazio{display:grid;justify-items:center;text-align:center;gap:8px;padding:8px 0 4px}
+.ck-vazio svg{width:132px;height:auto;overflow:visible}
+.ck-vazio h4{margin:0;font-family:var(--f-display);font-variation-settings:"SOFT" 100;font-size:24px;font-weight:800;color:var(--verde)}
+.ck-vazio p{color:var(--texto-2);font-size:14px;max-width:26em}
+.denovo-card{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 14px;align-items:center;padding:14px;border-radius:var(--r-lg);background:var(--sup);box-shadow:var(--sombra);text-align:left}
+.denovo-card .denovo-arte{grid-row:span 2;width:64px;height:64px;position:relative}
+.denovo-card .denovo-arte svg{width:100%;height:100%}
+.denovo-card .denovo-arte svg+svg{position:absolute;width:34px;height:34px;right:-8px;bottom:-6px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.2))}
+.denovo-card small{display:block;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--tomate)}
+.denovo-card b{display:block;font-size:15px;line-height:1.3;color:var(--texto)}
+.denovo-card span{display:block;font-size:13px;color:var(--texto-2)}
+.denovo-card .btn{grid-column:2;justify-self:start;min-height:40px;padding:0 18px;font-size:14px;margin-top:6px}
+.mont-teaser .denovo-card,.etapa .denovo-card{width:100%}
+/* quem volta com o pedido vazio: o botão do pedido vira "Pedir de novo" (abre a gaveta com o último pedido) */
+.fab.denovo .qtd svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.fab.denovo .val{display:none}
+.fab.denovo{padding-right:24px}
+.enviado .ck-como{text-align:left}
+.enviado .btn{width:100%;max-width:340px}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 </style>
+<!--pp-tema-->
+<!-- (marcador acima: ponto em que o servidor pode pôr o CSS do template, antes do conteúdo, para o primeiro quadro
+     já sair no template; hoje ele vai antes do pp-data, no fim da página) -->
 
 <div class="progresso" id="progresso" aria-hidden="true"></div>
 <div class="aviso-teste" id="avisoTeste" hidden>Modo teste ligado: pedidos liberados fora do horário. Desligue na gestão: Configurações → Pizzaria e pedidos.</div>
@@ -1065,8 +1219,10 @@ html.balcao .topo{top:52px}
       <div class="palco" id="heroPalco" aria-hidden="true">
         <div class="selo-giro" id="seloGiro" data-logo-bg="selo"></div>
         <div class="tabua"></div>
-        <svg class="pizza" id="heroPizza" viewBox="-110 -110 220 220"></svg>
-        <div class="rotulo" id="heroRotulo"><span>Calabresa</span><small>meio a meio</small></div>
+        <!-- pizza já desenhada no primeiro quadro (massa, molho e queijo, sem depender do script); o app troca pela
+             pizza do cardápio e os ingredientes caem por cima dela -->
+        <svg class="pizza" id="heroPizza" viewBox="-110 -110 220 220"><defs><radialGradient id="pz0c" cx="46%" cy="42%" r="62%"><stop offset=".8" stop-color="#F2C985"/><stop offset=".9" stop-color="#DDA059"/><stop offset="1" stop-color="#A86A2E"/></radialGradient><radialGradient id="pz0q" cx="42%" cy="38%" r="72%"><stop offset="0" stop-color="#FCE7A6"/><stop offset=".7" stop-color="#F3CD6C"/><stop offset="1" stop-color="#E2A946"/></radialGradient><radialGradient id="pz0m" cx="45%" cy="40%" r="70%"><stop offset=".7" stop-color="#C93F20"/><stop offset="1" stop-color="#A42C14"/></radialGradient></defs><g class="corpo-pizza pz-estatica"><g class="raiz"><g class="massa"><path d="M98.6,0 C98.3,8.5 96.6,17.2 94,25.2 C91.5,33.2 87.5,40.8 83.4,48.1 C79.2,55.5 74.7,62.7 69.2,69.2 C63.8,75.8 57.6,82.6 50.5,87.4 C43.3,92.2 34.7,95.9 26.3,98 C17.9,100.1 8.7,100.4 0,100.1 C-8.7,99.8 -17.5,98.5 -25.8,96.2 C-34.1,94 -42.5,90.8 -49.9,86.4 C-57.3,82.1 -64.2,76.3 -70.1,70.1 C-75.9,63.8 -80.8,56.5 -84.8,49 C-88.8,41.5 -91.9,33.4 -94,25.2 C-96.1,17 -97.1,8.4 -97.2,0 C-97.3,-8.4 -96.5,-17.1 -94.6,-25.3 C-92.7,-33.6 -90,-42.1 -86,-49.6 C-82,-57.2 -76.8,-64.7 -70.9,-70.8 C-64.9,-77 -57.6,-82.5 -50.1,-86.8 C-42.6,-91 -34.2,-94.3 -25.8,-96.4 C-17.5,-98.4 -8.6,-99.2 0,-99 C8.5,-98.8 17.2,-97.4 25.5,-95.2 C33.8,-93 42,-90 49.5,-85.9 C57.1,-81.7 64.5,-76.6 70.6,-70.6 C76.6,-64.6 81.9,-57.2 86.1,-49.7 C90.3,-42.2 93.5,-33.9 95.5,-25.6 C97.6,-17.3 98.8,-8.5 98.6,0Z" fill="url(#pz0c)" stroke="#9C6229" stroke-width="1.1"/></g><g class="borda"></g><g class="metade m0"><g class="base"><path d="M90.1,0 C90,7.7 88.5,15.8 86.1,23.1 C83.7,30.4 79.9,37.4 75.8,43.7 C71.6,50.1 66.6,55.9 61.2,61.2 C55.8,66.4 49.9,71.5 43.5,75.4 C37.1,79.3 30,82.8 22.7,84.8 C15.5,86.8 7.6,87.5 0,87.4 C-7.5,87.4 -15.2,86.2 -22.6,84.3 C-30,82.5 -37.5,80.1 -44.2,76.5 C-50.9,72.9 -57.4,68.2 -62.7,62.7 C-68.1,57.3 -72.4,50.6 -76.1,44 C-79.8,37.3 -82.8,30.1 -85,22.8 C-87.2,15.5 -88.9,7.6 -89.1,0 C-89.2,-7.6 -88,-15.7 -85.8,-23 C-83.7,-30.3 -79.9,-37.4 -76,-43.8 C-72,-50.3 -67.3,-56.5 -62,-62 C-56.7,-67.4 -50.6,-72.5 -44.1,-76.4 C-37.6,-80.2 -30.1,-83.1 -22.8,-85 C-15.4,-86.8 -7.6,-87.5 0,-87.4 C7.5,-87.2 15.3,-86.1 22.5,-84.1 C29.8,-82.1 36.9,-78.9 43.4,-75.2 C49.9,-71.4 56.1,-66.8 61.6,-61.6 C67.2,-56.5 72.4,-50.7 76.6,-44.3 C80.8,-37.9 84.5,-30.6 86.8,-23.3 C89,-15.9 90.2,-7.7 90.1,0Z" fill="url(#pz0m)"/></g><g class="queijo"><path d="M85.6,0 C85.5,7.3 83.8,14.9 81.5,21.8 C79.2,28.7 75.6,35.3 71.7,41.4 C67.8,47.4 63.3,53.3 58.2,58.2 C53.1,63.1 47.2,67.6 41,71 C34.8,74.3 27.8,76.5 20.9,78.1 C14.1,79.8 7,81 0,81.1 C-7,81.1 -14.3,80.3 -21,78.4 C-27.7,76.5 -33.8,72.9 -40.3,69.7 C-46.7,66.6 -53.3,63.7 -59.6,59.6 C-65.8,55.4 -73.6,51 -77.7,44.9 C-81.9,38.7 -83.9,30.2 -84.6,22.7 C-85.3,15.2 -83,7.3 -82,0 C-81.1,-7.3 -80.9,-14.3 -79.1,-21.2 C-77.3,-28.1 -75.1,-35.3 -71.4,-41.2 C-67.6,-47.1 -61.7,-51.8 -56.4,-56.4 C-51.2,-61.1 -45.8,-65.2 -39.9,-69.2 C-34.1,-73.1 -28.1,-77.4 -21.4,-79.9 C-14.8,-82.4 -7.2,-84 0,-84.3 C7.2,-84.5 14.9,-83.5 21.8,-81.5 C28.8,-79.5 35.6,-76.1 41.6,-72.1 C47.6,-68.2 52.9,-63 57.8,-57.9 C62.8,-52.7 67.5,-47.3 71.5,-41.3 C75.5,-35.3 79.5,-28.8 81.9,-22 C84.2,-15.1 85.6,-7.3 85.6,0Z" fill="url(#pz0q)"/><ellipse cx="-31" cy="-28" rx="11" ry="7" fill="rgba(205,130,35,.22)"/><ellipse cx="34" cy="-12" rx="9" ry="6" fill="rgba(205,130,35,.2)"/><ellipse cx="-8" cy="36" rx="12" ry="7" fill="rgba(205,130,35,.2)"/><ellipse cx="44" cy="40" rx="7" ry="5" fill="rgba(205,130,35,.18)"/><ellipse cx="-50" cy="22" rx="8" ry="5" fill="rgba(205,130,35,.18)"/><ellipse cx="10" cy="-50" rx="6" ry="3" fill="rgba(255,255,240,.35)"/></g><g class="tops"></g></g><g class="fatias"></g></g></g></svg>
+        <div class="rotulo" id="heroRotulo"></div>
       </div>
     </div>
     <div id="flutuantes" aria-hidden="true"></div>
@@ -1101,7 +1257,7 @@ html.balcao .topo{top:52px}
       </div>
       <div class="mont-teaser" id="montTeaser"></div>
       <div class="mont-grid" id="montGrid" role="dialog" aria-label="Montar pizza">
-        <div class="mont-barra"><b>Monte sua pizza</b><a class="ajuda-zap" data-ajuda href="#" target="_blank" rel="noopener" aria-label="Pedir ajuda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.1 7.9c.2-.4.4-.4.7-.4h.5c.2 0 .3 0 .5.4l.7 1.6c.1.2 0 .4-.1.5l-.4.6c-.1.1-.2.3 0 .5.4.8 1.4 1.7 2.2 2.1.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .4-.2 1.2-.9 1.6-.6.3-1.5.5-3.3-.3-2-.9-3.3-3-3.6-3.4-.3-.5-.8-1.4-.8-2.2 0-.7.3-1 .6-1.3z" fill="currentColor"/></svg><span>Ajuda</span></a><button class="fechar" id="montFechar" type="button" aria-label="Fechar montador">×</button></div>
+        <div class="mont-barra"><b>Monte sua pizza</b><button class="btn mont-sacola" id="montSacola" type="button" hidden><span class="qtd num" id="montSacolaQtd">0</span><span>Pedido</span></button><a class="ajuda-zap" data-ajuda href="#" target="_blank" rel="noopener" aria-label="Pedir ajuda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.1 7.9c.2-.4.4-.4.7-.4h.5c.2 0 .3 0 .5.4l.7 1.6c.1.2 0 .4-.1.5l-.4.6c-.1.1-.2.3 0 .5.4.8 1.4 1.7 2.2 2.1.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .4-.2 1.2-.9 1.6-.6.3-1.5.5-3.3-.3-2-.9-3.3-3-3.6-3.4-.3-.5-.8-1.4-.8-2.2 0-.7.3-1 .6-1.3z" fill="currentColor"/></svg><span>Ajuda</span></a><button class="fechar" id="montFechar" type="button" aria-label="Fechar montador">×</button></div>
         <div class="mont-palco">
           <div class="palco" id="montPalco" aria-hidden="true">
             <div class="selo-giro" data-logo-bg="selo"></div>
@@ -1205,12 +1361,12 @@ html.balcao .topo{top:52px}
   </div>
 </footer>
 
-<button class="fab" id="fab" type="button" aria-label="Abrir pedido"><span class="qtd num" id="fabQtd">0</span><span>Ver pedido</span><span class="val num" id="fabVal">R$ 0,00</span></button>
+<button class="fab" id="fab" type="button" aria-label="Abrir pedido"><span class="qtd num" id="fabQtd">0</span><span id="fabRotulo">Ver pedido</span><span class="val num" id="fabVal">R$ 0,00</span></button>
 <a class="zap-flutuante" data-ajuda href="#" target="_blank" rel="noopener" aria-label="Problema com o pedido? Fale com a gente no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.1 7.9c.2-.4.4-.4.7-.4h.5c.2 0 .3 0 .5.4l.7 1.6c.1.2 0 .4-.1.5l-.4.6c-.1.1-.2.3 0 .5.4.8 1.4 1.7 2.2 2.1.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .4-.2 1.2-.9 1.6-.6.3-1.5.5-3.3-.3-2-.9-3.3-3-3.6-3.4-.3-.5-.8-1.4-.8-2.2 0-.7.3-1 .6-1.3z" fill="currentColor"/></svg></a>
 
 <div class="veu" id="veu"></div>
 <aside class="gaveta" id="gaveta" role="dialog" aria-modal="true" aria-labelledby="gavTitulo" aria-hidden="true">
-  <div class="gav-topo"><h3 id="gavTitulo">Seu pedido</h3><a class="ajuda-zap" data-ajuda href="#" target="_blank" rel="noopener" aria-label="Pedir ajuda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.1 7.9c.2-.4.4-.4.7-.4h.5c.2 0 .3 0 .5.4l.7 1.6c.1.2 0 .4-.1.5l-.4.6c-.1.1-.2.3 0 .5.4.8 1.4 1.7 2.2 2.1.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .4-.2 1.2-.9 1.6-.6.3-1.5.5-3.3-.3-2-.9-3.3-3-3.6-3.4-.3-.5-.8-1.4-.8-2.2 0-.7.3-1 .6-1.3z" fill="currentColor"/></svg><span>Ajuda</span></a><button class="fechar" id="gavFechar" type="button" aria-label="Fechar">×</button></div>
+  <div class="gav-topo"><h3 id="gavTitulo" tabindex="-1">Seu pedido</h3><a class="ajuda-zap" data-ajuda href="#" target="_blank" rel="noopener" aria-label="Pedir ajuda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.1 7.9c.2-.4.4-.4.7-.4h.5c.2 0 .3 0 .5.4l.7 1.6c.1.2 0 .4-.1.5l-.4.6c-.1.1-.2.3 0 .5.4.8 1.4 1.7 2.2 2.1.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.5-.1l1.5.8c.2.1.3.2.3.4 0 .4-.2 1.2-.9 1.6-.6.3-1.5.5-3.3-.3-2-.9-3.3-3-3.6-3.4-.3-.5-.8-1.4-.8-2.2 0-.7.3-1 .6-1.3z" fill="currentColor"/></svg><span>Ajuda</span></a><button class="fechar" id="gavFechar" type="button" aria-label="Fechar">×</button></div>
   <div class="stepper" id="gavPassos" role="group" aria-label="Passos do pedido"></div>
   <div class="gav-corpo" id="gavCorpo"></div>
   <div class="gav-rodape" id="gavRodape"></div>

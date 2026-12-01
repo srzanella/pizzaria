@@ -1,0 +1,202 @@
+{
+  "tipo": "hamburgueria",
+  "versao": 1,
+  "config": {
+    "nome": "Sua Hamburgueria",
+    "whatsapp": "11999999999",
+    "telefoneFixo": "",
+    "instagram": "",
+    "endereco": "Rua Exemplo, 100 - Centro, São Paulo - SP",
+    "cepLoja": "",
+    "lojaLat": null,
+    "lojaLng": null,
+    "pedidoMinimo": 20,
+    "tempoEntrega": "35 a 50 min",
+    "tempoRetirada": "15 a 25 min",
+    "modoTeste": true,
+    "statusManual": "auto"
+  },
+  "horarios": [
+    { "dia": 0, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 1, "aberto": false, "abre": "18:00", "fecha": "23:00" },
+    { "dia": 2, "aberto": true, "abre": "18:00", "fecha": "23:00" },
+    { "dia": 3, "aberto": true, "abre": "18:00", "fecha": "23:00" },
+    { "dia": 4, "aberto": true, "abre": "18:00", "fecha": "23:00" },
+    { "dia": 5, "aberto": true, "abre": "18:00", "fecha": "00:30" },
+    { "dia": 6, "aberto": true, "abre": "18:00", "fecha": "00:30" }
+  ],
+  "entrega": {
+    "faixas": [
+      { "ateKm": 3, "taxa": 5 },
+      { "ateKm": 6, "taxa": 8 },
+      { "ateKm": 10, "taxa": 12 }
+    ],
+    "bairros": [
+      { "nome": "Bairro exemplo A (ajuste na gestão)", "km": 2 },
+      { "nome": "Bairro exemplo B (ajuste na gestão)", "km": 5 },
+      { "nome": "Bairro exemplo C (ajuste na gestão)", "km": 9 }
+    ]
+  },
+  "categorias": [
+    { "id": "classicos", "nome": "Clássicos" },
+    { "id": "casa", "nome": "Da casa" },
+    { "id": "smash", "nome": "Smash" },
+    { "id": "frango-veggie", "nome": "Frango e veggie" }
+  ],
+  "ingredientes": [
+    { "id": "pao-gergelim", "nome": "Pão com gergelim", "desenho": "pao", "cor": "#D98B3A", "gergelim": true },
+    { "id": "pao-brioche", "nome": "Pão brioche", "desenho": "pao", "cor": "#E39A45" },
+    { "id": "pao-australiano", "nome": "Pão australiano", "desenho": "pao", "cor": "#5B2F1E" },
+    { "id": "blend", "nome": "Blend bovino 160 g", "desenho": "carne", "aceitaPonto": true },
+    { "id": "smash", "nome": "Smash bovino 90 g", "desenho": "carne", "cor": "#5E321D" },
+    { "id": "frango", "nome": "Frango empanado", "desenho": "frango" },
+    { "id": "veggie", "nome": "Hambúrguer de grão-de-bico", "desenho": "veggie" },
+    { "id": "costela", "nome": "Costela desfiada", "desenho": "costela" },
+    { "id": "cheddar", "nome": "Cheddar", "desenho": "queijo", "cor": "#F2A422" },
+    { "id": "prato", "nome": "Queijo prato", "desenho": "queijo", "cor": "#F6D35B" },
+    { "id": "catupiry", "nome": "Catupiry", "desenho": "cremoso" },
+    { "id": "bacon", "nome": "Bacon", "desenho": "bacon" },
+    { "id": "presunto", "nome": "Presunto", "desenho": "presunto" },
+    { "id": "ovo", "nome": "Ovo", "desenho": "ovo" },
+    { "id": "alface", "nome": "Alface", "desenho": "alface" },
+    { "id": "tomate", "nome": "Tomate", "desenho": "tomate" },
+    { "id": "cebola-roxa", "nome": "Cebola roxa", "desenho": "cebola" },
+    { "id": "cebola-caramelizada", "nome": "Cebola caramelizada", "desenho": "caramelizada" },
+    { "id": "cebola-crispy", "nome": "Cebola crispy", "desenho": "crispy" },
+    { "id": "picles", "nome": "Picles", "desenho": "picles" },
+    { "id": "jalapeno", "nome": "Jalapeño", "desenho": "jalapeno" },
+    { "id": "abacaxi", "nome": "Abacaxi grelhado", "desenho": "abacaxi" },
+    { "id": "cogumelos", "nome": "Cogumelos salteados", "desenho": "cogumelo" },
+    { "id": "maionese", "nome": "Maionese da casa", "desenho": "molho", "cor": "#F3EBC9" },
+    { "id": "barbecue", "nome": "Molho barbecue", "desenho": "molho", "cor": "#6B2A14" },
+    { "id": "molho-especial", "nome": "Molho especial", "desenho": "molho", "cor": "#F0A27A" },
+    { "id": "mostarda-mel", "nome": "Mostarda e mel", "desenho": "molho", "cor": "#E2B33C" }
+  ],
+  "lanches": [
+    {
+      "id": "x-burger", "nome": "X-Burger", "cat": "classicos", "preco": 26.9, "pao": "pao-gergelim",
+      "desc": "O clássico que nunca erra: blend de 160 g, queijo prato e maionese da casa.",
+      "ingredientes": [{ "id": "maionese", "tira": true }, { "id": "prato", "tira": true }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "x-salada", "nome": "X-Salada", "cat": "classicos", "preco": 29.9, "pao": "pao-gergelim",
+      "desc": "Blend de 160 g, queijo prato, alface, tomate e maionese da casa.",
+      "ingredientes": [{ "id": "maionese", "tira": true }, { "id": "alface", "tira": true }, { "id": "tomate", "tira": true }, { "id": "prato", "tira": true }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "x-bacon", "nome": "X-Bacon", "cat": "classicos", "preco": 32.9, "pao": "pao-brioche",
+      "desc": "Blend de 160 g, queijo prato e bacon crocante no pão brioche.",
+      "ingredientes": [{ "id": "maionese", "tira": true }, { "id": "bacon", "tira": true }, { "id": "prato", "tira": true }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "x-tudo", "nome": "X-Tudo", "cat": "classicos", "preco": 39.9, "pao": "pao-gergelim", "novo": true,
+      "desc": "Para quem quer tudo: blend, presunto, ovo, bacon, queijo prato, alface, tomate e maionese.",
+      "ingredientes": [{ "id": "maionese", "tira": true }, { "id": "alface", "tira": true }, { "id": "tomate", "tira": true }, { "id": "presunto", "tira": true }, { "id": "ovo", "tira": true }, { "id": "bacon", "tira": true }, { "id": "prato", "tira": true }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "cheddar-melt", "nome": "Cheddar Melt", "cat": "casa", "preco": 34.9, "pao": "pao-brioche",
+      "desc": "Blend de 160 g coberto de cheddar cremoso, cebola caramelizada e molho especial.",
+      "ingredientes": [{ "id": "molho-especial", "tira": true }, { "id": "cebola-caramelizada", "tira": true }, { "id": "cheddar", "tira": false }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "barbecue-bacon", "nome": "Barbecue Bacon", "cat": "casa", "preco": 38.9, "pao": "pao-australiano",
+      "desc": "Pão australiano, blend de 160 g, cheddar, bacon, cebola crispy e barbecue.",
+      "ingredientes": [{ "id": "barbecue", "tira": true }, { "id": "cebola-crispy", "tira": true }, { "id": "bacon", "tira": true }, { "id": "cheddar", "tira": true }, { "id": "blend", "tira": false }]
+    },
+    {
+      "id": "costela-bbq", "nome": "Costela BBQ", "cat": "casa", "preco": 41.9, "pao": "pao-australiano",
+      "desc": "Costela desfiada no barbecue, catupiry e cebola caramelizada.",
+      "ingredientes": [{ "id": "barbecue", "tira": true }, { "id": "cebola-caramelizada", "tira": true }, { "id": "catupiry", "tira": true }, { "id": "costela", "tira": false }]
+    },
+    {
+      "id": "duplo-smash", "nome": "Duplo Smash", "cat": "smash", "preco": 33.9, "pao": "pao-brioche",
+      "desc": "Dois smash de 90 g bem selados, duas fatias de queijo prato, picles, cebola roxa e molho especial.",
+      "ingredientes": [{ "id": "picles", "tira": true }, { "id": "cebola-roxa", "tira": true }, { "id": "prato", "tira": true }, { "id": "smash", "tira": false }, { "id": "prato", "tira": true }, { "id": "smash", "tira": false }, { "id": "molho-especial", "tira": true }]
+    },
+    {
+      "id": "smash-jalapeno", "nome": "Smash Jalapeño", "cat": "smash", "preco": 29.9, "pao": "pao-brioche",
+      "desc": "Smash de 90 g, cheddar, jalapeño e maionese da casa. Picante na medida.",
+      "ingredientes": [{ "id": "jalapeno", "tira": true }, { "id": "cheddar", "tira": true }, { "id": "smash", "tira": false }, { "id": "maionese", "tira": true }]
+    },
+    {
+      "id": "crispy-chicken", "nome": "Crispy Chicken", "cat": "frango-veggie", "preco": 31.9, "pao": "pao-brioche",
+      "desc": "Sobrecoxa empanada e crocante, alface, tomate e mostarda e mel.",
+      "ingredientes": [{ "id": "mostarda-mel", "tira": true }, { "id": "alface", "tira": true }, { "id": "tomate", "tira": true }, { "id": "frango", "tira": false }],
+      "adicionais": ["ad-bacon", "ad-cheddar", "ad-prato", "ad-crispy", "ad-picles", "ad-jalapeno", "ad-catupiry"]
+    },
+    {
+      "id": "veggie-horta", "nome": "Veggie da Horta", "cat": "frango-veggie", "preco": 32.9, "pao": "pao-gergelim",
+      "desc": "Hambúrguer de grão-de-bico, cogumelos salteados, alface, tomate, cebola roxa e molho especial.",
+      "ingredientes": [{ "id": "molho-especial", "tira": true }, { "id": "alface", "tira": true }, { "id": "tomate", "tira": true }, { "id": "cebola-roxa", "tira": true }, { "id": "cogumelos", "tira": true }, { "id": "veggie", "tira": false }],
+      "adicionais": ["ad-cheddar", "ad-prato", "ad-crispy", "ad-picles", "ad-jalapeno", "ad-abacaxi", "ad-catupiry"]
+    }
+  ],
+  "adicionais": [
+    { "id": "ad-bacon", "nome": "Bacon", "preco": 6, "ing": "bacon", "max": 3 },
+    { "id": "ad-cheddar", "nome": "Cheddar", "preco": 4, "ing": "cheddar", "max": 3 },
+    { "id": "ad-prato", "nome": "Queijo prato", "preco": 4, "ing": "prato", "max": 3 },
+    { "id": "ad-catupiry", "nome": "Catupiry", "preco": 5, "ing": "catupiry", "max": 2 },
+    { "id": "ad-ovo", "nome": "Ovo", "preco": 3, "ing": "ovo", "max": 2 },
+    { "id": "ad-blend", "nome": "Blend 160 g extra", "preco": 12, "ing": "blend", "max": 2 },
+    { "id": "ad-smash", "nome": "Smash 90 g extra", "preco": 8, "ing": "smash", "max": 2 },
+    { "id": "ad-caramelizada", "nome": "Cebola caramelizada", "preco": 4, "ing": "cebola-caramelizada", "max": 2 },
+    { "id": "ad-crispy", "nome": "Cebola crispy", "preco": 4, "ing": "cebola-crispy", "max": 2 },
+    { "id": "ad-picles", "nome": "Picles", "preco": 2.5, "ing": "picles", "max": 2 },
+    { "id": "ad-jalapeno", "nome": "Jalapeño", "preco": 3, "ing": "jalapeno", "max": 2 },
+    { "id": "ad-abacaxi", "nome": "Abacaxi grelhado", "preco": 3.5, "ing": "abacaxi", "max": 2 }
+  ],
+  "combos": [
+    {
+      "id": "combo-classico", "nome": "Combo Clássico", "preco": 39.9,
+      "desc": "Um clássico à sua escolha + batata frita P + bebida em lata.",
+      "lanches": ["x-burger", "x-salada", "x-bacon"],
+      "acompanhamentos": ["batata-p"],
+      "bebidas": ["coca-lata", "coca-zero-lata", "guarana-lata", "agua"]
+    },
+    {
+      "id": "combo-smash", "nome": "Combo Smash", "preco": 44.9,
+      "desc": "Duplo Smash ou Smash Jalapeño + batata frita P ou onion rings + bebida em lata.",
+      "lanches": ["duplo-smash", "smash-jalapeno"],
+      "acompanhamentos": ["batata-p", "onion-rings"],
+      "bebidas": ["coca-lata", "coca-zero-lata", "guarana-lata", "agua"]
+    },
+    {
+      "id": "combo-casa", "nome": "Combo da Casa", "preco": 54.9, "novo": true,
+      "desc": "Um lanche da casa + batata frita G ou onion rings + bebida em lata ou suco.",
+      "lanches": ["cheddar-melt", "barbecue-bacon", "costela-bbq", "crispy-chicken"],
+      "acompanhamentos": ["batata-g", "onion-rings"],
+      "bebidas": ["coca-lata", "coca-zero-lata", "guarana-lata", "suco-laranja"]
+    }
+  ],
+  "itens": [
+    { "id": "batata-p", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Batata frita P", "desc": "150 g, sequinha e crocante", "preco": 12.9 },
+    { "id": "batata-g", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Batata frita G", "desc": "300 g", "preco": 19.9 },
+    { "id": "batata-cheddar", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Batata com cheddar e bacon", "desc": "300 g, coberta de cheddar cremoso e bacon", "preco": 26.9 },
+    { "id": "onion-rings", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Onion rings", "desc": "10 anéis empanados", "preco": 18.9 },
+    { "id": "nuggets", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Nuggets", "desc": "8 unidades com molho", "preco": 16.9 },
+    { "id": "brownie", "tipo": "acompanhamento", "grupo": "Sobremesas", "nome": "Brownie", "desc": "Com calda de chocolate", "preco": 12.9 },
+    { "id": "coca-lata", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Coca-Cola lata 350 ml", "preco": 6.5 },
+    { "id": "coca-zero-lata", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Coca-Cola sem açúcar lata 350 ml", "preco": 6.5 },
+    { "id": "guarana-lata", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Guaraná lata 350 ml", "preco": 6 },
+    { "id": "coca-2l", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Coca-Cola 2 L", "preco": 14 },
+    { "id": "agua", "tipo": "bebida", "grupo": "Águas e sucos", "nome": "Água sem gás 500 ml", "preco": 4 },
+    { "id": "suco-laranja", "tipo": "bebida", "grupo": "Águas e sucos", "nome": "Suco de laranja 500 ml", "preco": 9.9 },
+    { "id": "milkshake", "tipo": "bebida", "grupo": "Milk-shakes", "nome": "Milk-shake de chocolate 400 ml", "preco": 17.9 }
+  ],
+  "promocoes": [
+    {
+      "id": "promo-bemvindo", "nome": "Cupom BEMVINDO", "descricao": "10% de desconto em pedidos a partir de R$ 40 com o cupom BEMVINDO.", "ativa": true,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "todos", "cupom": "BEMVINDO" },
+      "condicao": { "tipo": "valor", "valorMin": 40 },
+      "recompensa": { "tipo": "desconto_pct", "valor": 10, "itemId": "" },
+      "regras": { "acumula": false, "prioridade": 1, "maxPorPedido": 1 }
+    },
+    {
+      "id": "promo-frete", "nome": "Frete grátis acima de R$ 100", "descricao": "Pedidos a partir de R$ 100 não pagam entrega.", "ativa": false,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "entrega", "cupom": "" },
+      "condicao": { "tipo": "valor", "valorMin": 100 },
+      "recompensa": { "tipo": "frete_gratis", "valor": 0, "itemId": "" },
+      "regras": { "acumula": true, "prioridade": 2, "maxPorPedido": 1 }
+    }
+  ]
+}
