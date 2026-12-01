@@ -157,7 +157,9 @@ module.exports = function criaCardapio(ctx) {
         e.extra = { versao: agora, por: ult && ult.por, em: ult && ult.em };
         throw e;
       }
-      v = agora + 1;
+      // acima também da versão embutida na página (data.json): senão a primeira publicação teria o mesmo número e as
+      // páginas abertas não perceberiam a troca
+      v = Math.max(agora, Number(dadosArquivo().versao) || 0) + 1;
       novo.versao = v;
       await c.query('INSERT INTO cardapio_versoes (versao, dados, por, nota) VALUES ($1, $2::jsonb, $3, $4)', [v, JSON.stringify(novo), s.nome || s.usuario, nota || '']);
       await c.query('DELETE FROM cardapio_versoes WHERE versao <= $1', [v - GUARDA_VERSOES]);
