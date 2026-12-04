@@ -2,7 +2,7 @@
 /* Vitrine (site de uma empresa de demonstração): faixa "Demonstração" e o aviso no lugar do WhatsApp. Usa as
    variáveis dos templates, então pega a cara de qualquer um dos 20. */
 .ppv-selo{position:fixed;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));z-index:2147480000;pointer-events:none;display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 9px;border-radius:999px;background:rgba(20,17,13,.84);background:color-mix(in srgb,var(--texto,#1E1B16) 86%,transparent);color:var(--creme,#FBF4E6);font:800 10.5px/1.2 var(--f-corpo,system-ui,sans-serif);letter-spacing:.09em;text-transform:uppercase;box-shadow:0 8px 20px -10px rgba(0,0,0,.5)}
-.ppv-selo i{width:7px;height:7px;border-radius:50%;background:var(--tomate,#C1121F)}
+.ppv-selo .forni-simbolo{width:14px;height:14px;flex:none}
 .ppv-veu{position:fixed;inset:0;z-index:2147481000;display:grid;place-items:center;padding:18px;background:rgba(12,9,6,.56)}
 .ppv-veu[hidden]{display:none}
 .ppv-caixa{box-sizing:border-box;width:min(440px,100%);max-height:calc(100% - 16px);overflow:auto;background:var(--sup,#fff);color:var(--texto,#1E1B16);border-radius:var(--r-lg,22px);box-shadow:0 30px 70px -24px rgba(0,0,0,.6);padding:24px 22px 20px;font-family:var(--f-corpo,system-ui,sans-serif);text-align:left}
@@ -19,7 +19,7 @@
 @media (prefers-reduced-motion:no-preference){.ppv-caixa{animation:ppvEntra .34s cubic-bezier(.2,.9,.3,1.15)}}
 @keyframes ppvEntra{from{transform:translateY(18px) scale(.97);opacity:0}}
 </style>
-<div class="ppv-selo" role="note"><i aria-hidden="true"></i>Demonstração</div>
+<div class="ppv-selo" role="note"><!--forni:simbolo-mono-->Demonstração Forni</div>
 <div class="ppv-veu" id="ppvVeu" hidden><div class="ppv-caixa" role="dialog" aria-modal="true" aria-labelledby="ppvTit" aria-describedby="ppvTxt"><span class="ppv-eti">Demonstração</span><h2 id="ppvTit"></h2><p id="ppvTxt"></p><pre class="ppv-zap" id="ppvZap" hidden></pre><div class="ppv-acoes"><a class="ppv-btn sec" id="ppvQuero" href="%%PRODUTO%%#contato" target="_top">Quero um site assim</a><button class="ppv-btn prim" id="ppvOk" type="button">Entendi</button></div></div></div>
 <script>
 (function () {

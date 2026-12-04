@@ -39,8 +39,9 @@ const iniciais = (n) => String(n || '?').trim().split(/\s+/).filter(Boolean).sli
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const NOME_STATUS = { novo: 'Novo', preparo: 'Em preparo', forno: 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto p/ retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
-const NOME_PAG = { pix: 'Pix', credito: 'Crédito', debito: 'Débito', dinheiro: 'Dinheiro' };
-const NOME_CANAL = { site: 'Site', whatsapp: 'WhatsApp', telefone: 'Telefone', balcao: 'Balcão' };
+const NOME_PAG = { pix: 'Pix', credito: 'Crédito', debito: 'Débito', dinheiro: 'Dinheiro', vale: 'Vale-refeição', outro: 'Outro' };
+// mesa, tablet e garçom: pedidos do salão (módulo Salão, salao.js no servidor)
+const NOME_CANAL = { site: 'Site', whatsapp: 'WhatsApp', telefone: 'Telefone', balcao: 'Balcão', mesa: 'QR da mesa', tablet: 'Tablet', garcom: 'Garçom' };
 const ORDEM_CANAL = ['site', 'whatsapp', 'telefone', 'balcao'];
 const ORDEM_PAG = ['pix', 'credito', 'debito', 'dinheiro'];
 const SABOR = new Map((D.sabores || []).map((s) => [s.id, s]));
@@ -62,6 +63,7 @@ async function api(met, url, corpo) {
 /* ---------------- estado ---------------- */
 const E = {
   usuario: null, hoje: null, demo: 0, metaDiaria: 0, lojaGeo: null,
+  modulos: { salao: false, rodizio: false, limiteMesas: null }, // adicionais ligados pelo portal (vêm de /api/eu)
   rota: 'aovivo', param: '',
   periodo: pref.get('periodo', '30d'), custom: pref.get('custom', null),
   analise: new Map(),          // "de|ate" → resposta da API

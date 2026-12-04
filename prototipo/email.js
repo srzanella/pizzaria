@@ -27,11 +27,12 @@ const agora = () => new Date().toISOString();
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------------- as mensagens ---------------- */
-function cartao(ola, corpo, loja) {
+// topo: a faixa do alto (padrão: o nome da loja); o SaaS manda a logo da Forni (saas.js)
+function cartao(ola, corpo, loja, topo) {
   return '<!doctype html><html lang="pt-BR"><body style="margin:0;background:#F6F2EA;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1E1B16">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:28px 12px"><tr><td align="center">' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="max-width:440px;width:100%;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 10px 30px -14px rgba(60,40,10,.35)">' +
-    '<tr><td style="background:#0F4D23;padding:18px 24px;color:#FBF4E6;font:800 20px Georgia,serif">' + esc(loja) + '</td></tr>' +
+    (topo || '<tr><td style="background:#0F4D23;padding:18px 24px;color:#FBF4E6;font:800 20px Georgia,serif">' + esc(loja) + '</td></tr>') +
     '<tr><td style="padding:26px 24px 8px;font-size:16px">' + ola + '</td></tr>' + corpo + '</table></td></tr></table></body></html>';
 }
 const digitos = (codigo, cor) => '<tr><td align="center" style="padding:14px 24px 6px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' +
@@ -273,7 +274,7 @@ module.exports = function criaEmail(ctx = {}) {
     const a = await atual();
     if (a.tipo === 'simulado') { console.log('[email simulado] para ' + para + ': ' + assunto); return; }
     if (a.erro) throw new Error(a.erro);
-    const corpo = html || cartao(esc(ola || 'Olá!'), '<tr><td style="padding:6px 24px 26px;font-size:15px;line-height:1.55">' + esc(texto || '').replace(/\n/g, '<br>') + '</td></tr>', nomeLoja());
+    const corpo = html || cartao(esc(ola || 'Olá!'), '<tr><td style="padding:6px 24px 26px;font-size:15px;line-height:1.55">' + esc(texto || '').replace(/\n/g, '<br>') + '</td></tr>', nomeLoja(), ctx.topoEmail ? ctx.topoEmail() : '');
     await transporte(a.opcoes).sendMail({ from: remetente(a), to: para, subject: assunto, text: texto || '', html: corpo });
   }
   return { enviaCodigo, envia, rota, descreve, atual };

@@ -1,0 +1,15 @@
+Fontes da página do produto (só o subconjunto latino, em woff2, baixadas do Google Fonts em 04/12/2026).
+Todas sob a SIL Open Font License 1.1 (https://openfontlicense.org), que permite usar, hospedar e redistribuir
+junto com o site; os arquivos trazem dentro o aviso de copyright e a licença.
+
+- outfit.woff2            Outfit, pesos 500 a 800 (variável)
+                          Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+- jakarta.woff2           Plus Jakarta Sans, pesos 400 a 800 (variável)
+                          Copyright 2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)
+- fraunces-italico.woff2  Fraunces itálico 800, com SOFT 100 e opsz 144 fixos (a palavra de tempero dos títulos)
+- fraunces.woff2          Fraunces 800 a 900, opsz 9 a 144 (a letra das telas de exemplo das lojas)
+                          Copyright 2020 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)
+
+Para trocar ou atualizar: pedir o mesmo recorte em fonts.googleapis.com/css2 (Outfit:wght@500..800,
+Plus+Jakarta+Sans:wght@400..800, Fraunces:ital,opsz,wght,SOFT@1,144,800,100 e Fraunces:opsz,wght@9..144,800..900)
+e baixar o arquivo do bloco "latin".

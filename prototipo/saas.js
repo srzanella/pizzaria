@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { geraHash, confere: confereSenha, problemaSenha, senhaProvisoria } = require('./equipe.js');
+const REC = require('./recursos.js');
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor JSONB NOT NULL);
@@ -149,6 +150,60 @@ const ESQUEMA = `
     dados JSONB NOT NULL,
     expira TIMESTAMPTZ NOT NULL
   );
+  -- módulos adicionais (Salão, Rodízio): catálogo com preço (fixo ou por faixa de mesas) e a situação em cada empresa
+  CREATE TABLE IF NOT EXISTS adicionais (
+    codigo TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    descricao TEXT NOT NULL DEFAULT '',
+    preco NUMERIC(10,2) NOT NULL DEFAULT 0,
+    faixas JSONB NOT NULL DEFAULT '[]'::jsonb,
+    requer TEXT,
+    tipos JSONB NOT NULL DEFAULT '[]'::jsonb,
+    teste_dias INT NOT NULL DEFAULT 30,
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
+    ordem INT NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS empresa_adicionais (
+    empresa_id BIGINT NOT NULL REFERENCES empresas(id) ON DELETE CASCADE,
+    codigo TEXT NOT NULL REFERENCES adicionais(codigo),
+    situacao TEXT NOT NULL DEFAULT 'pedido',
+    faixa INT NOT NULL DEFAULT 0,
+    teste_ate DATE,
+    teve_teste BOOLEAN NOT NULL DEFAULT FALSE,
+    cobrar_desde DATE,
+    pedido_em TIMESTAMPTZ,
+    pedido_por TEXT NOT NULL DEFAULT '',
+    pedido_obs TEXT NOT NULL DEFAULT '',
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (empresa_id, codigo)
+  );
+  ALTER TABLE faturas ADD COLUMN IF NOT EXISTS itens JSONB NOT NULL DEFAULT '[]'::jsonb;
+  -- faixa que o lojista pediu (ampliar mesas): só vale quando o portal aprova
+  ALTER TABLE empresa_adicionais ADD COLUMN IF NOT EXISTS faixa_pedida INT;
+  -- interessados: quem preencheu o formulário da página do produto (portal → Interessados; vitrine.js)
+  CREATE TABLE IF NOT EXISTS interessados (
+    id BIGSERIAL PRIMARY KEY,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+    nome TEXT NOT NULL,
+    loja TEXT NOT NULL DEFAULT '',
+    cidade TEXT NOT NULL DEFAULT '',
+    tipo TEXT NOT NULL DEFAULT '',
+    whatsapp TEXT NOT NULL DEFAULT '',
+    plano TEXT NOT NULL DEFAULT '',
+    detalhe JSONB NOT NULL DEFAULT '{}'::jsonb,
+    situacao TEXT NOT NULL DEFAULT 'novo',
+    nota TEXT NOT NULL DEFAULT '',
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS interessados_em ON interessados (criado_em DESC);
+  -- medição da página do produto: só contadores por dia e por evento (visita, clique, uso, envio), sem IP, sem
+  -- cookie e sem nada de quem visitou (vitrine.js; portal → Resultados)
+  CREATE TABLE IF NOT EXISTS produto_eventos (
+    dia DATE NOT NULL,
+    evento TEXT NOT NULL,
+    n INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (dia, evento)
+  );
 ` + require('./enderecos.js').ESQUEMA; // base do IBGE: uma só para todas as empresas
 
 const PLANOS_INICIAIS = [
@@ -178,7 +233,9 @@ module.exports = function criaSaas(X) {
   const decifra = (s) => { try { const [iv, tag, d] = String(s).split('.').map((b) => Buffer.from(b, 'base64')); const c = crypto.createDecipheriv('aes-256-gcm', CHAVE, iv); c.setAuthTag(tag); return Buffer.concat([c.update(d), c.final()]).toString('utf8'); } catch (e) { return null; } };
 
   // email do SaaS (faturas, avisos): mesmo módulo das empresas, com a configuração no banco de controle
-  const email = require('./email.js')({ pool, erro, json, lerCorpo, exigeAdmin: async (req) => { const o = await exigeOperador(req, 'admin'); return Object.assign({ usuario: 'op:' + o.login }, o); }, lerConfig, gravaConfig, limite, txt, segredo: X.segredo, nomeLoja: () => X.produto });
+  const email = require('./email.js')({ pool, erro, json, lerCorpo, exigeAdmin: async (req) => { const o = await exigeOperador(req, 'admin'); return Object.assign({ usuario: 'op:' + o.login }, o); }, lerConfig, gravaConfig, limite, txt, segredo: X.segredo, nomeLoja: () => X.produto,
+    // emails do SaaS (fatura, atraso, avisos): a logo da Forni no topo (PNG: email não mostra SVG)
+    topoEmail: () => { const u = X.forni && X.forni.url('forni-escuro.png'); return u ? '<tr><td style="background:#211B19;padding:20px 24px"><img src="' + urlPortal() + u + '" width="127" height="40" alt="' + String(X.produto).replace(/["<>&]/g, '') + '" style="display:block;border:0;width:127px;height:40px"></td></tr>' : ''; } });
 
   /* ======================= preparo e migração da empresa legada ======================= */
   async function prepara() {
@@ -187,6 +244,7 @@ module.exports = function criaSaas(X) {
       await c.query('SELECT pg_advisory_lock(727100)');
       await c.query(ESQUEMA);
       for (const p of PLANOS_INICIAIS) await c.query('INSERT INTO planos (codigo, nome, descricao, preco, por_loja, recursos, ordem) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) ON CONFLICT (codigo) DO NOTHING', [p.codigo, p.nome, p.descricao, p.preco, p.por_loja, JSON.stringify(p.recursos), p.ordem]);
+      for (const a of REC.ADICIONAIS_INICIAIS) await c.query('INSERT INTO adicionais (codigo, nome, descricao, preco, faixas, requer, tipos, teste_dias, ordem) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9) ON CONFLICT (codigo) DO NOTHING', [a.codigo, a.nome, a.descricao, a.preco, JSON.stringify(a.faixas), a.requer, JSON.stringify(a.tipos), a.testeDias, a.ordem]);
       if (!(await c.query("SELECT 1 FROM config WHERE chave = 'cobranca'")).rowCount) await c.query("INSERT INTO config (chave, valor) VALUES ('cobranca', $1::jsonb)", [JSON.stringify(COBRANCA_PADRAO)]);
       await semeiaOperador(c);
       // aparência do site: no começo, o operador "admin" é quem edita (a permissão se dá a outros em Operadores)
@@ -246,20 +304,37 @@ module.exports = function criaSaas(X) {
   }
 
   /* ======================= empresas em memória (host → empresa) ======================= */
-  let cache = { versao: 0, empresas: new Map(), porSlug: new Map(), porDominio: new Map(), padrao: null };
+  let cache = { versao: 0, empresas: new Map(), porSlug: new Map(), porDominio: new Map(), padrao: null, catalogo: new Map() };
   async function recarrega() {
-    const es = await todos('SELECT e.*, p.codigo AS plano_codigo, p.nome AS plano_nome, p.recursos AS plano_recursos FROM empresas e LEFT JOIN planos p ON p.id = e.plano_id');
-    const ds = await todos('SELECT * FROM dominios');
+    const [es, ds, planos, grupos, cat, ead] = await Promise.all([
+      todos('SELECT e.*, p.codigo AS plano_codigo, p.nome AS plano_nome, p.recursos AS plano_recursos FROM empresas e LEFT JOIN planos p ON p.id = e.plano_id'),
+      todos('SELECT * FROM dominios'),
+      todos('SELECT id, codigo, nome, recursos FROM planos'),
+      todos('SELECT id, plano_id FROM grupos'),
+      todos('SELECT * FROM adicionais ORDER BY ordem, codigo'),
+      todos('SELECT * FROM empresa_adicionais')
+    ]);
     const empresas = new Map(), porSlug = new Map(), porDominio = new Map();
+    const planoPorId = new Map(planos.map((p) => [p.id, p])), grupoPorId = new Map(grupos.map((g) => [g.id, g]));
+    const catalogo = new Map(cat.map((a) => [a.codigo, a]));
     let padrao = null;
     for (const e of es) {
       e.dominios = ds.filter((d) => d.empresa_id === e.id).sort((a, b) => (b.principal ? 1 : 0) - (a.principal ? 1 : 0));
+      // plano que vale: o do grupo (quando a empresa está num grupo com plano), senão o da empresa
+      const g = e.grupo_id ? grupoPorId.get(e.grupo_id) : null;
+      e._plano = (g && g.plano_id && planoPorId.get(g.plano_id)) || (e.plano_id && planoPorId.get(e.plano_id)) || null;
+      e._adicionais = ead.filter((x) => x.empresa_id === e.id);
       empresas.set(e.id, e); porSlug.set(e.slug, e);
-      for (const d of e.dominios) porDominio.set(d.dominio, e);
+      // domínio próprio só responde se o plano incluir (o cadastro fica guardado para quando incluir de novo)
+      const rec = REC.calcula(e, e._plano, catalogo, e._adicionais, hojeSP());
+      if (rec.dominioProprio) for (const d of e.dominios) porDominio.set(d.dominio, e);
       if (e.padrao) padrao = e;
     }
-    cache = { versao: cache.versao + 1, empresas, porSlug, porDominio, padrao };
+    cache = { versao: cache.versao + 1, empresas, porSlug, porDominio, padrao, catalogo };
   }
+  // recursos e limites da empresa agora (o teste de um adicional vence sozinho, sem precisar recarregar)
+  const recursosDe = (e) => (e ? REC.calcula(e, e._plano || null, cache.catalogo, e._adicionais || [], hojeSP()) : REC.calcula({}, null, cache.catalogo, [], hojeSP()));
+  const dominioLiberado = (e) => recursosDe(e).dominioProprio;
   const versao = () => cache.versao;
   const empresa = (id) => cache.empresas.get(+id) || null;
   const listaEmpresas = () => Array.from(cache.empresas.values());
@@ -284,7 +359,7 @@ module.exports = function criaSaas(X) {
   }
   // endereço principal: o domínio próprio marcado como principal, senão o subdomínio
   function siteUrlDe(e) {
-    const d = e.dominios && e.dominios.find((x) => x.principal);
+    const d = e.dominios && dominioLiberado(e) && e.dominios.find((x) => x.principal);
     if (d) return 'https://' + d.dominio;
     if (e.legado && X.legada && X.legada.siteUrl) return X.legada.siteUrl;
     return X.dominioBase === 'localhost' ? 'http://' + e.slug + '.localhost' + (X.portaPublica && X.portaPublica !== 80 ? ':' + X.portaPublica : '') : 'https://' + e.slug + '.' + X.dominioBase;
@@ -413,9 +488,92 @@ module.exports = function criaSaas(X) {
       grupoId: e.grupo_id, banco: e.banco, bancoExterno: !!e.banco_url && !e.legado, responsavel: e.responsavel, email: e.email, telefone: e.telefone, documento: e.documento,
       diaVencimento: e.dia_vencimento, testeAte: e.teste_ate, legado: e.legado, padrao: e.padrao, obs: e.obs, criadoEm: e.criado_em,
       dominios: (e.dominios || []).map((d) => ({ dominio: d.dominio, principal: d.principal, verificadoEm: d.verificado_em })),
+      recursos: recursosDe(e), planoEfetivo: e._plano ? { id: e._plano.id, codigo: e._plano.codigo, nome: e._plano.nome, doGrupo: !!(e.grupo_id && e._plano.id !== e.plano_id) } : null,
+      adicionais: (e._adicionais || []).map(visaoEstado),
       site: siteUrlDe(e), subdominio: X.dominioBase === 'localhost' ? e.slug + '.localhost' : e.slug + '.' + X.dominioBase
     };
   }
+  const visaoEstado = (x) => ({ codigo: x.codigo, situacao: x.situacao, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, teveTeste: !!x.teve_teste, cobrarDesde: x.cobrar_desde ? String(x.cobrar_desde).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoPor: x.pedido_por, pedidoObs: x.pedido_obs, atualizadoEm: x.atualizado_em });
+  const visaoAdicional = (a) => ({ codigo: a.codigo, nome: a.nome, descricao: a.descricao, preco: +a.preco, faixas: (a.faixas || []).map((f) => ({ mesas: +f.mesas || 0, preco: +f.preco || 0 })), requer: a.requer, tipos: a.tipos || [], testeDias: a.teste_dias, ativo: a.ativo });
+  const rotuloFaixa = (ad, i) => { const f = ((ad && ad.faixas) || [])[i]; return !f ? '' : +f.mesas > 0 ? 'até ' + f.mesas + ' mesas' : 'mesas sem limite'; };
+  const nomeTipo = (t) => (t === 'hamburgueria' ? 'hamburguerias' : 'pizzarias');
+
+  /* ======================= módulos adicionais (Salão, Rodízio) ======================= */
+  // o lojista pede na gestão: na primeira vez já ganha o teste grátis; depois, fica o pedido para o portal decidir
+  async function pedeAdicional(e, codigo, b, quem) {
+    const ad = cache.catalogo.get(codigo);
+    if (!ad || !ad.ativo) throw erro(404, 'Módulo não encontrado.');
+    if (Array.isArray(ad.tipos) && ad.tipos.length && !ad.tipos.includes(e.tipo)) throw erro(400, 'Este módulo não está disponível para ' + nomeTipo(e.tipo) + '.');
+    const rec = recursosDe(e);
+    if (ad.requer && !rec[ad.requer].ligado) throw erro(409, 'Ative primeiro o módulo ' + ((cache.catalogo.get(ad.requer) || {}).nome || ad.requer) + '.');
+    const atual = (e._adicionais || []).find((x) => x.codigo === codigo);
+    const faixa = Math.max(0, Math.min(Math.max(0, (ad.faixas || []).length - 1), Math.round(+(b.faixa !== undefined ? b.faixa : atual ? atual.faixa : 0) || 0)));
+    // já ativo: só cabe pedir outra faixa (ampliar as mesas), que o portal aprova
+    if (rec[codigo].ligado && !rec[codigo].teste && (!(ad.faixas || []).length || faixa === +atual.faixa)) throw erro(409, 'Este módulo já está ativo.');
+    const obs = txt(b.obs, 300, true);
+    let r;
+    if (!atual || !atual.teve_teste) {
+      r = await um(`INSERT INTO empresa_adicionais (empresa_id, codigo, situacao, faixa, teste_ate, teve_teste, pedido_em, pedido_por, pedido_obs, atualizado_em)
+        VALUES ($1, $2, 'teste', $3, $4::date, true, now(), $5, $6, now())
+        ON CONFLICT (empresa_id, codigo) DO UPDATE SET situacao = 'teste', faixa = excluded.faixa, teste_ate = excluded.teste_ate, teve_teste = true, pedido_em = now(), pedido_por = excluded.pedido_por, pedido_obs = excluded.pedido_obs, atualizado_em = now()
+        RETURNING *`, [e.id, codigo, faixa, somaDias(hojeSP(), Math.max(1, ad.teste_dias || 30)), quem, obs]);
+      registra('loja:' + quem, 'adicional.teste', e.id, { codigo, faixa, ate: r.teste_ate });
+    } else {
+      r = await um(`INSERT INTO empresa_adicionais (empresa_id, codigo, situacao, faixa, pedido_em, pedido_por, pedido_obs, atualizado_em) VALUES ($1, $2, 'pedido', $3, now(), $4, $5, now())
+        ON CONFLICT (empresa_id, codigo) DO UPDATE SET situacao = CASE WHEN empresa_adicionais.situacao IN ('ativo', 'teste') THEN empresa_adicionais.situacao ELSE 'pedido' END,
+          faixa = CASE WHEN empresa_adicionais.situacao IN ('ativo', 'teste') THEN empresa_adicionais.faixa ELSE excluded.faixa END,
+          faixa_pedida = CASE WHEN empresa_adicionais.situacao IN ('ativo', 'teste') AND excluded.faixa <> empresa_adicionais.faixa THEN excluded.faixa ELSE NULL END, pedido_em = now(), pedido_por = excluded.pedido_por, pedido_obs = excluded.pedido_obs, atualizado_em = now()
+        RETURNING *`, [e.id, codigo, faixa, quem, obs]);
+      registra('loja:' + quem, 'adicional.pedido', e.id, { codigo, faixa });
+    }
+    await recarrega(); X.publica({ k: 'empresas' });
+    avisaOperadores('Pedido de ativação: ' + ad.nome + ' · ' + e.nome, e.nome + ' pediu o módulo ' + ad.nome + ((ad.faixas || []).length ? ' (' + rotuloFaixa(ad, faixa) + ')' : '') + '.' +
+      (r.situacao === 'teste' ? ' O teste grátis vai até ' + dataBR(r.teste_ate) + '.' : '') + (obs ? '\n\nObservação: ' + obs : '') + '\n\nDecida no portal, em Adicionais.').catch((er) => console.error('aviso de pedido:', er.message));
+    return visaoEstado(r);
+  }
+  async function avisaOperadores(assunto, texto) {
+    const cob = await lerConfig('cobranca', COBRANCA_PADRAO);
+    if (!cob.emailAvisos) return;
+    await email.envia({ para: cob.emailAvisos, assunto, ola: 'Olá!', texto });
+  }
+  // o portal decide: dar ou estender teste, ativar (cobrança a partir da fatura seguinte), trocar a faixa ou desligar
+  async function mudaAdicional(e, codigo, b, quem) {
+    const ad = cache.catalogo.get(codigo);
+    if (!ad) throw erro(404, 'Módulo não encontrado.');
+    const acao = b.acao;
+    if (!['teste', 'ativar', 'desligar', 'faixa'].includes(acao)) throw erro(400, 'ação inválida');
+    if (acao !== 'desligar' && Array.isArray(ad.tipos) && ad.tipos.length && !ad.tipos.includes(e.tipo)) throw erro(400, 'Este módulo não está disponível para ' + nomeTipo(e.tipo) + '.');
+    const rec = recursosDe(e);
+    if ((acao === 'teste' || acao === 'ativar') && ad.requer && !rec[ad.requer].ligado) throw erro(409, 'Ligue primeiro o módulo ' + ((cache.catalogo.get(ad.requer) || {}).nome || ad.requer) + '.');
+    const atual = (e._adicionais || []).find((x) => x.codigo === codigo);
+    const faixa = b.faixa !== undefined && b.faixa !== null && b.faixa !== '' ? Math.max(0, Math.min(Math.max(0, (ad.faixas || []).length - 1), Math.round(+b.faixa || 0))) : atual ? (atual.faixa_pedida != null ? atual.faixa_pedida : atual.faixa) : 0;
+    const hoje = hojeSP();
+    let r;
+    if (acao === 'teste') {
+      const dias = Math.max(1, Math.min(120, Math.round(+b.dias || ad.teste_dias || 30)));
+      const base = atual && atual.situacao === 'teste' && atual.teste_ate && String(atual.teste_ate).slice(0, 10) >= hoje ? String(atual.teste_ate).slice(0, 10) : hoje;
+      r = await um(`INSERT INTO empresa_adicionais (empresa_id, codigo, situacao, faixa, teste_ate, teve_teste, atualizado_em) VALUES ($1, $2, 'teste', $3, $4::date, true, now())
+        ON CONFLICT (empresa_id, codigo) DO UPDATE SET situacao = 'teste', faixa = excluded.faixa, teste_ate = excluded.teste_ate, teve_teste = true, pedido_em = NULL, faixa_pedida = NULL, atualizado_em = now() RETURNING *`, [e.id, codigo, faixa, somaDias(base, dias)]);
+    } else if (acao === 'ativar') {
+      // a cobrança começa na fatura seguinte; quem está em teste só paga depois do fim do teste
+      const fimTeste = atual && atual.situacao === 'teste' && atual.teste_ate ? somaDias(String(atual.teste_ate).slice(0, 10), 1) : null;
+      const desde = fimTeste && fimTeste > hoje ? fimTeste : somaDias(hoje, 1);
+      r = await um(`INSERT INTO empresa_adicionais (empresa_id, codigo, situacao, faixa, cobrar_desde, atualizado_em) VALUES ($1, $2, 'ativo', $3, $4::date, now())
+        ON CONFLICT (empresa_id, codigo) DO UPDATE SET situacao = 'ativo', faixa = excluded.faixa, pedido_em = NULL, faixa_pedida = NULL, cobrar_desde = CASE WHEN empresa_adicionais.situacao = 'ativo' THEN empresa_adicionais.cobrar_desde ELSE excluded.cobrar_desde END, atualizado_em = now() RETURNING *`, [e.id, codigo, faixa, desde]);
+    } else if (acao === 'faixa') {
+      if (!atual) throw erro(409, 'O módulo ainda não foi ligado nesta empresa.');
+      r = await um('UPDATE empresa_adicionais SET faixa = $3, faixa_pedida = NULL, pedido_em = NULL, atualizado_em = now() WHERE empresa_id = $1 AND codigo = $2 RETURNING *', [e.id, codigo, faixa]);
+    } else {
+      if (!atual) throw erro(409, 'O módulo não está ligado nesta empresa.');
+      r = await um("UPDATE empresa_adicionais SET situacao = 'desligado', pedido_em = NULL, atualizado_em = now() WHERE empresa_id = $1 AND codigo = $2 RETURNING *", [e.id, codigo]);
+      // o que depende dele desliga junto (sem Salão não há Rodízio)
+      for (const dep of cache.catalogo.values()) if (dep.requer === codigo) await pool.query("UPDATE empresa_adicionais SET situacao = 'desligado', pedido_em = NULL, atualizado_em = now() WHERE empresa_id = $1 AND codigo = $2 AND situacao <> 'desligado'", [e.id, dep.codigo]);
+    }
+    registra(quem, 'adicional.' + acao, e.id, { codigo, faixa, testeAte: r.teste_ate, cobrarDesde: r.cobrar_desde });
+    await recarrega(); X.publica({ k: 'empresas' });
+    return visaoEstado(r);
+  }
+
   async function mudaSituacao(id, situacao, motivo, quem) {
     const e = empresa(id);
     if (!e) throw erro(404, 'empresa não encontrada');
@@ -522,26 +680,47 @@ module.exports = function criaSaas(X) {
       if (!travou) return;
       const hoje = hojeSP(), comp = hoje.slice(0, 7);
       const cob = await lerConfig('cobranca', COBRANCA_PADRAO);
-      // 1) faturas do mês: empresas sem grupo e grupos, com plano pago
-      const avulsas = await todos(`SELECT e.*, p.preco, p.nome AS plano_nome FROM empresas e JOIN planos p ON p.id = e.plano_id
-        WHERE e.grupo_id IS NULL AND e.situacao <> 'cancelada' AND p.preco > 0
-          AND NOT EXISTS (SELECT 1 FROM faturas f WHERE f.empresa_id = e.id AND f.competencia = $1 AND f.situacao <> 'cancelada')`, [comp]);
-      for (const e of avulsas) {
+      // 0) testes de módulos que venceram sem contratar: desligados (o portal pode dar mais dias ou ativar)
+      const vencidos = await todos("UPDATE empresa_adicionais SET situacao = 'desligado', atualizado_em = now() WHERE situacao = 'teste' AND teste_ate < $1::date RETURNING empresa_id, codigo, teste_ate", [hoje]);
+      for (const v of vencidos) registra('sistema', 'adicional.fim-teste', v.empresa_id, { codigo: v.codigo, testeAte: v.teste_ate });
+      if (vencidos.length) { await recarrega(); X.publica({ k: 'empresas' }); }
+      // 1) faturas do mês: plano + módulos adicionais contratados (cada parte numa linha da fatura)
+      const ini = comp + '-01';
+      const itensAdicionais = (e) => (e._adicionais || []).filter((x) => x.situacao === 'ativo' && (!x.cobrar_desde || String(x.cobrar_desde).slice(0, 10) <= ini)).map((x) => {
+        const ad = cache.catalogo.get(x.codigo);
+        if (!ad || (Array.isArray(ad.tipos) && ad.tipos.length && !ad.tipos.includes(e.tipo))) return null;
+        const valor = REC.precoDoAdicional(ad, x.faixa);
+        return valor > 0 ? { tipo: 'adicional', codigo: x.codigo, nome: ad.nome + ((ad.faixas || []).length ? ' (' + rotuloFaixa(ad, x.faixa) + ')' : ''), loja: e.nome, valor } : null;
+      }).filter(Boolean);
+      const soma = (it) => Math.round(it.reduce((t, x) => t + x.valor, 0) * 100) / 100;
+      const descreve = (it, quem) => it.map((x) => (x.tipo === 'plano' ? 'Plano ' + x.nome : x.nome)).filter((v, i, a) => a.indexOf(v) === i).join(' + ') + ' · ' + quem + ' · ' + comp.slice(5) + '/' + comp.slice(0, 4);
+      const planosPorId = new Map((await todos('SELECT * FROM planos')).map((p) => [p.id, p]));
+      const jaTem = new Set((await todos("SELECT empresa_id, grupo_id FROM faturas WHERE competencia = $1 AND situacao <> 'cancelada'", [comp])).map((f) => (f.empresa_id ? 'e' + f.empresa_id : 'g' + f.grupo_id)));
+      for (const e of listaEmpresas()) {
+        if (e.grupo_id || e.situacao === 'cancelada' || jaTem.has('e' + e.id)) continue;
         const venc = vencimentoDe(comp, e.dia_vencimento);
-        if (e.teste_ate && String(e.teste_ate).slice(0, 10) >= venc) continue; // ainda no teste grátis
-        const f = await um("INSERT INTO faturas (empresa_id, competencia, descricao, valor, vencimento) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING *",
-          [e.id, comp, 'Plano ' + e.plano_nome + ' · ' + e.nome + ' · ' + comp.slice(5) + '/' + comp.slice(0, 4), e.preco, venc]);
+        if (e.teste_ate && String(e.teste_ate).slice(0, 10) >= venc) continue; // empresa ainda no teste grátis
+        const pl = e.plano_id && planosPorId.get(e.plano_id);
+        const itens = (pl && +pl.preco > 0 ? [{ tipo: 'plano', codigo: pl.codigo, nome: pl.nome, loja: e.nome, valor: +pl.preco }] : []).concat(itensAdicionais(e));
+        if (!itens.length) continue;
+        const f = await um('INSERT INTO faturas (empresa_id, competencia, descricao, valor, vencimento, itens) VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT DO NOTHING RETURNING *',
+          [e.id, comp, descreve(itens, e.nome).slice(0, 250), soma(itens), venc, JSON.stringify(itens)]);
         if (f) { registra('sistema', 'fatura.emitida', e.id, { fatura: f.id, valor: f.valor }); emailDaFatura(f, 'emitida').catch((er) => console.error('email fatura:', er.message)); }
       }
-      const grupos = await todos(`SELECT g.*, p.preco, p.por_loja, p.nome AS plano_nome,
-          (SELECT COUNT(*) FROM empresas e WHERE e.grupo_id = g.id AND e.situacao <> 'cancelada') AS lojas
-        FROM grupos g JOIN planos p ON p.id = g.plano_id
-        WHERE p.preco > 0 AND NOT EXISTS (SELECT 1 FROM faturas f WHERE f.grupo_id = g.id AND f.competencia = $1 AND f.situacao <> 'cancelada')`, [comp]);
+      const grupos = await todos('SELECT g.*, p.preco, p.por_loja, p.nome AS plano_nome, p.codigo AS plano_codigo FROM grupos g LEFT JOIN planos p ON p.id = g.plano_id');
       for (const g of grupos) {
-        if (!g.lojas) continue;
-        const valor = g.por_loja ? +g.preco * g.lojas : +g.preco;
-        const f = await um("INSERT INTO faturas (grupo_id, competencia, descricao, valor, vencimento) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING *",
-          [g.id, comp, 'Plano ' + g.plano_nome + ' · ' + g.nome + ' (' + g.lojas + (g.lojas > 1 ? ' lojas' : ' loja') + ') · ' + comp.slice(5) + '/' + comp.slice(0, 4), valor, vencimentoDe(comp, g.dia_vencimento)]);
+        if (jaTem.has('g' + g.id)) continue;
+        const lojas = listaEmpresas().filter((e) => e.grupo_id === g.id && e.situacao !== 'cancelada');
+        if (!lojas.length) continue;
+        const itens = [];
+        if (+g.preco > 0) {
+          if (g.por_loja) for (const e of lojas) itens.push({ tipo: 'plano', codigo: g.plano_codigo, nome: g.plano_nome, loja: e.nome, valor: +g.preco });
+          else itens.push({ tipo: 'plano', codigo: g.plano_codigo, nome: g.plano_nome, loja: g.nome, valor: +g.preco });
+        }
+        for (const e of lojas) itens.push(...itensAdicionais(e));
+        if (!itens.length) continue;
+        const f = await um('INSERT INTO faturas (grupo_id, competencia, descricao, valor, vencimento, itens) VALUES ($1, $2, $3, $4, $5, $6::jsonb) ON CONFLICT DO NOTHING RETURNING *',
+          [g.id, comp, descreve(itens, g.nome + ' (' + lojas.length + (lojas.length > 1 ? ' lojas' : ' loja') + ')').slice(0, 250), soma(itens), vencimentoDe(comp, g.dia_vencimento), JSON.stringify(itens)]);
         if (f) { registra('sistema', 'fatura.emitida', null, { fatura: f.id, valor: f.valor }, g.id); emailDaFatura(f, 'emitida').catch((er) => console.error('email fatura:', er.message)); }
       }
       // 2) vencendo hoje, em atraso e suspensão
@@ -578,7 +757,13 @@ module.exports = function criaSaas(X) {
       faturas.push({ id: f.id, descricao: f.descricao, valor: +f.valor, vencimento: String(f.vencimento).slice(0, 10), diasAtraso: Math.max(0, dias), link: await linkPagamento(f).catch(() => null) || f.mp_link || null });
     }
     const atrasada = faturas.find((f) => f.diasAtraso >= cob.diasAviso);
+    const rec = recursosDe(e);
+    const adicionais = Array.from(cache.catalogo.values()).filter((a) => a.ativo && (!Array.isArray(a.tipos) || !a.tipos.length || a.tipos.includes(e.tipo))).map((a) => {
+      const x = (e._adicionais || []).find((y) => y.codigo === a.codigo);
+      return Object.assign(visaoAdicional(a), { estado: x ? visaoEstado(x) : null, ligado: !!(rec[a.codigo] && rec[a.codigo].ligado), teste: !!(rec[a.codigo] && rec[a.codigo].teste), podeTestar: !x || !x.teve_teste });
+    });
     return {
+      recursos: rec, adicionais, planoEfetivo: e._plano ? e._plano.nome : null,
       situacao: e.situacao, motivo: e.motivo, plano: e.plano_nome || null, testeAte: e.teste_ate ? String(e.teste_ate).slice(0, 10) : null, grupo: !!e.grupo_id,
       faturas, aviso: e.situacao === 'suspensa' ? 'suspensa' : atrasada ? 'atraso' : null,
       suspendeEm: atrasada && cob.diasSuspensao > 0 ? somaDias(atrasada.vencimento, cob.diasSuspensao) : null
@@ -645,6 +830,10 @@ module.exports = function criaSaas(X) {
     const admin = () => { if (op.papel !== 'admin') throw erro(403, 'só operadores administradores'); };
     // página do produto e vitrine (nome, frase, contato, empresas da vitrine, simulador): vitrine.js
     if (p === '/api/portal/vitrine' && X.vitrine) { admin(); return X.vitrine.rotaPortal(req, res, url, op); }
+    // quem pediu contato pelo formulário da página do produto
+    if (p.startsWith('/api/portal/interessados') && X.vitrine) { admin(); return X.vitrine.rotaInteressados(req, res, url, op); }
+    // o que a página do produto mediu (visitas, cliques, uso da calculadora, formulários)
+    if (p === '/api/portal/medicao' && X.vitrine) { admin(); return X.vitrine.rotaMedicao(req, res, url); }
     let mt;
 
     // painel
@@ -656,12 +845,19 @@ module.exports = function criaSaas(X) {
         um("SELECT COALESCE(SUM(valor) FILTER (WHERE situacao = 'paga'), 0) AS recebido, COALESCE(SUM(valor) FILTER (WHERE situacao <> 'cancelada'), 0) AS faturado FROM faturas WHERE competencia = $1", [hoje.slice(0, 7)]),
         todos('SELECT * FROM planos ORDER BY ordem')
       ]);
-      const mensal = es.filter((e) => e.situacao === 'ativa' && !e.grupo_id).reduce((s, e) => { const pl = planos.find((x) => x.id === e.plano_id); return s + (pl ? +pl.preco : 0); }, 0);
+      const mensalPlanos = es.filter((e) => e.situacao === 'ativa' && !e.grupo_id).reduce((s, e) => { const pl = planos.find((x) => x.id === e.plano_id); return s + (pl ? +pl.preco : 0); }, 0);
+      // adicionais contratados (os que ainda estão no teste entram na previsão: viram fatura no mês seguinte ao fim)
+      const mensalAdicionais = es.filter((e) => e.situacao === 'ativa').reduce((s, e) => s + (e._adicionais || []).filter((x) => x.situacao === 'ativo').reduce((t, x) => t + REC.precoDoAdicional(cache.catalogo.get(x.codigo), x.faixa), 0), 0);
+      const mensal = mensalPlanos + mensalAdicionais;
+      const pedidosAtivacao = [];
+      for (const e of es) for (const x of e._adicionais || []) if (x.pedido_em && (x.situacao === 'pedido' || x.situacao === 'teste' || (x.situacao === 'ativo' && x.faixa_pedida != null))) pedidosAtivacao.push({ empresaId: e.id, empresa: e.nome, codigo: x.codigo, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, nome: (cache.catalogo.get(x.codigo) || {}).nome || x.codigo, situacao: x.situacao, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoObs: x.pedido_obs || '' });
+      pedidosAtivacao.sort((a, b) => String(b.pedidoEm).localeCompare(String(a.pedidoEm)));
       return json(res, 200, {
         empresas: { total: es.length, ativas: es.filter((e) => e.situacao === 'ativa').length, suspensas: es.filter((e) => e.situacao === 'suspensa').length, emTeste: es.filter((e) => e.teste_ate && String(e.teste_ate).slice(0, 10) >= hoje).length, pizzarias: es.filter((e) => e.tipo === 'pizzaria').length, hamburguerias: es.filter((e) => e.tipo === 'hamburgueria').length },
-        receita: { mensalPrevista: mensal, recebidoMes: +mes.recebido, faturadoMes: +mes.faturado },
+        receita: { mensalPrevista: mensal, mensalPlanos, mensalAdicionais, recebidoMes: +mes.recebido, faturadoMes: +mes.faturado },
         atrasadas: abertas.filter((f) => String(f.vencimento).slice(0, 10) < hoje).map((f) => ({ id: f.id, descricao: f.descricao, valor: +f.valor, vencimento: String(f.vencimento).slice(0, 10), dias: difDias(String(f.vencimento).slice(0, 10), hoje), empresa: f.empresa_nome, grupo: f.grupo_nome })),
-        mercadoPago: !!(await mpConfig())
+        mercadoPago: !!(await mpConfig()),
+        pedidosAtivacao
       });
     }
     // empresas
@@ -801,7 +997,7 @@ module.exports = function criaSaas(X) {
       const d = String(b.dominio || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
       if (!DOMINIO.test(d) || d.endsWith('.' + X.dominioBase) || d.endsWith('.localhost')) throw erro(400, 'Domínio inválido (ex.: pizzariadojoao.com.br).');
       if (cache.porDominio.has(d)) throw erro(409, 'Esse domínio já está em outra empresa.');
-      if (e.plano_recursos && e.plano_recursos.dominioProprio === false) throw erro(403, 'O plano desta empresa não inclui domínio próprio.');
+      if (!dominioLiberado(e)) throw erro(403, 'O plano desta empresa não inclui domínio próprio.');
       await pool.query('INSERT INTO dominios (dominio, empresa_id, principal) VALUES ($1, $2, $3)', [d, e.id, !e.dominios.length || !!b.principal]);
       if (b.principal) await pool.query('UPDATE dominios SET principal = (dominio = $2) WHERE empresa_id = $1', [e.id, d]);
       registra(quem, 'dominio.adicionado', e.id, { dominio: d });
@@ -844,6 +1040,40 @@ module.exports = function criaSaas(X) {
       registra(quem, 'plano.editado', null, { plano: r.id, preco });
       await recarrega();
       return json(res, 200, { plano: r });
+    }
+    // módulos adicionais: catálogo (nome, preço fixo ou por faixa de mesas, dias de teste) e a situação nas empresas
+    if (p === '/api/portal/adicionais' && m === 'GET') {
+      const hoje = hojeSP();
+      const empresas = [];
+      for (const e of listaEmpresas()) for (const x of e._adicionais || []) empresas.push(Object.assign(visaoEstado(x), { empresaId: e.id, empresa: e.nome, tipo: e.tipo, situacaoEmpresa: e.situacao, ligado: !!(recursosDe(e)[x.codigo] || {}).ligado, testeVencido: x.situacao === 'teste' && x.teste_ate && String(x.teste_ate).slice(0, 10) < hoje }));
+      return json(res, 200, { adicionais: Array.from(cache.catalogo.values()).map(visaoAdicional), empresas: empresas.sort((a, b) => a.empresa.localeCompare(b.empresa, 'pt')) });
+    }
+    if ((mt = p.match(/^\/api\/portal\/adicionais\/([a-z]+)$/)) && m === 'PATCH') {
+      admin();
+      const ad = cache.catalogo.get(mt[1]);
+      if (!ad) throw erro(404, 'módulo não encontrado');
+      const b = await lerCorpo(req, 8192);
+      const dinheiro = (v) => Math.round(Math.max(0, Math.min(100000, +v || 0)) * 100) / 100;
+      let faixas = null;
+      if (Array.isArray(b.faixas)) {
+        faixas = b.faixas.slice(0, 8).map((f) => ({ mesas: Math.max(0, Math.min(9999, Math.round(+(f && f.mesas) || 0))), preco: dinheiro(f && f.preco) }));
+        // em ordem de tamanho, e "sem limite" (0) por último
+        faixas.sort((a, z) => (a.mesas || 1e9) - (z.mesas || 1e9));
+        if (ad.codigo === 'salao' && !faixas.length) throw erro(400, 'O Salão precisa de pelo menos uma faixa de mesas.');
+      }
+      const r = await um('UPDATE adicionais SET nome = COALESCE($2, nome), descricao = COALESCE($3, descricao), preco = COALESCE($4, preco), faixas = COALESCE($5::jsonb, faixas), teste_dias = COALESCE($6, teste_dias), ativo = COALESCE($7, ativo) WHERE codigo = $1 RETURNING *',
+        [ad.codigo, b.nome !== undefined ? txt(b.nome, 40) || null : null, b.descricao !== undefined ? txt(b.descricao, 400) : null, b.preco !== undefined ? dinheiro(b.preco) : null, faixas ? JSON.stringify(faixas) : null, b.testeDias !== undefined ? Math.max(0, Math.min(120, Math.round(+b.testeDias || 0))) : null, b.ativo !== undefined ? !!b.ativo : null]);
+      registra(quem, 'adicional.editado', null, { codigo: ad.codigo, preco: r.preco, faixas: r.faixas });
+      await recarrega(); X.publica({ k: 'empresas' });
+      return json(res, 200, { adicional: visaoAdicional(r) });
+    }
+    if ((mt = p.match(/^\/api\/portal\/empresas\/(\d+)\/adicionais\/([a-z]+)$/)) && m === 'POST') {
+      admin();
+      const e = empresa(id(mt[1]));
+      if (!e) throw erro(404, 'empresa não encontrada');
+      const b = await lerCorpo(req, 4096);
+      const estado = await mudaAdicional(e, mt[2], b, quem);
+      return json(res, 200, { estado, empresa: visaoEmpresa(empresa(e.id)) });
     }
     // grupos
     if (p === '/api/portal/grupos' && m === 'GET') {
@@ -917,7 +1147,9 @@ module.exports = function criaSaas(X) {
         admin();
         const b = await lerCorpo(req, 8192);
         const num = (v, min, max, pad) => Math.max(min, Math.min(max, Number.isFinite(+v) ? Math.round(+v) : pad));
-        await gravaConfig('cobranca', { diasAviso: num(b.diasAviso, 0, 60, 3), diasSuspensao: num(b.diasSuspensao, 0, 120, 10), testeDias: num(b.testeDias, 0, 90, 14), diaVencimento: num(b.diaVencimento, 1, 28, 10) });
+        const avisos = String(b.emailAvisos || '').trim().toLowerCase().slice(0, 120);
+        if (avisos && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(avisos)) throw erro(400, 'Email para avisos inválido.');
+        await gravaConfig('cobranca', { diasAviso: num(b.diasAviso, 0, 60, 3), diasSuspensao: num(b.diasSuspensao, 0, 120, 10), testeDias: num(b.testeDias, 0, 90, 14), diaVencimento: num(b.diaVencimento, 1, 28, 10), emailAvisos: avisos });
         if (b.mercadoPago) {
           const atual = await lerConfig('mercadopago', {}) || {};
           const mp = { ativo: !!b.mercadoPago.ativo, token: atual.token || null, segredo: atual.segredo || null, atualizadoEm: new Date().toISOString(), atualizadoPor: op.nome };
@@ -972,12 +1204,15 @@ module.exports = function criaSaas(X) {
     const u = await sessaoSaas(req, 'grupo');
     if (p === '/api/grupo/eu' && m === 'GET') {
       if (!u) return json(res, 200, { usuario: null, produto: X.produto });
-      const g = await um('SELECT g.*, p.nome AS plano_nome FROM grupos g LEFT JOIN planos p ON p.id = g.plano_id WHERE g.id = $1', [u.grupo_id]);
-      return json(res, 200, { usuario: visaoUsuario(u, 'grupo'), grupo: g && { id: g.id, nome: g.nome, plano: g.plano_nome }, produto: X.produto, hoje: hojeSP() });
+      const g = await um('SELECT g.*, p.nome AS plano_nome, p.recursos AS plano_recursos FROM grupos g LEFT JOIN planos p ON p.id = g.plano_id WHERE g.id = $1', [u.grupo_id]);
+      return json(res, 200, { usuario: visaoUsuario(u, 'grupo'), grupo: g && { id: g.id, nome: g.nome, plano: g.plano_nome, painel: !!(g.plano_recursos && g.plano_recursos.grupo) }, produto: X.produto, hoje: hojeSP() });
     }
     if (!u) throw erro(401, 'entre de novo');
     if (p === '/api/grupo/senha' && m === 'POST') return trocaSenha(req, res, 'grupo', u);
     if (u.trocar_senha) throw erro(403, 'troque a senha provisória primeiro');
+    // o painel do grupo é recurso do plano do grupo (o plano Rede): sem ele, só a troca de senha e o "eu"
+    const pg = await um('SELECT p.recursos FROM grupos g LEFT JOIN planos p ON p.id = g.plano_id WHERE g.id = $1', [u.grupo_id]);
+    if (!(pg && pg.recursos && pg.recursos.grupo)) throw erro(403, 'O plano deste grupo não inclui o painel do grupo. Fale com o suporte para mudar de plano.');
     if (p === '/api/grupo/resumo' && m === 'GET') {
       const de = url.searchParams.get('de'), ate = url.searchParams.get('ate');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(de || '') || !/^\d{4}-\d{2}-\d{2}$/.test(ate || '') || ate < de || difDias(de, ate) > 400) throw erro(400, 'período inválido');
@@ -1015,7 +1250,7 @@ module.exports = function criaSaas(X) {
     return false;
   }
 
-  return { previa, prepara, recarrega, versao, empresa, listaEmpresas, destinoDoHost, siteUrlDe, consomeEntrada, assinatura, rotina, rotaPortal, rotaGrupo, rotaGlobal, copiaIbgeLegado, registra };
+  return { previa, prepara, recarrega, versao, empresa, listaEmpresas, destinoDoHost, siteUrlDe, consomeEntrada, assinatura, rotina, rotaPortal, rotaGrupo, rotaGlobal, copiaIbgeLegado, registra, recursosDe, pedeAdicional };
 };
 module.exports.ESQUEMA = ESQUEMA;
 

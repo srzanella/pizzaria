@@ -1,0 +1,17 @@
+Forni | No ponto
+
+Logo horizontal
+Use forni-claro em superfícies claras e forni-escuro em superfícies escuras.
+Use mono-escuro para impressão com tinta escura e mono-claro para aplicação em fundo escuro.
+Os PNGs e SVGs da assinatura e dos símbolos têm fundo transparente.
+
+Rodapé
+Use a assinatura horizontal com o símbolo e o nome Forni.
+Comece com 88 px de largura no site da loja e ajuste de acordo com a leitura.
+
+Favicon
+Use favicon/favicon.svg. A versão ICO inclui 16, 32 e 48 px.
+A base creme mantém a cor tomate visível em abas claras e escuras.
+
+Cores
+Tomate #C1121F | Massa #F2DDB4 | Creme #FAF4EA | Quase preto #211B19

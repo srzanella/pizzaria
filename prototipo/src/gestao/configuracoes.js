@@ -42,6 +42,7 @@ PAGINAS.configuracoes = async () => {
   else if (aba === 'equipe') await cfgEquipe(abas);
   else if (aba === 'loja') await cfgLoja(abas);
   else if (aba === 'marca') await cfgMarca(abas);
+  else if (aba === 'assinatura') await cfgAssinatura(abas); // plano e módulos adicionais (salao.js)
   else await cfgGeral(abas);
   const atual = $('.cfg-abas [aria-current]');
   if (atual && atual.scrollIntoView) atual.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -480,9 +481,11 @@ async function cfgEquipe(abas) {
     '<label class="fld"><span>Nome</span><input class="campo" name="nome" maxlength="60" placeholder="Ex.: Maria Souza" autocomplete="off"></label>' +
     '<label class="fld"><span>Usuário (para entrar)</span><input class="campo" name="login" maxlength="40" spellcheck="false" autocapitalize="none" autocomplete="off" placeholder="maria"></label></div>' +
     '<label class="eq-admin"><input type="checkbox" name="admin"><span><b>Administrador</b><small>Também mexe em Configurações, Equipe, Entregadores e no cardápio.</small></span></label>' +
+    (E.modulos.salao ? '<label class="eq-admin"><input type="checkbox" name="garcom"><span><b>Garçom (só a página do garçom)</b><small>Entra direto no mapa de mesas pelo celular: lança pedidos, chama a cozinha e fecha contas. Não vê a gestão.</small></span></label>' : '') +
     '<p class="mail-res" id="eqRes" role="status" aria-live="polite"></p><div class="linha-form"><button type="submit" class="btn prim">Adicionar e gerar a senha</button></div></form></section>' +
     '<section class="card eq-papeis"><h3>O que cada um vê</h3><dl><dt><span class="eq-papel adm">Administrador</span></dt><dd>Tudo: pedidos, clientes, relatórios, configurações, equipe, entregadores e o cardápio do site.</dd>' +
-    '<dt><span class="eq-papel">Equipe</span></dt><dd>Pedidos ao vivo, lista de pedidos, clientes e relatórios. Não muda configurações nem a equipe.</dd></dl>' +
+    '<dt><span class="eq-papel">Equipe</span></dt><dd>Pedidos ao vivo, lista de pedidos, clientes e relatórios. Não muda configurações nem a equipe.</dd>' +
+    (E.modulos.salao || EQ.lista.some((u) => u.papel === 'garcom') ? '<dt><span class="eq-papel garcom">Garçom</span></dt><dd>Só a página do garçom (' + esc(location.origin) + '/garcom): mesas, pedidos da mesa e contas. Não entra na gestão.</dd>' : '') + '</dl>' +
     '<p class="nota">Cada pessoa com o seu usuário: o histórico do pedido mostra quem mudou cada status. Quando alguém sai da pizzaria, use <b>Tirar acesso</b>: a pessoa sai da gestão na hora, em todos os aparelhos.</p></section>' +
     '</div>';
   desenhaEquipe();
@@ -491,7 +494,10 @@ async function cfgEquipe(abas) {
   f.elements.namedItem('nome').addEventListener('input', () => { if (!EQ.loginManual) f.elements.namedItem('login').value = sugereLogin(f.elements.namedItem('nome').value); resultadoEm('#eqRes', '', ''); });
   f.elements.namedItem('login').addEventListener('input', (e) => { EQ.loginManual = !!e.target.value; e.target.value = e.target.value.toLowerCase().replace(/\s+/g, ''); resultadoEm('#eqRes', '', ''); });
   f.addEventListener('submit', adicionaPessoa);
+  // administrador e garçom não combinam: marcar um desmarca o outro
+  f.addEventListener('change', (e) => { const n = e.target.name; if ((n === 'admin' || n === 'garcom') && e.target.checked) { const o = f.elements.namedItem(n === 'admin' ? 'garcom' : 'admin'); if (o) o.checked = false; } });
 }
+const nomePapel = (u) => (u.admin ? 'Administrador' : u.papel === 'garcom' ? 'Garçom' : 'Equipe');
 function sugereLogin(nome) {
   const p = semAcento(nome).replace(/[^a-z0-9 ]/g, ' ').trim().split(/\s+/).filter(Boolean);
   if (!p.length) return '';
@@ -510,9 +516,10 @@ function desenhaEquipe() {
     const selo = !u.ativo ? '<span class="eq-selo off">sem acesso</span>' : u.trocarSenha ? '<span class="eq-selo pend">falta criar a senha</span>' : '';
     return '<li class="eq-item' + (u.ativo ? '' : ' off') + (EQ.destaca === u.id ? ' novo' : '') + '" data-id="' + esc(u.id) + '" style="--i:' + i + '">' +
       '<span class="avatar' + (u.admin ? ' adm' : '') + '">' + esc(iniciais(u.nome)) + '</span>' +
-      '<div class="eq-quem"><b>' + esc(u.nome) + (eu ? ' <small>(você)</small>' : '') + '</b><span><span class="eq-papel' + (u.admin ? ' adm' : '') + '">' + (u.admin ? 'Administrador' : 'Equipe') + '</span> <code>' + esc(u.login) + '</code> · ' + esc(acesso) + '</span>' + selo + '</div>' +
+      '<div class="eq-quem"><b>' + esc(u.nome) + (eu ? ' <small>(você)</small>' : '') + '</b><span><span class="eq-papel' + (u.admin ? ' adm' : u.papel === 'garcom' ? ' garcom' : '') + '">' + nomePapel(u) + '</span> <code>' + esc(u.login) + '</code> · ' + esc(acesso) + '</span>' + selo + '</div>' +
       '<div class="eq-acoes">' + (eu ? '<a class="btn sm" href="#/configuracoes/senha">' + svgCfg('chave') + 'Minha senha</a>' :
-        (u.ativo ? '<button type="button" class="btn sm" data-eq="senha">' + svgCfg('chave') + 'Senha nova</button><button type="button" class="btn sm" data-eq="admin">' + (u.admin ? 'Tirar admin' : 'Tornar admin') + '</button>' : '') +
+        (u.ativo ? '<button type="button" class="btn sm" data-eq="senha">' + svgCfg('chave') + 'Senha nova</button><button type="button" class="btn sm" data-eq="admin">' + (u.admin ? 'Tirar admin' : 'Tornar admin') + '</button>' +
+          (!u.admin && (E.modulos.salao || u.papel === 'garcom') ? '<button type="button" class="btn sm" data-eq="garcom">' + (u.papel === 'garcom' ? 'Tirar de garçom' : 'Tornar garçom') + '</button>' : '') : '') +
         '<button type="button" class="btn sm' + (u.ativo ? ' perigo' : '') + '" data-eq="ativo">' + (u.ativo ? 'Tirar acesso' : 'Devolver acesso') + '</button>' +
         (u.ativo ? '' : '<button type="button" class="link perigo" data-eq="remover">Remover</button>')) + '</div></li>';
   }).join('');
@@ -531,7 +538,8 @@ async function adicionaPessoa(e) {
   if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(login)) { resultadoEm('#eqRes', 'erro', 'Usuário: de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços.'); f.elements.namedItem('login').focus(); return; }
   b.disabled = true; resultadoEm('#eqRes', 'vai', 'Criando…');
   try {
-    const r = await api('POST', '/api/equipe', { nome, login, admin: f.elements.namedItem('admin').checked });
+    const g = f.elements.namedItem('garcom');
+    const r = await api('POST', '/api/equipe', { nome, login, admin: f.elements.namedItem('admin').checked, papel: g && g.checked && !f.elements.namedItem('admin').checked ? 'garcom' : 'equipe' });
     f.reset(); EQ.loginManual = false; resultadoEm('#eqRes', '', '');
     await recarregaEquipe(r.usuario.id);
     mostraSenhaProvisoria(r.usuario, r.senhaProvisoria, true);
@@ -540,8 +548,8 @@ async function adicionaPessoa(e) {
 }
 function mostraSenhaProvisoria(u, senha, nova) {
   const box = $('#eqSenha');
-  const endereco = location.origin + '/gestao';
-  const texto = 'Gestão da ' + nomeLoja() + '\nEndereço: ' + endereco + '\nUsuário: ' + u.login + '\nSenha provisória: ' + senha + '\nNo primeiro acesso, o sistema pede para você criar a sua senha.';
+  const endereco = location.origin + (u.papel === 'garcom' && !u.admin ? '/garcom' : '/gestao');
+  const texto = (u.papel === 'garcom' && !u.admin ? 'Página do garçom da ' : 'Gestão da ') + nomeLoja() + '\nEndereço: ' + endereco + '\nUsuário: ' + u.login + '\nSenha provisória: ' + senha + '\nNo primeiro acesso, o sistema pede para você criar a sua senha.';
   box.hidden = false;
   box.innerHTML = '<div class="eq-senha-topo"><span class="eq-chave" aria-hidden="true">' + svgCfg('chave') + '</span><div><b>' + (nova ? 'Pronto: ' + esc(u.nome) + ' já pode entrar.' : 'Senha nova de ' + esc(u.nome) + '.') + '</b>' +
     '<span>Passe estes dados para a pessoa. A senha aparece só agora e vale só para o primeiro acesso.</span></div></div>' +
@@ -567,6 +575,10 @@ async function acaoEquipe(e) {
   } else if (acao === 'admin') {
     if (u.admin && !confirm('Tirar o acesso de administrador de ' + u.nome + '? A pessoa continua vendo pedidos e relatórios.')) return;
     corpo = { admin: !u.admin }; msg = u.admin ? u.nome + ' agora é da equipe.' : u.nome + ' agora tem acesso de administrador.';
+  } else if (acao === 'garcom') {
+    const vira = u.papel !== 'garcom';
+    if (vira && !confirm(u.nome + ' passa a ver só a página do garçom (mesas e contas) e sai da gestão. Continuar?')) return;
+    corpo = { papel: vira ? 'garcom' : 'equipe' }; msg = vira ? u.nome + ' agora é garçom: entra em ' + location.origin + '/garcom.' : u.nome + ' voltou a ver a gestão (equipe).';
   } else if (acao === 'ativo') {
     if (u.ativo && !confirm('Tirar o acesso de ' + u.nome + '? A pessoa sai da gestão na hora, em todos os aparelhos.')) return;
     corpo = { ativo: !u.ativo }; msg = u.ativo ? u.nome + ' não entra mais na gestão.' : u.nome + ' voltou a ter acesso.';

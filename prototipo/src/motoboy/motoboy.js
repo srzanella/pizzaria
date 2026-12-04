@@ -90,7 +90,9 @@
   };
   const estadoNativo = () => { try { return JSON.parse(NATIVO.estado()); } catch (e) { return null; } };
   function rastreando() { return NATIVO ? !!(estadoNativo() || {}).rastreando : W.watch != null; }
-  function ligaRastreio() { if (NATIVO) { if (!(estadoNativo() || {}).rastreando) NATIVO.iniciarJornada(); } else iniciaWeb(); }
+  // plano da loja sem o app do entregador (rastreio === false no /api/motoboy/eu): o GPS nem liga
+  const semRastreio = () => !!S.eu && S.rastreio === false;
+  function ligaRastreio() { if (semRastreio()) return; if (NATIVO) { if (!(estadoNativo() || {}).rastreando) NATIVO.iniciarJornada(); } else iniciaWeb(); }
   function desligaRastreio() { if (NATIVO) NATIVO.encerrarJornada(); else paraWeb(); }
 
   /* ---------- telas ---------- */
@@ -157,13 +159,14 @@
     $('#rede').hidden = false;
     const antes = S.conhecidas;
     S.eu = j.entregador; S.jornada = j.jornada; S.entregas = j.entregas; S.loja = j.loja; W.intervalo = j.intervalo || W.intervalo;
+    S.rastreio = j.rastreio !== false;
     const ids = new Set(j.entregas.map((x) => x.id));
     if (antes) { const novas = j.entregas.filter((x) => !antes.has(x.id)); if (novas.length) { bip(); toast(novas.length === 1 ? 'Nova entrega: ' + novas[0].codigo + ' · ' + (novas[0].endereco ? novas[0].endereco.bairro : '') : novas.length + ' entregas novas'); } }
     S.conhecidas = ids;
     $('#quem').textContent = j.entregador.nome;
-    // a jornada manda: aberta no servidor → rastreia; fechada → para
+    // a jornada manda: aberta no servidor → rastreia; fechada → para (sem rastreio no plano, para sempre)
     if (S.jornada && !rastreando()) ligaRastreio();
-    if (!S.jornada && rastreando()) desligaRastreio();
+    if ((!S.jornada || semRastreio()) && rastreando()) desligaRastreio();
     desenha();
     conecta();
   }
@@ -205,6 +208,7 @@
   function atualizaInfo() {
     const box = $('#jinfo');
     if (!box) return;
+    if (semRastreio()) { box.innerHTML = '<p style="font-size:13px;opacity:.8">Rastreio ao vivo não incluso no plano da loja</p>'; return; }
     const av = NATIVO ? '' : S.avisoGps || (!window.isSecureContext ? SEM_HTTPS : '');
     const aviso = av ? '<p class="aviso">⚠ ' + esc(av) + '</p>' : ''; // sem role=alert: esta caixa é redesenhada a cada segundo
     if (!S.jornada) { box.innerHTML = '<p>Sua localização só é enviada durante a jornada, e o cliente vê a moto só enquanto o pedido dele está com você na rua.</p>' + (NATIVO ? '' : '<span class="modo web">Navegador: rastreia só com esta tela aberta</span>' + aviso); return; }
@@ -275,7 +279,7 @@
       S.jornada = r.jornada;
       ligaRastreio();
       if (!REDUZ) b.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.06)' }, { transform: 'none' }], { duration: 520, easing: 'ease-out' });
-      toast(S.avisoGps && !NATIVO ? 'Jornada iniciada, mas sem GPS: veja o aviso.' : 'Jornada iniciada. Boa entrega!');
+      toast(S.avisoGps && !NATIVO && !semRastreio() ? 'Jornada iniciada, mas sem GPS: veja o aviso.' : 'Jornada iniciada. Boa entrega!');
       desenha();
     } catch (e) { b.disabled = false; toast(e.message); }
   }
@@ -294,7 +298,7 @@
       try {
         if (!S.jornada) { const r = await api('POST', '/api/motoboy/jornada', { acao: 'iniciar', nativo: !!NATIVO }); S.jornada = r.jornada; ligaRastreio(); }
         await api('POST', '/api/motoboy/entregas/' + b.dataset.id, { acao: 'saiu' });
-        toast(S.avisoGps && !NATIVO ? 'Saída marcada, mas sem GPS o cliente não vê a moto no mapa.' : 'Boa! O cliente já vê você no mapa.');
+        toast(semRastreio() ? 'Saída marcada. Boa entrega!' : S.avisoGps && !NATIVO ? 'Saída marcada, mas sem GPS o cliente não vê a moto no mapa.' : 'Boa! O cliente já vê você no mapa.');
         carrega();
       } catch (er) { b.disabled = false; toast(er.message); }
     }

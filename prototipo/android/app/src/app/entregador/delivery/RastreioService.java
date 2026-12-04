@@ -306,7 +306,7 @@ public class RastreioService extends Service implements LocationListener {
                 .setContentText(texto)
                 .setOngoing(true)
                 .setShowWhen(false)
-                .setColor(0xFF0F4D23)
+                .setColor(0xFFC1121F) // tomate da Forni
                 .setCategory(Notification.CATEGORY_SERVICE)
                 .setContentIntent(abrir)
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_notificacao), "Encerrar jornada", encerrar).build());

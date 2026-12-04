@@ -40,7 +40,24 @@ const ID = /^[A-Za-z0-9_-]{1,60}$/;
 const COR = /^(#[0-9A-Fa-f]{3,8})?$/;
 
 /** Confere a estrutura antes de publicar. Devolve a lista de problemas (vazia = pode publicar). */
-function confere(d) {
+function confere(d) { const a = confereModelo(d); return a.length >= 12 ? a : a.concat(confereSalao(d)).slice(0, 12); }
+// módulo Salão (salao.js): em cada item, onde ele aparece (canal), o preço no salão e o setor que prepara
+const LISTAS_SALAO = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+function confereSalao(d) {
+  const erros = [];
+  if (!d || typeof d !== 'object') return erros;
+  const ok = (v) => v == null || v === '' || (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10000);
+  for (const k of LISTAS_SALAO) for (const x of Array.isArray(d[k]) ? d[k] : []) {
+    if (!x || typeof x !== 'object') continue;
+    const n = '"' + (x.nome || x.id || '?') + '"';
+    if (x.canal != null && !['todos', 'delivery', 'salao'].includes(x.canal)) erros.push(n + ': onde aparece inválido (todos, delivery ou salao)');
+    if (x.setor != null && x.setor !== '' && !['cozinha', 'bar'].includes(x.setor)) erros.push(n + ': setor inválido (cozinha ou bar)');
+    const ps = x.precoSalao;
+    if (ps != null && ps !== '' && (k === 'sabores' ? !(typeof ps === 'object' && ok(ps.g) && ok(ps.b)) : !ok(ps))) erros.push(n + ': preço no salão inválido');
+  }
+  return erros;
+}
+function confereModelo(d) {
   // hamburgueria: outro modelo de cardápio (lanches, adicionais, combos), conferido em cardapio-lanches.js
   if (d && d.tipo === 'hamburgueria') return require('./cardapio-lanches.js').confere(d);
   const erros = [];

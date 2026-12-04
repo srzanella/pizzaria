@@ -111,6 +111,11 @@ marca. Passe ao responsável o endereço da gestão, o usuário e a senha; ele a
 - **Mercado Pago**: Portal → Cobrança → cole o Access Token e a assinatura secreta do webhook (a URL do webhook
   aparece lá). Cada fatura ganha link de pagamento (Pix, boleto, cartão) e a baixa é automática. Sem ele: baixa manual.
 - **Email do SaaS** (faturas): Portal → Cobrança → Email.
+- **Recursos dos planos valem de verdade** (03/12/2026): limite de entregadores, app do entregador (APK e rastreio ao
+  vivo), domínio próprio e painel do grupo. Numa empresa de grupo vale o plano do grupo. Empresa sem plano fica com o
+  mínimo (3 entregadores, sem app, sem domínio, sem painel). O portal mostra uso × limite no detalhe da empresa.
+- **Módulos adicionais** (Salão e Rodízio; veja SALAO.md): Portal → Adicionais. Preço fixo ou por faixa de mesas;
+  entram na fatura numa linha própria a partir do mês seguinte ao fim do teste.
 
 ### Suporte e grupos
 

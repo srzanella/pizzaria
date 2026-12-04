@@ -16,6 +16,21 @@ const crypto = require('crypto');
 
 module.exports = function entregadores(ctx) {
   const { pool, um, todos, transacao, erro, json, jsonZ, lerCorpo, cookies, ipDe, txt, limite, seguro, exigeSessao, publicaEvento, hub, linhaParaPedido, alteraPedido, lerConfig, dadosSite, diaOperacional } = ctx;
+  // limites do plano (recursos.js): quantos entregadores ativos, e se o app Android e o mapa ao vivo estão no plano
+  const plano = () => (ctx.recursos ? ctx.recursos() : { appEntregador: true, maxEntregadores: 999 });
+  const SEM_APP = 'O plano da loja não inclui o app do entregador nem o mapa ao vivo. Use a página do entregador no navegador.';
+  async function confereVaga(id) {
+    // dentro do limite = entre os N primeiros entregadores ativos (por ordem de cadastro); quem passa do limite
+    // depois de uma troca de plano continua cadastrado, mas não pareia nem começa jornada
+    const max = plano().maxEntregadores;
+    const r = await um('SELECT COUNT(*)::int AS antes FROM entregadores WHERE ativo AND id < $1', [id]);
+    if (r.antes >= max) throw erro(403, 'O plano da loja permite ' + max + ' entregador' + (max === 1 ? '' : 'es') + ' ativo' + (max === 1 ? '' : 's') + '. Desative outro entregador ou peça para ampliar o plano.');
+  }
+  async function confereNovoAtivo() {
+    const max = plano().maxEntregadores;
+    const r = await um('SELECT COUNT(*)::int AS n FROM entregadores WHERE ativo');
+    if (r.n >= max) throw erro(403, 'O plano da loja permite ' + max + ' entregador' + (max === 1 ? '' : 'es') + ' ativo' + (max === 1 ? '' : 's') + '. Desative outro entregador ou peça para ampliar o plano.');
+  }
   const COOKIE = 'pp_moto';
   const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
   const rad = (g) => (g * Math.PI) / 180;
@@ -59,7 +74,7 @@ module.exports = function entregadores(ctx) {
   }
   // posição do entregador para o cliente: só com a jornada aberta e sinal recente
   async function motoPublica(entregadorId) {
-    if (!entregadorId) return null;
+    if (!entregadorId || !plano().appEntregador) return null;
     const e = await um('SELECT lat, lng, rumo, velocidade, posicao_em, jornada_id FROM entregadores WHERE id = $1', [entregadorId]);
     if (!e || !e.jornada_id || e.lat == null || !e.posicao_em || Date.now() - Date.parse(e.posicao_em) > 15 * 60e3) return null;
     return { lat: r6(e.lat), lng: r6(e.lng), rumo: e.rumo, vel: e.velocidade, t: Date.parse(e.posicao_em) };
@@ -171,6 +186,7 @@ module.exports = function entregadores(ctx) {
       const e = await um("UPDATE entregadores SET token_hash = $2, pareamento_hash = NULL, pareamento_expira = NULL, pareado_em = now(), aparelho = $3 WHERE pareamento_hash = $1 AND pareamento_expira > now() AND ativo RETURNING *",
         [hash('par:' + cod), hash(token), txt(b.aparelho, 80)]);
       if (!e) throw erro(400, 'Código errado ou vencido. Peça um novo na gestão.');
+      try { await confereVaga(e.id); } catch (er) { await pool.query('UPDATE entregadores SET token_hash = NULL WHERE id = $1', [e.id]); throw er; }
       publicaEvento({ k: 'ent', id: e.id });
       return json(res, 200, { token, entregador: { id: e.id, nome: e.nome } }, { 'Set-Cookie': COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 400 * 86400 + (seguro(req) ? '; Secure' : '') });
     }
@@ -182,7 +198,7 @@ module.exports = function entregadores(ctx) {
       const cfg = dadosSite().config || {};
       return json(res, 200, {
         entregador: { id: e.id, nome: e.nome }, jornada: j ? { id: j.id, inicio: j.inicio, km: Math.round(j.km * 10) / 10 } : null,
-        entregas: await entregasDe(e.id), intervalo: await intervaloIdeal(e.id),
+        entregas: await entregasDe(e.id), intervalo: await intervaloIdeal(e.id), rastreio: !!plano().appEntregador,
         loja: { nome: cfg.nome || 'Pizzaria', endereco: cfg.endereco || '', whatsapp: cfg.whatsapp || '', geo: await lerConfig('lojaGeo', null) }
       });
     }
@@ -190,6 +206,7 @@ module.exports = function entregadores(ctx) {
       const e = await exigeEntregador(req);
       const b = await lerCorpo(req, 1024);
       if (b.acao !== 'iniciar' && b.acao !== 'encerrar') throw erro(400, 'ação inválida');
+      if (b.acao === 'iniciar') { if (b.nativo && !plano().appEntregador) throw erro(403, SEM_APP); await confereVaga(e.id); }
       await mudaJornada(e, b.acao, b.nativo);
       const at = await um('SELECT j.id, j.inicio, j.km FROM entregadores e JOIN jornadas j ON j.id = e.jornada_id WHERE e.id = $1', [e.id]);
       return json(res, 200, { jornada: at ? { id: at.id, inicio: at.inicio, km: Math.round(at.km * 10) / 10 } : null });
@@ -197,6 +214,8 @@ module.exports = function entregadores(ctx) {
     if (m === 'POST' && p === '/api/motoboy/posicao') {
       const e = await exigeEntregador(req);
       const b = await lerCorpo(req, 256 * 1024);
+      // mapa ao vivo fora do plano: a posição não é guardada (a página para de mandar ao ver "rastreio: false")
+      if (!plano().appEntregador) return json(res, 200, { ok: true, rastreio: false, recebidos: 0 });
       return json(res, 200, await recebePosicoes(e, b));
     }
     mt = p.match(/^\/api\/motoboy\/entregas\/(\d+)$/);
@@ -237,9 +256,11 @@ module.exports = function entregadores(ctx) {
         FROM entregadores e LEFT JOIN jornadas j ON j.id = e.jornada_id ORDER BY e.ativo DESC, (e.jornada_id IS NOT NULL) DESC, e.nome`, [diaOperacional()]);
       const ids = l.map((x) => x.id);
       const ents = ids.length ? (await todos("SELECT * FROM pedidos WHERE entregador_id = ANY($1) AND status = ANY($2) AND criado_em > now() - interval '18 hours' ORDER BY criado_em", [ids, ABERTOS])).map(linhaParaPedido) : [];
+      const pl = plano();
       return jsonZ(req, res, 200, {
         enderecoApp: enderecoApp(),
-        app: hub.apk(),
+        app: pl.appEntregador ? hub.apk() : null,
+        limites: { maxEntregadores: pl.maxEntregadores, ativos: l.filter((x) => x.ativo).length, appEntregador: !!pl.appEntregador },
         entregadores: l.map((x) => Object.assign(visaoEntregador(x), {
           hoje: { entregas: x.entregas_hoje, km: Math.round(x.km_hoje * 10) / 10 },
           entregas: ents.filter((p) => p.entregadorId === x.id).map((p) => ({ id: p.id, codigo: p.codigo, status: p.status, nome: (p.cliente && p.cliente.nome) || '', bairro: (p.endereco && p.endereco.bairro) || '', geo: p.geo || null }))
@@ -251,6 +272,7 @@ module.exports = function entregadores(ctx) {
       const b = await lerCorpo(req, 2048);
       const nome = txt(b.nome, 60);
       if (nome.length < 2) throw erro(400, 'Informe o nome do entregador.');
+      await confereNovoAtivo();
       const e = await um('INSERT INTO entregadores (nome, fone) VALUES ($1, $2) RETURNING *', [nome, txt(b.fone, 30)]);
       publicaEvento({ k: 'ent', id: e.id });
       return json(res, 201, visaoEntregador(e));
@@ -266,6 +288,7 @@ module.exports = function entregadores(ctx) {
         const nome = b.nome !== undefined ? txt(b.nome, 60) : e.nome;
         if (nome.length < 2) throw erro(400, 'Informe o nome do entregador.');
         const ativo = b.ativo !== undefined ? !!b.ativo : e.ativo;
+        if (ativo && !e.ativo) await confereNovoAtivo();
         if (!ativo && e.jornada_id) await mudaJornada(e, 'encerrar');
         e = await um('UPDATE entregadores SET nome = $2, fone = $3, ativo = $4, token_hash = CASE WHEN $4 THEN token_hash END WHERE id = $1 RETURNING *', [id, nome, b.fone !== undefined ? txt(b.fone, 30) : e.fone, ativo]);
         publicaEvento({ k: 'ent', id });
@@ -273,6 +296,7 @@ module.exports = function entregadores(ctx) {
       }
       if (acao === 'parear' && m === 'POST') {
         if (!e.ativo) throw erro(409, 'Reative o entregador antes de parear.');
+        await confereVaga(e.id);
         let cod, h;
         for (let i = 0; i < 20; i++) {
           cod = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); h = hash('par:' + cod);

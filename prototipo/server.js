@@ -38,12 +38,15 @@ const PORTA = +process.env.PORT || 5180;
 const PORTA_PUBLICA = +process.env.PORTA_PUBLICA || PORTA;
 const DIR_DADOS = path.resolve(process.env.DADOS || path.join(__dirname, 'dados'));
 const DIST = path.dirname(path.resolve(process.env.PAGINA || path.join(__dirname, 'dist', 'index.html')));
+// marca Forni do build (dist/forni, servida em /_forni/<nome>.<hash>.svg|png|ico): forni.js
+const forni = require('./forni.js').servidor(DIST);
 const PAG = {
   pizzaria: path.join(DIST, 'index.html'), hamburgueria: path.join(DIST, 'lanches.html'), gestao: path.join(DIST, 'gestao.html'),
-  motoboy: path.join(DIST, 'motoboy.html'), apk: path.join(DIST, 'entregador.apk'), portal: path.join(DIST, 'portal.html'), grupo: path.join(DIST, 'grupo.html')
+  motoboy: path.join(DIST, 'motoboy.html'), apk: path.join(DIST, 'entregador.apk'), portal: path.join(DIST, 'portal.html'), grupo: path.join(DIST, 'grupo.html'),
+  garcom: path.join(DIST, 'garcom.html')
 };
 const DOMINIO_BASE = String(process.env.DOMINIO_BASE || 'localhost').toLowerCase().replace(/^\.+|\.+$/g, '');
-const PRODUTO = String(process.env.PRODUTO_NOME || 'Delivery').trim();
+const PRODUTO = String(process.env.PRODUTO_NOME || 'Forni').trim();
 const CANAL = 'saas_eventos';
 const BASE_URL = process.env.DATABASE_URL || (process.env.POSTGRES_PASSWORD ? 'postgres://pizzaria:' + encodeURIComponent(process.env.POSTGRES_PASSWORD) + '@127.0.0.1:5433/pizzaria' : '');
 if (!BASE_URL) { console.error('Defina DATABASE_URL (ou POSTGRES_PASSWORD no .env) para conectar ao PostgreSQL.'); process.exit(1); }
@@ -53,6 +56,8 @@ const CONTROLE_URL = process.env.CONTROLE_URL || comBanco(BASE_URL, 'saas');
 const SEGREDO = process.env.CHAVE_SEGREDOS || BASE_URL;
 const temas = criaTemas(path.join(DIST, 'temas')); // templates do site (catálogo, seções, CSS)
 const portalOrigem = () => (DOMINIO_BASE === 'localhost' ? 'http://admin.localhost' + (PORTA_PUBLICA !== 80 ? ':' + PORTA_PUBLICA : '') : 'https://admin.' + DOMINIO_BASE);
+// página do produto (conheca.DOMINIO_BASE): o selo "Feito com Forni" no rodapé dos sites das lojas aponta para ela
+const produtoOrigem = () => (DOMINIO_BASE === 'localhost' ? 'http://conheca.localhost' + (PORTA_PUBLICA !== 80 ? ':' + PORTA_PUBLICA : '') : 'https://conheca.' + DOMINIO_BASE);
 
 /* ---------------- banco ---------------- */
 types.setTypeParser(1082, (v) => v); // date → 'AAAA-MM-DD'
@@ -129,12 +134,14 @@ const enderecos = require('./enderecos.js')({ um, todos, json, erro, limite, ipD
 const bancoUrlDe = (e) => e.banco_url || comBanco(BASE_URL, e.banco);
 function novaInstancia(e, adminInicial) {
   const L = {
-    slug: e.slug, temas, portalOrigem, bancoUrl: bancoUrlDe(e), poolMax: +process.env.PG_POOL || 5, enderecos, segredo: SEGREDO, dirDados: DIR_DADOS, legado: !!e.legado, adminInicial, produto: PRODUTO,
-    paginas: { get site() { return (saas.empresa(e.id) || e).tipo === 'hamburgueria' ? PAG.hamburgueria : PAG.pizzaria; }, gestao: PAG.gestao, motoboy: PAG.motoboy, apk: PAG.apk },
+    slug: e.slug, temas, portalOrigem, produtoOrigem, bancoUrl: bancoUrlDe(e), poolMax: +process.env.PG_POOL || 5, enderecos, segredo: SEGREDO, dirDados: DIR_DADOS, legado: !!e.legado, adminInicial, produto: PRODUTO,
+    paginas: { get site() { return (saas.empresa(e.id) || e).tipo === 'hamburgueria' ? PAG.hamburgueria : PAG.pizzaria; }, gestao: PAG.gestao, motoboy: PAG.motoboy, apk: PAG.apk, garcom: PAG.garcom },
     // endereço público dos links (acompanhamento, QR do entregador). A empresa legada sem SITE_URL nem domínio próprio
     // (Docker local) devolve vazio: vale o endereço que o navegador usou (ex.: o IP da rede, para o celular abrir)
     siteUrl: () => { const x = saas.empresa(e.id) || e; return x.legado && !(legada && legada.siteUrl) && !(x.dominios || []).some((d) => d.principal) ? '' : saas.siteUrlDe(x); },
     publica: (obj) => publicaControle(Object.assign({}, obj, { e: e.id })), // "e" é sempre a empresa (nada do aviso o sobrescreve)
+    // recursos e limites do plano e dos módulos adicionais, sempre atuais (o portal muda e a loja confere na hora)
+    recursos: () => saas.recursosDe(saas.empresa(e.id) || e),
     versaoEmpresa: () => saas.versao()
   };
   Object.defineProperty(L, 'empresa', { get: () => saas.empresa(e.id) || e }); // nome e situação sempre atuais
@@ -178,7 +185,8 @@ const gerLojas = {
       inst.um('SELECT COUNT(*) FILTER (WHERE ativo) AS ativos FROM equipe'),
       um('SELECT pg_database_size($1) AS bytes', [bancoDe(bancoUrlDe(e))]).catch(() => null)
     ]);
-    return { pedidos: ped.pedidos, pedidos30: ped.pedidos30, ultimoPedido: ped.ultimo, equipe: eq.ativos, cardapioVersao: inst.cardapio.versao(), bancoMB: tam ? Math.round(tam.bytes / 1048576 * 10) / 10 : null, aberta: true };
+    const uso = await inst.uso().catch(() => null);
+    return { pedidos: ped.pedidos, pedidos30: ped.pedidos30, ultimoPedido: ped.ultimo, equipe: eq.ativos, cardapioVersao: inst.cardapio.versao(), bancoMB: tam ? Math.round(tam.bytes / 1048576 * 10) / 10 : null, aberta: true, uso };
   }
 };
 
@@ -190,13 +198,13 @@ for (const t of ['pizzaria', 'hamburgueria']) modelos[t] = () => { const f = pat
 let legada = null;
 const saas = criaSaas({
   pool, um, todos, erro, json, jsonZ, lerCorpo, cookies, ipDe, txt, seguro, limite, enviaArquivo,
-  paginas: PAG, dominioBase: DOMINIO_BASE, produto: PRODUTO, portaPublica: PORTA_PUBLICA, dirDados: DIR_DADOS, segredo: SEGREDO,
+  paginas: PAG, dominioBase: DOMINIO_BASE, produto: PRODUTO, portaPublica: PORTA_PUBLICA, dirDados: DIR_DADOS, segredo: SEGREDO, forni,
   lojas: gerLojas, publica: publicaControle, modelos, temas, get legada() { return legada; }, get vitrine() { return vitrine; }
 });
 // página do produto (conheca.DOMINIO_BASE), empresas vitrine (/_vitrine, /_demo) e o simulador ao vivo: vitrine.js
 const vitrine = require('./vitrine.js')({
   pool, um, todos, erro, json, lerCorpo, cookies, ipDe, seguro, limite, paginaSimples, saas, temas, obtemLoja,
-  publica: publicaControle, dist: DIST, dominioBase: DOMINIO_BASE, portaPublica: PORTA_PUBLICA
+  publica: publicaControle, dist: DIST, dominioBase: DOMINIO_BASE, portaPublica: PORTA_PUBLICA, forni
 });
 
 /* ---------------- avisos ao vivo: um LISTEN no banco de controle ---------------- */
@@ -258,6 +266,7 @@ async function rota(req, res) {
   if (p === '/_saude') { try { await um('SELECT 1'); return json(res, 200, { ok: true }); } catch (e) { return json(res, 503, { ok: false }); } }
   // logos do build (dist/marca): o nome tem o hash do conteúdo, então o cache é de 1 ano
   if (p.startsWith('/_marca/') && (m === 'GET' || m === 'HEAD')) return enviaMarca(req, res, p.slice(8));
+  if (p.startsWith('/_forni/') && (m === 'GET' || m === 'HEAD')) { if (!forni.envia(req, res, p.slice(8))) paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.'); return; }
   const dest = saas.destinoDoHost(hostDe(req));
   if (dest.tipo === 'portal') return saas.rotaPortal(req, res, url);
   if (dest.tipo === 'grupo') return saas.rotaGrupo(req, res, url);
@@ -298,6 +307,14 @@ async function rota(req, res) {
       return paginaSimples(res, 503, (loja.marcaAtual().nome || c.nome || e.nome), 'O site de pedidos está temporariamente indisponível. Você ainda pode falar com a loja pelo WhatsApp.', zap ? '<a class="btn" href="https://wa.me/55' + zap + '">Chamar no WhatsApp</a>' : '');
     }
     if (p.startsWith('/api/') && m !== 'GET' && m !== 'HEAD' && !LIBERADAS_SUSPENSA.has(p)) throw erro(423, 'Loja suspensa: a gestão está só para leitura até a assinatura ser regularizada.');
+  }
+  // "Quero ativar" um módulo adicional (Salão, Rodízio): só o administrador da loja; o portal recebe o pedido
+  const mAd = p.match(/^\/api\/assinatura\/adicionais\/([a-z]+)$/);
+  if (mAd && m === 'POST') {
+    const s = await loja.exigeAdmin(req);
+    if (String(s.usuario).includes(':')) throw erro(403, 'Quem pede o módulo é o administrador da loja (entre com o usuário dela).');
+    const b = await lerCorpo(req, 4096);
+    return json(res, 200, { estado: await saas.pedeAdicional(e, mAd[1], b, s.nome), assinatura: await saas.assinatura(saas.empresa(e.id)) });
   }
   return loja.rota(req, res);
 }

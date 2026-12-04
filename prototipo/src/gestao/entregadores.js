@@ -4,14 +4,19 @@ NAV[0][1].splice(1, 0, ['entregadores', 'Entregadores']);
 TITULOS.entregadores = 'Entregadores ao vivo';
 ICO.entregadores = ICO.moto;
 
-const ENT = { mapa: null, marcas: new Map(), rastros: new Map(), destinos: [], loja: null, raf: new Map(), primeiro: true, app: null, enderecoApp: null, relogio: null };
+const ENT = { mapa: null, marcas: new Map(), rastros: new Map(), destinos: [], loja: null, raf: new Map(), primeiro: true, app: null, enderecoApp: null, relogio: null, limites: null };
 E.entregadores = [];
 async function carregaEntregadores() {
   const j = await api('GET', '/api/entregadores');
   E.entregadores = j.entregadores;
-  ENT.app = j.app; ENT.enderecoApp = j.enderecoApp;
+  // limites do plano: { maxEntregadores, ativos, appEntregador }; sem o app no plano, app vem null e não há rastreio
+  ENT.app = j.app; ENT.enderecoApp = j.enderecoApp; ENT.limites = j.limites || null;
   return j;
 }
+const semAppNoPlano = () => !!(ENT.limites && ENT.limites.appEntregador === false);
+// no limite do plano: não cadastra nem reativa entregador
+const noLimiteEnt = () => { const l = ENT.limites; return !!(l && l.maxEntregadores != null && E.entregadores.filter((x) => x.ativo).length >= l.maxEntregadores); };
+const TXT_LIMITE_ENT = () => 'O plano da loja permite ' + num(ENT.limites.maxEntregadores) + ' entregador' + (ENT.limites.maxEntregadores === 1 ? '' : 'es') + ' ativo' + (ENT.limites.maxEntregadores === 1 ? '' : 's') + '. Desative alguém ou peça um plano maior em Configurações → Assinatura e módulos.';
 const entregadorPorId = (id) => E.entregadores.find((x) => x.id === id);
 const radG = (g) => (g * Math.PI) / 180;
 function metrosEntre(a, b) { const dLat = radG(b.lat - a.lat), dLng = radG(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(radG(a.lat)) * Math.cos(radG(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * 6371000 * Math.asin(Math.sqrt(h)); }
@@ -162,10 +167,10 @@ PAGINAS.entregadores = async () => {
   const c = $('#conteudo');
   c.innerHTML = '<div class="pg-w ent"><div class="tiles" id="entTiles"></div><div class="ent-grade"><section class="card ent-mapa-card"><div class="ent-mapa" id="entMapa"></div>' +
     '<p class="nota ent-leg"><span class="lg l-on"></span>em jornada <span class="lg l-fraco"></span>sem sinal há mais de 3 min <span class="lg l-dest"></span>cliente com pedido na rua · o traço azul é o caminho da jornada</p></section>' +
-    '<section class="ent-lista"><div class="ent-lista-topo"><h3>Equipe de entrega</h3><button type="button" class="btn prim sm" id="entNovo">+ Cadastrar</button></div><form class="card ent-form" id="entForm" hidden><label class="rot">Nome<input class="campo" id="entNome" maxlength="60" required></label><label class="rot">Celular<input class="campo" id="entFone" maxlength="30" inputmode="tel"></label><div class="linha-form"><button class="btn prim sm" type="submit">Salvar</button><button class="btn sm" type="button" id="entCancela">Cancelar</button></div></form><div id="entCartoes"></div></section></div>' +
+    '<section class="ent-lista"><div class="ent-lista-topo"><div><h3>Equipe de entrega</h3><p class="nota" id="entLimite"></p></div><button type="button" class="btn prim sm" id="entNovo">+ Cadastrar</button></div><form class="card ent-form" id="entForm" hidden><label class="rot">Nome<input class="campo" id="entNome" maxlength="60" required></label><label class="rot">Celular<input class="campo" id="entFone" maxlength="30" inputmode="tel"></label><div class="linha-form"><button class="btn prim sm" type="submit">Salvar</button><button class="btn sm" type="button" id="entCancela">Cancelar</button></div></form><div id="entCartoes"></div></section></div>' +
     '<section class="card ent-app" id="entApp"></section></div>';
   const w = c.firstElementChild;
-  $('#entNovo').addEventListener('click', () => { $('#entForm').hidden = false; $('#entNome').focus(); });
+  $('#entNovo').addEventListener('click', () => { if (noLimiteEnt()) { toast(TXT_LIMITE_ENT()); return; } $('#entForm').hidden = false; $('#entNome').focus(); });
   $('#entCancela').addEventListener('click', () => { $('#entForm').hidden = true; });
   $('#entForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -211,11 +216,16 @@ function desenhaEntregadores() {
   if (!box) return;
   const l = E.entregadores;
   const on = l.filter((x) => x.emJornada), rua = l.reduce((s, x) => s + (x.entregas || []).filter((p) => p.status === 'saiu').length, 0);
+  // "N de M entregadores do plano" e o botão de cadastrar travado no limite
+  const lim = ENT.limites, cheio = noLimiteEnt(), bn0 = $('#entNovo'), li = $('#entLimite');
+  if (bn0) { bn0.disabled = cheio; bn0.title = cheio ? TXT_LIMITE_ENT() : ''; }
+  if (li) li.innerHTML = lim && lim.maxEntregadores != null ? '<b>' + num(l.filter((x) => x.ativo).length) + ' de ' + num(lim.maxEntregadores) + '</b> entregadores do plano' + (cheio ? ' · <span class="ruim">limite atingido</span> <a class="link" href="#/configuracoes/assinatura">ver o plano</a>' : '') : '';
+  if (cheio && $('#entForm')) $('#entForm').hidden = true;
   $('#entTiles').innerHTML = tile({ rotulo: 'Em jornada agora', valor: num(on.length), sub: 'de ' + num(l.filter((x) => x.ativo).length) + ' entregadores ativos', heroi: true }) +
     tile({ rotulo: 'Pedidos na rua', valor: num(rua), sub: 'clientes acompanhando a moto no mapa' }) +
     tile({ rotulo: 'Entregas hoje', valor: num(l.reduce((s, x) => s + (x.hoje ? x.hoje.entregas : 0), 0)), sub: 'marcadas como entregues' }) +
     tile({ rotulo: 'Km rodados hoje', valor: num(l.reduce((s, x) => s + (x.hoje ? x.hoje.km : 0), 0), 1), sub: 'somando as jornadas do dia' });
-  box.innerHTML = l.length ? l.map(htmlCartaoEnt).join('') : vazio({ arte: 'moto', compacto: true, titulo: 'Nenhum entregador ainda', texto: 'Cadastre quem faz as entregas. Cada um instala o app no celular e, durante a jornada, aparece aqui no mapa, e o cliente acompanha a moto.', acoes: '<button type="button" class="btn sm prim" data-ent-novo>+ Cadastrar entregador</button>' });
+  box.innerHTML = l.length ? l.map(htmlCartaoEnt).join('') : vazio({ arte: 'moto', compacto: true, titulo: 'Nenhum entregador ainda', texto: semAppNoPlano() ? 'Cadastre quem faz as entregas. Cada um abre a página do entregador no celular para ver as entregas e marcar a saída e a entrega.' : 'Cadastre quem faz as entregas. Cada um instala o app no celular e, durante a jornada, aparece aqui no mapa, e o cliente acompanha a moto.', acoes: '<button type="button" class="btn sm prim" data-ent-novo>+ Cadastrar entregador</button>' });
   const bn = box.querySelector('[data-ent-novo]'); if (bn) bn.addEventListener('click', () => { const b = $('#entNovo'); if (b) b.click(); });
   desenhaApp();
   if (ENT.mapa) desenhaCamadas();
@@ -225,6 +235,14 @@ function desenhaApp() {
   const box = $('#entApp');
   if (!box) return;
   const u = urlApp(), local = /^(localhost|127\.)/.test(new URL(u.base).hostname);
+  // plano sem o app: o entregador usa a página /motoboy, sem rastreio ao vivo (a posição não é enviada nem guardada)
+  if (semAppNoPlano()) {
+    box.innerHTML = '<div class="ent-app-txt"><h3>Página do entregador</h3><p class="nota">O <b>app Android</b> e o <b>rastreio ao vivo</b> (a moto no mapa, para a loja e para o cliente) não estão no plano da loja. O entregador usa a página no navegador do celular para ver as entregas e marcar a saída e a entrega, sem mandar a posição.</p>' +
+      '<p><a class="btn" href="/motoboy" target="_blank" rel="noopener">Abrir a página do entregador</a> <a class="btn sm" href="#/configuracoes/assinatura">Ver o plano</a></p><p class="nota">Endereço para o celular: <b>' + esc(u.web) + '</b>' + (local ? ' · <span class="ruim">este endereço só funciona neste computador; abra a gestão pelo IP da rede ou defina ENDERECO_REDE</span>' : '') + '</p></div>' +
+      '<div class="ent-qr" id="entQr" aria-label="QR code para abrir a página do entregador"></div>';
+    qrEm($('#entQr'), u.web, 'Aponte a câmera do celular para abrir a página');
+    return;
+  }
   box.innerHTML = '<div class="ent-app-txt"><h3>App do entregador</h3><p class="nota">Android: o app segue mandando a posição com a tela desligada e com o Waze ou o Maps abertos. iPhone: use a página no navegador (rastreia só com a tela ligada).</p>' +
     (ENT.app ? '<p><a class="btn prim" href="/motoboy/app.apk">' + icone('baixar') + 'Baixar o app (' + num(ENT.app.tamanho / 1024) + ' KB)</a> <a class="btn" href="/motoboy" target="_blank" rel="noopener">Abrir a versão web</a></p><p class="nota">Endereço para o celular: <b>' + esc(u.base) + '</b>' + (local ? ' · <span class="ruim">este endereço só funciona neste computador; abra a gestão pelo IP da rede (ex.: http://192.168.x.x:8090) ou defina ENDERECO_REDE</span>' : '') + '</p>'
       : '<p class="alerta">O instalador do app ainda não foi gerado. Rode <code>node android/gerar-apk.js</code> e reconstrua o container.</p><p><a class="btn" href="/motoboy" target="_blank" rel="noopener">Abrir a versão web</a></p>') + '</div>' +
@@ -232,10 +250,15 @@ function desenhaApp() {
   if (ENT.app) qrEm($('#entQr'), u.apk, 'Aponte a câmera do celular para baixar o app');
 }
 let qrP = null;
+// gerador de QR (carregado uma vez, sob demanda); também usado pelo Salão (QR das mesas, salao.js)
+function carregaQr() {
+  if (!qrP) qrP = new Promise((ok, falha) => { if (window.qrcode) return ok(); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = () => { qrP = null; falha(new Error('O gerador de QR Code não carregou (sem internet?).')); }; document.head.appendChild(s); });
+  return qrP;
+}
+async function qrSvg(texto, margem) { await carregaQr(); const q = window.qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 4, margin: margem == null ? 2 : margem, scalable: true }); }
 function qrEm(box, texto, legenda) {
   if (!box) return;
-  if (!qrP) qrP = new Promise((ok, falha) => { if (window.qrcode) return ok(); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; s.onload = ok; s.onerror = () => { qrP = null; falha(); }; document.head.appendChild(s); });
-  qrP.then(() => { const q = window.qrcode(0, 'M'); q.addData(texto); q.make(); box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) + (legenda ? '<small>' + esc(legenda) + '</small>' : ''); }).catch(() => { box.innerHTML = '<small>' + esc(texto) + '</small>'; });
+  qrSvg(texto).then((svg) => { box.innerHTML = svg + (legenda ? '<small>' + esc(legenda) + '</small>' : ''); }).catch(() => { box.innerHTML = '<small>' + esc(texto) + '</small>'; });
 }
 
 /* ---------- gaveta do entregador: pareamento e edição ---------- */
@@ -259,12 +282,15 @@ async function abreEntregador(id, parear) {
     const local = /^(localhost|127\.|\[::1\])/.test(new URL(u.base).hostname);
     g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">Parear o celular de ' + esc(primeiroNome(x.nome)) + '</span></div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
       '<div class="gav-corpo par"><ol class="par-passos">' +
-      (ENT.app ? '<li><b>Instale o app "Entregador" no celular dele</b><span>Se ainda não tem: aponte a câmera para este QR (Android 8 ou mais novo). Se o celular pedir, permita instalar apps desta fonte.</span><div class="ent-qr" id="parQrApp"></div></li>' : '') +
+      (semAppNoPlano() ? '<li><b>No celular dele, aponte a câmera para este QR</b><div class="ent-qr" id="parQr"></div><span>Abre a página do entregador já pareada. Sem câmera? Abra <b>' + esc(u.web) + '</b> e digite o código</span>' +
+        '<div class="par-codigo" aria-label="Código de pareamento">' + r.codigo.split('').map((d, i) => '<span style="--i:' + i + '">' + d + '</span>').join('') + '</div><span class="par-vale" id="parVale"></span>' +
+        (local ? '<span class="ruim">Este endereço só funciona neste computador: abra a gestão pelo endereço da loja (ou pelo IP da rede) ou defina ENDERECO_REDE.</span>' : '') + '</li><li><b>Pronto</b><span>O plano da loja não inclui o rastreio ao vivo: a página mostra as entregas, sem mandar a posição.</span></li></ol><div class="par-ok" id="parOk" hidden></div></div>' : '') +
+      (semAppNoPlano() ? '' : (ENT.app ? '<li><b>Instale o app "Entregador" no celular dele</b><span>Se ainda não tem: aponte a câmera para este QR (Android 8 ou mais novo). Se o celular pedir, permita instalar apps desta fonte.</span><div class="ent-qr" id="parQrApp"></div></li>' : '') +
       '<li><b>No app, toque em "Ler o QR Code" e aponte para este</b><div class="ent-qr" id="parQr"></div><span>Sem câmera? Toque em "Digitar o endereço e o código": endereço <b>' + esc(u.base.replace(/^https?:\/\//, '')) + '</b> e o código</span>' +
       '<div class="par-codigo" aria-label="Código de pareamento">' + r.codigo.split('').map((d, i) => '<span style="--i:' + i + '">' + d + '</span>').join('') + '</div><span class="par-vale" id="parVale"></span>' +
       (local ? '<span class="ruim">Este endereço só funciona neste computador: abra a gestão pelo endereço da loja (ou pelo IP da rede, ex.: http://192.168.x.x:8090) ou defina ENDERECO_REDE.</span>' : '') + '</li>' +
       '<li><b>Pronto</b><span>Ao iniciar a jornada, o celular manda a posição até ela terminar. O cliente vê a moto só enquanto o pedido dele está na rua.</span></li></ol>' +
-      '<p class="nota">Sem Android (iPhone)? Leia o QR do passo ' + (ENT.app ? '2' : '1') + ' com a câmera: abre a versão no navegador, já pareada (rastreia só com a tela ligada). Ou abra <b>' + esc(u.web) + '</b> e digite o código.</p><div class="par-ok" id="parOk" hidden></div></div>';
+      '<p class="nota">Sem Android (iPhone)? Leia o QR do passo ' + (ENT.app ? '2' : '1') + ' com a câmera: abre a versão no navegador, já pareada (rastreia só com a tela ligada). Ou abra <b>' + esc(u.web) + '</b> e digite o código.</p><div class="par-ok" id="parOk" hidden></div></div>');
     if (ENT.app) qrEm($('#parQrApp'), u.apk);
     qrEm($('#parQr'), qrPar);
     const tic = () => { const v = $('#parVale'); if (!v) return clearInterval(t); const s = Math.max(0, Math.round((fim - Date.now()) / 1000)); v.textContent = s ? 'vale por mais ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : 'venceu: feche e gere outro'; if (!s) clearInterval(t); };
@@ -273,7 +299,7 @@ async function abreEntregador(id, parear) {
   }
   g.innerHTML = '<header class="gav-topo"><div class="cli-topo"><span class="avatar lg">' + esc(iniciais(x.nome)) + '</span><div><span class="gav-cod">' + esc(x.nome) + '</span><span class="st">' + esc(estadoEnt(x)[1]) + '</span></div></div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
     '<div class="gav-corpo"><form class="bloco form" id="entEdita"><h4>Cadastro</h4><label class="rot">Nome<input class="campo" name="nome" value="' + esc(x.nome) + '" maxlength="60" required></label><label class="rot">Celular<input class="campo" name="fone" value="' + esc(x.fone) + '" maxlength="30"></label>' +
-    '<label class="check"><input type="checkbox" name="ativo"' + (x.ativo ? ' checked' : '') + '> Ativo (desativar encerra a jornada e tira o acesso do celular)</label><div class="linha-form"><button class="btn prim" type="submit">Salvar</button></div></form>' +
+    '<label class="check"><input type="checkbox" name="ativo"' + (x.ativo ? ' checked' : '') + (!x.ativo && noLimiteEnt() ? ' disabled' : '') + '> Ativo (desativar encerra a jornada e tira o acesso do celular)</label>' + (!x.ativo && noLimiteEnt() ? '<p class="nota ruim">Não dá para reativar: ' + esc(TXT_LIMITE_ENT()) + '</p>' : '') + '<div class="linha-form"><button class="btn prim" type="submit">Salvar</button></div></form>' +
     '<section class="bloco"><h4>Celular</h4>' + (x.pareado ? '<p>Pareado' + (x.aparelho ? ': ' + esc(x.aparelho) : '') + (x.pareadoEm ? ' em ' + esc(dataBR(String(x.pareadoEm).slice(0, 10))) : '') + '.</p><div class="linha-form"><button type="button" class="btn" id="entTroca">Parear outro celular</button><button type="button" class="btn perigo" id="entDespareia">Tirar o acesso deste celular</button></div>'
       : '<p>Nenhum celular pareado.</p><button type="button" class="btn prim" id="entTroca">Parear celular</button>') + '</section></div>';
   $('#entEdita').addEventListener('submit', async (e) => {

@@ -17,6 +17,9 @@
   }
   const toast = (msg) => { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3200); };
   const S = { eu: null, grupo: null, produto: '', hoje: '', per: 'hoje' };
+  // logos da Forni (o build põe no bloco forni-marca: forni.js); sem o bloco, vale o nome em texto
+  const FORNI = (() => { try { return JSON.parse(document.getElementById('forni-marca').textContent); } catch (e) { return {}; } })();
+  const logoForni = (classe) => (FORNI.claro ? '<span class="pt-logo' + (classe ? ' ' + classe : '') + '">' + FORNI.claro + '</span>' : '<div class="pt-logo' + (classe ? ' ' + classe : '') + '">' + esc(S.produto || 'Portal') + '</div>');
   const PERIODOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['7d', '7 dias'], ['30d', '30 dias'], ['mes', 'Este mês']];
   const intervalo = (id) => {
     const h = S.hoje;
@@ -28,7 +31,7 @@
   };
 
   function telaLogin(msg) {
-    $('#raiz').innerHTML = '<main class="login"><form class="login-card" id="fLogin"><div class="pt-logo">' + esc(S.produto) + '</div><h1>Painel do grupo</h1><p>Todas as suas lojas num lugar só.</p>' +
+    $('#raiz').innerHTML = '<main class="login"><form class="login-card" id="fLogin">' + logoForni() + '<h1>Painel do grupo</h1><p>Todas as suas lojas num lugar só.</p>' +
       '<label>Usuário<input id="lUser" autocomplete="username" required></label><label>Senha<input id="lPass" type="password" autocomplete="current-password" required></label>' +
       '<p class="erro" id="lErro" role="alert">' + esc(msg || '') + '</p><button class="btn prim grande" type="submit">Entrar</button></form></main>';
     $('#fLogin').addEventListener('submit', async (e) => {
@@ -46,7 +49,7 @@
     });
   }
   function monta() {
-    $('#raiz').innerHTML = '<div class="gp"><header class="topo gp-topo"><div><span class="pt-logo sm">' + esc(S.produto) + '</span><h1>' + esc(S.grupo.nome) + '</h1></div><div class="topo-acoes"><span class="usuario-nome">' + esc(S.eu.nome) + '</span><button class="btn sm" id="sair">Sair</button></div></header>' +
+    $('#raiz').innerHTML = '<div class="gp"><header class="topo gp-topo"><div>' + logoForni('sm') + '<h1>' + esc(S.grupo.nome) + '</h1></div><div class="topo-acoes"><span class="usuario-nome">' + esc(S.eu.nome) + '</span><button class="btn sm" id="sair">Sair</button></div></header>' +
       '<main class="conteudo"><div class="seg-ctrl" id="per">' + PERIODOS.map(([id, n]) => '<button type="button" data-per="' + id + '" aria-pressed="' + (S.per === id) + '">' + n + '</button>').join('') + '</div><div id="resumo"><p class="carregando">Carregando…</p></div><section class="card" id="faturas"></section></main><div class="toast" id="toast" role="status"></div></div>';
     $('#sair').addEventListener('click', async () => { await api('POST', '/api/grupo/sair', {}).catch(() => {}); location.reload(); });
     $('#per').addEventListener('click', (e) => { const b = e.target.closest('[data-per]'); if (!b) return; S.per = b.dataset.per; $$('#per button').forEach((x) => x.setAttribute('aria-pressed', x === b)); carrega(); });
@@ -59,10 +62,16 @@
     carrega(); faturas();
     setInterval(() => { if (!document.hidden && (S.per === 'hoje')) carrega(); }, 60000);
   }
+  // o plano do grupo não inclui o painel (as rotas do grupo respondem 403): explica em vez de quebrar
+  function semPainel() {
+    $('#raiz').innerHTML = '<div class="gp"><header class="topo gp-topo"><div>' + logoForni('sm') + '<h1>' + esc(S.grupo.nome) + '</h1></div><div class="topo-acoes"><span class="usuario-nome">' + esc(S.eu.nome) + '</span><button class="btn sm" id="sair">Sair</button></div></header>' +
+      '<main class="conteudo"><section class="card gp-aviso"><h3>O painel do grupo não está no seu plano</h3><p>O plano ' + (S.grupo.plano ? '<b>' + esc(S.grupo.plano) + '</b> ' : 'atual ') + 'do grupo não inclui o painel com todas as lojas juntas.</p><p>As lojas continuam funcionando normalmente: cada uma tem a sua gestão. Para ter o painel, fale com o suporte e peça a mudança de plano.</p></section></main></div>';
+    $('#sair').addEventListener('click', async () => { await api('POST', '/api/grupo/sair', {}).catch(() => {}); location.reload(); });
+  }
   async function carrega() {
     const [de, ate] = intervalo(S.per);
     let j;
-    try { j = await api('GET', '/api/grupo/resumo?de=' + de + '&ate=' + ate); } catch (e) { if (e.status === 401) return telaLogin('Sua sessão expirou.'); $('#resumo').innerHTML = '<div class="alerta">' + esc(e.message) + '</div>'; return; }
+    try { j = await api('GET', '/api/grupo/resumo?de=' + de + '&ate=' + ate); } catch (e) { if (e.status === 401) return telaLogin('Sua sessão expirou.'); if (e.status === 403 && /plano/.test(e.message)) return semPainel(); $('#resumo').innerHTML = '<div class="alerta">' + esc(e.message) + '</div>'; return; }
     const ok = j.lojas.filter((l) => !l.erro);
     const t = ok.reduce((a, l) => ({ vendas: a.vendas + l.vendas, pedidos: a.pedidos + l.pedidos, cancelados: a.cancelados + l.cancelados, abertos: a.abertos + l.abertos }), { vendas: 0, pedidos: 0, cancelados: 0, abertos: 0 });
     const maior = Math.max(1, ...ok.map((l) => l.vendas));
@@ -93,6 +102,7 @@
     S.eu = j.usuario; S.grupo = j.grupo; S.hoje = j.hoje;
     if (S.eu.trocarSenha) return telaSenha();
     document.title = S.grupo.nome + ' · ' + S.produto;
+    if (S.grupo.painel === false) return semPainel();
     monta();
   })();
 })();

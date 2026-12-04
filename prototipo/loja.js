@@ -38,8 +38,10 @@ const CANAIS = ['site', 'balcao', 'telefone', 'whatsapp'];
 
 module.exports = function criaLoja(L) {
   const pagina = () => L.paginas.site; // site de pizzaria ou de lanches, conforme o tipo atual da empresa
-  const PAGINA_GESTAO = L.paginas.gestao, PAGINA_MOTOBOY = L.paginas.motoboy, APK = L.paginas.apk;
+  const PAGINA_GESTAO = L.paginas.gestao, PAGINA_MOTOBOY = L.paginas.motoboy, APK = L.paginas.apk, PAGINA_GARCOM = L.paginas.garcom;
   const siteUrl = () => String((L.siteUrl && L.siteUrl()) || '').replace(/\/+$/, '');
+  // recursos e limites do plano e dos módulos adicionais (recursos.js), sempre os atuais do portal
+  const recursos = () => (L.recursos ? L.recursos() : { appEntregador: true, dominioProprio: true, grupo: false, maxEntregadores: 999, salao: { ligado: false }, rodizio: { ligado: false } });
   /* ---------------- banco ---------------- */
   types.setTypeParser(1082, (v) => v); // date → 'AAAA-MM-DD'
   const lerDataHora = types.getTypeParser(1184);
@@ -169,7 +171,8 @@ module.exports = function criaLoja(L) {
     CREATE INDEX IF NOT EXISTS pedidos_conta ON pedidos (conta_id, criado_em) WHERE conta_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS pedidos_entregador ON pedidos (entregador_id, status) WHERE entregador_id IS NOT NULL;
   ` + require('./equipe.js').ESQUEMA    // usuários da equipe
-    + require('./cardapio.js').ESQUEMA; // cardápio publicado pela gestão (versões) e fotos dos sabores
+    + require('./cardapio.js').ESQUEMA  // cardápio publicado pela gestão (versões) e fotos dos sabores
+    + require('./salao.js').ESQUEMA;    // módulos Salão e Rodízio: mesas e contas das mesas
   // esquema e importação com trava: várias instâncias subindo juntas não brigam
   async function preparaBanco() {
     const c = await pool.connect();
@@ -236,14 +239,50 @@ module.exports = function criaLoja(L) {
   let ajustesLoja = { versao: 0, valores: {} };
   let cardapio = null;
   const cardapioPublicado = () => (cardapio ? cardapio.dados() : dadosArquivo());
-  let cacheSite = { base: null, versao: -1, dados: {} };
-  function dadosSite() {
+  let cacheSite = { base: null, versao: -1, dados: {}, completo: {} };
+  function atualizaCacheSite() {
     const base = cardapioPublicado();
     if (cacheSite.base !== base || cacheSite.versao !== ajustesLoja.versao) {
       const v = ajustesLoja.valores;
-      cacheSite = { base, versao: ajustesLoja.versao, dados: Object.keys(v).length ? Object.assign({}, base, { config: Object.assign({}, base.config, v) }) : base };
+      const completo = Object.keys(v).length ? Object.assign({}, base, { config: Object.assign({}, base.config, v) }) : base;
+      cacheSite = { base, versao: ajustesLoja.versao, completo, dados: temCanal(completo) ? paraCanal(completo, 'delivery') : completo };
     }
-    return cacheSite.dados;
+  }
+  // o site de delivery (e a conta dos preços dele): sem os itens "só no salão"
+  function dadosSite() { atualizaCacheSite(); return cacheSite.dados; }
+  // o cardápio inteiro, como a gestão publicou (com os itens só do salão)
+  function dadosSiteCompleto() { atualizaCacheSite(); return cacheSite.completo; }
+  // Módulo Salão: cada item do cardápio diz onde aparece (canal: todos | delivery | salao) e pode ter outro preço no
+  // salão (precoSalao: número; no sabor, { g, b }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
+  // cardápio do salão, sem promoções do delivery e sem pedido mínimo.
+  const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+  const temPreco = (v) => v != null && v !== '' && Number.isFinite(+v);
+  function paraCanal(base, canal) {
+    const d = Object.assign({}, base);
+    for (const k of LISTAS_CANAL) {
+      if (!Array.isArray(base[k])) continue;
+      d[k] = base[k].filter((x) => !x || !x.canal || x.canal === 'todos' || (canal === 'salao' ? x.canal === 'salao' : x.canal === 'delivery'));
+      if (canal === 'salao') d[k] = d[k].map((x) => {
+        if (!x || x.precoSalao == null || x.precoSalao === '') return x;
+        if (k === 'sabores') { const n = Object.assign({}, x); if (temPreco(x.precoSalao.g)) n.g = +x.precoSalao.g; if (temPreco(x.precoSalao.b)) n.b = +x.precoSalao.b; return n; }
+        return temPreco(x.precoSalao) ? Object.assign({}, x, { preco: +x.precoSalao }) : x;
+      });
+    }
+    if (canal === 'salao') { d.promocoes = []; d.config = Object.assign({}, base.config, { pedidoMinimo: 0 }); d.canal = 'salao'; }
+    return d;
+  }
+  const temCanal = (base) => LISTAS_CANAL.some((k) => Array.isArray(base[k]) && base[k].some((x) => x && x.canal && x.canal !== 'todos'));
+  let cacheSalao = { base: null, dados: null };
+  function dadosSalao() {
+    const b = dadosSiteCompleto();
+    if (cacheSalao.base !== b) cacheSalao = { base: b, dados: paraCanal(b, 'salao') };
+    return cacheSalao.dados;
+  }
+  let cachePrecosSalao = { dados: null, p: null };
+  function precosSalao() {
+    const d = dadosSalao();
+    if (cachePrecosSalao.dados !== d) cachePrecosSalao = { dados: d, p: d.tipo === 'hamburgueria' ? require('./precos-lanches.js')(d) : criaPrecos(d) };
+    return cachePrecosSalao.p;
   }
   let cacheArquivo = { mtime: -1, dados: {} };
   function dadosArquivo() {
@@ -435,13 +474,16 @@ module.exports = function criaLoja(L) {
 
   async function sessaoDe(req) {
     const t = cookies(req).pp_sess;
-    return t ? um('SELECT token, usuario, nome, admin FROM sessoes WHERE token = $1 AND expira > now()', [t]) : null;
+    return t ? um('SELECT token, usuario, nome, admin, papel FROM sessoes WHERE token = $1 AND expira > now()', [t]) : null;
   }
+  // garçom (papel "garcom", módulo Salão): só a página do garçom e o que ela usa
+  const GARCOM_PODE = /^\/api\/(salao(\/.*)?|eu|logout|eventos|equipe\/minha-senha|cardapio\/publico)$/;
   async function exigeSessao(req) {
     const s = await sessaoDe(req);
     if (!s) throw erro(401, 'entre de novo');
     // demonstração da vitrine (vitrine.js, /_demo): a gestão abre só para olhar; nenhuma escrita passa
     if (s.usuario === 'demo' && req.method !== 'GET' && req.method !== 'HEAD') throw erro(403, 'Demonstração: só para olhar');
+    if (s.papel === 'garcom' && !s.admin && !GARCOM_PODE.test(String(req.url || '').split('?')[0])) throw erro(403, 'O acesso de garçom abre só a página do garçom (/garcom).');
     return s;
   }
   async function exigeAdmin(req) { const s = await exigeSessao(req); if (!s.admin) throw erro(403, 'só administradores'); return s; }
@@ -529,8 +571,8 @@ module.exports = function criaLoja(L) {
     const agora = new Date().toISOString();
     if (b.status !== undefined && b.status !== p.status) {
       if (!STATUS.includes(b.status)) throw erro(400, 'status inválido');
-      if (b.status === 'saiu' && p.modo !== 'entrega') throw erro(400, 'pedido de retirada não sai para entrega');
-      if (b.status === 'pronto' && p.modo !== 'retirada') throw erro(400, 'pedido de entrega sai para entrega');
+      if (b.status === 'saiu' && p.modo !== 'entrega') throw erro(400, p.modo === 'mesa' ? 'pedido da mesa não sai para entrega' : 'pedido de retirada não sai para entrega');
+      if (b.status === 'pronto' && p.modo === 'entrega') throw erro(400, 'pedido de entrega sai para entrega');
       p.status = b.status;
       p.historico = (p.historico || []).concat({ status: b.status, em: agora, por: s.nome });
       if (b.status === 'cancelado') p.motivo = txt(b.motivo, 200);
@@ -607,6 +649,7 @@ module.exports = function criaLoja(L) {
       if (d.k === 'cardapio') return await cardapio.recarrega();
       if (d.k === 'marca') return await carregaMarca();
       if (d.k === 'site') return await carregaSite();
+      if (d.k === 'salao') { for (const r of painel) evento(r, 'salao', { mesa: d.mesa, tipo: d.tipo, sabor: d.sabor, nome: d.nome, doce: d.doce, mesas: d.mesas }); return; } // mapa de mesas e página do garçom
       const l = await um('SELECT * FROM pedidos WHERE id = $1', [d.id]);
       if (!l) return;
       const p = linhaParaPedido(l);
@@ -691,7 +734,10 @@ module.exports = function criaLoja(L) {
     return html;
   }
   function comCardapio(html, siteOverride, semTema) { return semTema ? comCardapioBase(html, siteOverride, semTema) : logosNoHtml(comCardapioBase(html, siteOverride, semTema)); }
+  // selo "Feito com Forni" no rodapé do site (forni.js): leva à página do produto, marcando de qual loja veio
+  const urlSeloForni = () => (L.produtoOrigem ? L.produtoOrigem() : '') + '/?utm_source=selo&amp;utm_medium=site-da-loja&amp;utm_content=' + encodeURIComponent(L.slug || '');
   function comCardapioBase(html, siteOverride, semTema) {
+    if (html.includes('%%FORNI_URL%%')) html = html.replace(/%%FORNI_URL%%/g, () => urlSeloForni());
     const ef = siteEfetivo(siteOverride);
     const mp = marcaParaPagina(ef);
     if (ef && !semTema) { // template: CSS e fontes por cima do estilo da página, a configuração no pp-site e o SEO (a gestão tem visual próprio: semTema)
@@ -712,7 +758,7 @@ module.exports = function criaLoja(L) {
       try { const o = JSON.parse(atual); if (mp.logos) o.logo = mp.logos.h; if (mp.marca.nome) o.nome = mp.marca.nome; return a + jsonNaPagina(o) + b; } catch (er) { return m0; }
     });
     if (!cardapio || (!cardapio.versao() && !Object.keys(ajustesLoja.valores).length)) return html; // cardápio: nada por cima do arquivo
-    const d = dadosSite(), cfg = d.config || {};
+    const d = semTema ? dadosSiteCompleto() : dadosSite(), cfg = d.config || {};
     return html
       .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(d) + b)
       .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m, a, atual, b) => {
@@ -727,6 +773,27 @@ module.exports = function criaLoja(L) {
     if (!c || c.chave !== chave) { const buf = Buffer.from(comCardapio(fs.readFileSync(arq, 'utf8'), undefined, arq === PAGINA_GESTAO)); c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }) }; cachePaginas.set(arq, c); }
     const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN', Vary: 'Accept-Encoding', 'Content-Length': gz ? c.gz.length : c.buf.length };
+    if (gz) h['Content-Encoding'] = 'gzip';
+    res.writeHead(200, h);
+    res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.buf);
+  }
+
+  // módulo Salão: a página do site com o cardápio do salão e o modo mesa (QR da mesa e tablet)
+  function enviaPaginaSalao(req, res) {
+    const arq = pagina();
+    const st = fs.statSync(arq);
+    const chave = 'salao|' + arq + '|' + st.mtimeMs + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao + '|' + marca.versao + '|' + site.versao + '|' + (L.versaoEmpresa ? L.versaoEmpresa() : 0);
+    let c = cachePaginas.get('salao');
+    if (!c || c.chave !== chave) {
+      let html = comCardapio(fs.readFileSync(arq, 'utf8'));
+      html = blocoJson(html, 'pp-data', dadosSalao());
+      html = blocoJson(html, 'pp-mesa', { ativo: true });
+      html = html.replace(/<meta name="robots"[^>]*>/i, '').replace(/<head>/i, '<head><meta name="robots" content="noindex">');
+      const buf = Buffer.from(html);
+      c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }) }; cachePaginas.set('salao', c);
+    }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    const h = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN', Vary: 'Accept-Encoding', 'Content-Length': gz ? c.gz.length : c.buf.length };
     if (gz) h['Content-Encoding'] = 'gzip';
     res.writeHead(200, h);
     res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.buf);
@@ -818,9 +885,10 @@ module.exports = function criaLoja(L) {
     try { const st = fs.statSync(APK); return { tamanho: st.size, em: st.mtime.toISOString() }; } catch (e) { return null; }
   }
   const ctx = {
-    siteUrl, empresa: L.empresa,
+    siteUrl, empresa: L.empresa, recursos,
     pool, um, todos, transacao, erro, json, jsonZ, lerCorpo, cookies, ipDe, txt, chaveCliente, geoValido, linhaParaPedido, limite, seguro,
-    exigeSessao, exigeAdmin, lerConfig, gravaConfig, dadosSite, diaOperacional, publicaEvento, alteraPedido, email,
+    exigeSessao, exigeAdmin, lerConfig, gravaConfig, dadosSite, diaOperacional, publicaEvento, publica, alteraPedido, email,
+    dadosDoPedido, validaPedido, dadosSalao, precosSalao,
     hub: { abreEventos, evento, motoboys, apk: infoApk }
   };
   const contasCli = require('./contas.js')(ctx);
@@ -829,6 +897,7 @@ module.exports = function criaLoja(L) {
   const push = require('./push.js')(Object.assign({ segredo: L.segredo, pasta: path.dirname(PAGINA_GESTAO), nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
   const enderecos = L.enderecos; // base do IBGE: uma só, no banco de controle
   const equipe = require('./equipe.js')(Object.assign({ dirDados: L.dirDados }, ctx));
+  const salao = require('./salao.js')(ctx); // módulos Salão e Rodízio (mesas, contas, garçom, tablet)
   cardapio = require('./cardapio.js')(Object.assign({}, ctx, {
     dadosArquivo,
     aoMudar: () => { cachePrecos = { dados: null, p: null }; garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message)); }
@@ -868,7 +937,14 @@ module.exports = function criaLoja(L) {
       if (!fs.existsSync(PAGINA_MOTOBOY)) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('A página do entregador ainda não foi gerada: rode node build.js'); }
       return enviaPagina(req, res, PAGINA_MOTOBOY);
     }
+    // módulo Salão: a mesa (QR Code), o tablet da mesa e a página do garçom
+    if ((m === 'GET' || m === 'HEAD') && (/^\/m\/[A-Za-z0-9_-]{8,40}\/?$/.test(p) || p === '/tablet' || p === '/tablet/')) return enviaPaginaSalao(req, res);
+    if ((m === 'GET' || m === 'HEAD') && (p === '/garcom' || p === '/garcom/')) {
+      if (!PAGINA_GARCOM || !fs.existsSync(PAGINA_GARCOM)) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('A página do garçom ainda não foi gerada: rode node build.js'); }
+      return enviaPagina(req, res, PAGINA_GARCOM);
+    }
     if ((m === 'GET' || m === 'HEAD') && p === '/motoboy/app.apk') {
+      if (!recursos().appEntregador) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('O plano desta loja não inclui o app do entregador. Use a página ' + (siteUrl() || '') + '/motoboy no navegador.'); }
       const info = infoApk();
       if (!info) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('O app do entregador ainda não foi gerado (node android/gerar-apk.js).'); }
       res.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': info.tamanho, 'Content-Disposition': 'attachment; filename="entregador.apk"', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
@@ -885,6 +961,7 @@ module.exports = function criaLoja(L) {
     if (p === '/api/ajustes/google' || p.startsWith('/api/ajustes/google/')) return contasCli.rotaAjustes(req, res, url);
     if (p === '/api/geo/endereco') return enderecos.rota(req, res, url);
     if (p === '/api/equipe' || p.startsWith('/api/equipe/')) return equipe.rota(req, res, url);
+    if (p.startsWith('/api/mesa/') || p.startsWith('/api/tablet/') || p === '/api/salao' || p.startsWith('/api/salao/')) return salao.rota(req, res, url);
     // o cardápio que a página aberta baixa quando a versão muda leva os ajustes da loja por cima, como a página inteira
     // (senão, depois de publicar, quem está com o site aberto voltava ao WhatsApp e ao modo teste do cardápio modelo)
     if (m === 'GET' && p === '/api/cardapio/publico') { const d = Object.assign({}, dadosSite()); delete d.usuarios; return jsonZ(req, res, 200, { dados: d }); }
@@ -969,8 +1046,9 @@ module.exports = function criaLoja(L) {
       if (!u) throw erro(401, 'Usuário ou senha incorretos.');
       await devolve();
       const token = crypto.randomBytes(32).toString('base64url');
-      await pool.query("INSERT INTO sessoes (token, usuario, nome, admin, expira) VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5))", [token, String(u.id), u.nome || u.login, !!u.admin, SESSAO_HORAS]);
-      return json(res, 200, { usuario: { id: String(u.id), nome: u.nome, admin: !!u.admin, trocarSenha: !!u.trocar_senha } }, { 'Set-Cookie': 'pp_sess=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + SESSAO_HORAS * 3600 + (seguro(req) ? '; Secure' : '') });
+      const papel = !u.admin && u.papel === 'garcom' ? 'garcom' : '';
+      await pool.query("INSERT INTO sessoes (token, usuario, nome, admin, expira, papel) VALUES ($1, $2, $3, $4, now() + make_interval(hours => $5), $6)", [token, String(u.id), u.nome || u.login, !!u.admin, SESSAO_HORAS, papel]);
+      return json(res, 200, { usuario: { id: String(u.id), nome: u.nome, admin: !!u.admin, papel: papel || (u.admin ? 'admin' : 'equipe'), trocarSenha: !!u.trocar_senha } }, { 'Set-Cookie': 'pp_sess=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + SESSAO_HORAS * 3600 + (seguro(req) ? '; Secure' : '') });
     }
     if (m === 'POST' && p === '/api/logout') {
       const t = cookies(req).pp_sess;
@@ -980,7 +1058,9 @@ module.exports = function criaLoja(L) {
     if (m === 'GET' && p === '/api/eu') {
       // sem sessão não é erro: o portal só mostra o login
       const s = await sessaoDe(req);
-      return json(res, 200, { usuario: s ? { id: s.usuario, nome: s.nome, admin: !!s.admin, trocarSenha: await equipe.trocaPendente(s.usuario) } : null, dia: diaOperacional(), demo: s ? await contaDemo() : 0 });
+      const rec = recursos();
+      return json(res, 200, { usuario: s ? { id: s.usuario, nome: s.nome, admin: !!s.admin, papel: s.papel === 'garcom' && !s.admin ? 'garcom' : s.admin ? 'admin' : 'equipe', trocarSenha: await equipe.trocaPendente(s.usuario) } : null, dia: diaOperacional(), demo: s ? await contaDemo() : 0,
+        modulos: s ? { salao: !!(rec.salao && rec.salao.ligado), rodizio: !!(rec.rodizio && rec.rodizio.ligado), limiteMesas: (rec.salao && rec.salao.mesas) || null } : null });
     }
     if (m === 'GET' && p === '/api/analise') {
       await exigeSessao(req);
@@ -1139,7 +1219,15 @@ module.exports = function criaLoja(L) {
     for (const c of motoboys.values()) for (const r of c) r.end();
     await pool.end().catch(() => {});
   }
+  // o que a empresa usa dos limites do plano (o portal mostra ao lado do limite)
+  async function uso() {
+    const [ent, mes] = await Promise.all([
+      um('SELECT COUNT(*) FILTER (WHERE ativo)::int AS ativos, COUNT(*)::int AS total FROM entregadores'),
+      um("SELECT CASE WHEN to_regclass('mesas') IS NULL THEN 0 ELSE (SELECT COUNT(*)::int FROM mesas WHERE ativo) END AS n")
+    ]);
+    return { entregadores: ent.ativos, entregadoresTotal: ent.total, mesas: mes.n };
+  }
   const conexoes = () => painel.size + conexoesPublicas + Array.from(motoboys.values()).reduce((n, c) => n + c.size, 0);
   const siteAtual = () => site;
-  return { htmlPagina, versaoPaginas, siteAtual, siteEfetivo, publicaSite, versoesSite, dadosSiteVersao, salvaFoto, enviaPrevia, marcaAtual, rota, prepara, fecha, ping, manutencao, trataNotificacao, resincroniza, conexoes, pool, um, todos, lerConfig, gravaConfig, dadosSite, cardapio, equipe, diaOperacional, sessaoDe, exigeSessao, exigeAdmin, criaSessao, contaDemo };
+  return { uso, recursos, dadosSalao, salao, htmlPagina, versaoPaginas, siteAtual, siteEfetivo, publicaSite, versoesSite, dadosSiteVersao, salvaFoto, enviaPrevia, marcaAtual, rota, prepara, fecha, ping, manutencao, trataNotificacao, resincroniza, conexoes, pool, um, todos, lerConfig, gravaConfig, dadosSite, cardapio, equipe, diaOperacional, sessaoDe, exigeSessao, exigeAdmin, criaSessao, contaDemo };
 };
