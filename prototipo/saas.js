@@ -346,6 +346,9 @@ module.exports = function criaSaas(X) {
       if (host === 'admin.' + suf) return { tipo: 'portal' };
       if (host === 'grupo.' + suf) return { tipo: 'grupo' };
       if (host === 'conheca.' + suf) return { tipo: 'produto' }; // página do produto (vitrine.js)
+      // o próprio domínio base (e o www) também abre a página do produto, salvo se for o domínio de uma empresa
+      // (enquanto o produto não tinha domínio, a base era o da Pereira)
+      if (suf !== 'localhost' && (host === suf || host === 'www.' + suf) && !cache.porDominio.has(suf)) return { tipo: 'produto' };
       if (host.endsWith('.' + suf)) {
         const slug = host.slice(0, -suf.length - 1);
         if (!slug.includes('.') && cache.porSlug.has(slug)) return { tipo: 'empresa', empresa: cache.porSlug.get(slug) };
