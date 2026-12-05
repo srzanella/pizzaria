@@ -135,7 +135,7 @@ module.exports = function criaVitrine(V) {
   const ENV_PRODUTO = String(process.env.PRODUTO_NOME || '').trim();
   const porta = V.portaPublica && V.portaPublica !== 80 && V.portaPublica !== 443 ? ':' + V.portaPublica : '';
   const local = V.dominioBase === 'localhost';
-  const origemProduto = () => (local ? 'http://conheca.localhost' + porta : 'https://conheca.' + V.dominioBase);
+  const origemProduto = () => (local ? 'http://conheca.localhost' + porta : 'https://' + (saas.produtoNaRaiz() ? '' : 'conheca.') + V.dominioBase);
 
   /* ======================= configuração (banco de controle, chave "vitrine") ======================= */
   let cfg = Object.assign({}, PADRAO), cfgVersao = 0, planos = [], testeDias = 14;

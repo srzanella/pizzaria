@@ -338,6 +338,9 @@ module.exports = function criaSaas(X) {
   const versao = () => cache.versao;
   const empresa = (id) => cache.empresas.get(+id) || null;
   const listaEmpresas = () => Array.from(cache.empresas.values());
+  // a página do produto mora na raiz do domínio base (forni.com.br); conheca. e www. redirecionam para lá. Na rede
+  // local, ou se a base for o domínio de uma empresa (antes do produto ter nome era o da Pereira), fica em conheca.
+  const produtoNaRaiz = () => X.dominioBase !== 'localhost' && !cache.porDominio.has(X.dominioBase);
   // o que o endereço pede: 'portal', 'grupo', uma empresa ou nada
   function destinoDoHost(host) {
     host = String(host || '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
@@ -348,7 +351,7 @@ module.exports = function criaSaas(X) {
       if (host === 'conheca.' + suf) return { tipo: 'produto' }; // página do produto (vitrine.js)
       // o próprio domínio base (e o www) também abre a página do produto, salvo se for o domínio de uma empresa
       // (enquanto o produto não tinha domínio, a base era o da Pereira)
-      if (suf !== 'localhost' && (host === suf || host === 'www.' + suf) && !cache.porDominio.has(suf)) return { tipo: 'produto' };
+      if (suf !== 'localhost' && (host === suf || host === 'www.' + suf) && produtoNaRaiz()) return { tipo: 'produto' };
       if (host.endsWith('.' + suf)) {
         const slug = host.slice(0, -suf.length - 1);
         if (!slug.includes('.') && cache.porSlug.has(slug)) return { tipo: 'empresa', empresa: cache.porSlug.get(slug) };
@@ -1253,7 +1256,7 @@ module.exports = function criaSaas(X) {
     return false;
   }
 
-  return { previa, prepara, recarrega, versao, empresa, listaEmpresas, destinoDoHost, siteUrlDe, consomeEntrada, assinatura, rotina, rotaPortal, rotaGrupo, rotaGlobal, copiaIbgeLegado, registra, recursosDe, pedeAdicional };
+  return { previa, prepara, recarrega, versao, empresa, listaEmpresas, destinoDoHost, produtoNaRaiz, siteUrlDe, consomeEntrada, assinatura, rotina, rotaPortal, rotaGrupo, rotaGlobal, copiaIbgeLegado, registra, recursosDe, pedeAdicional };
 };
 module.exports.ESQUEMA = ESQUEMA;
 

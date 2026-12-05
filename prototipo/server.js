@@ -57,7 +57,7 @@ const SEGREDO = process.env.CHAVE_SEGREDOS || BASE_URL;
 const temas = criaTemas(path.join(DIST, 'temas')); // templates do site (catálogo, seções, CSS)
 const portalOrigem = () => (DOMINIO_BASE === 'localhost' ? 'http://admin.localhost' + (PORTA_PUBLICA !== 80 ? ':' + PORTA_PUBLICA : '') : 'https://admin.' + DOMINIO_BASE);
 // página do produto (conheca.DOMINIO_BASE): o selo "Feito com Forni" no rodapé dos sites das lojas aponta para ela
-const produtoOrigem = () => (DOMINIO_BASE === 'localhost' ? 'http://conheca.localhost' + (PORTA_PUBLICA !== 80 ? ':' + PORTA_PUBLICA : '') : 'https://conheca.' + DOMINIO_BASE);
+const produtoOrigem = () => (DOMINIO_BASE === 'localhost' ? 'http://conheca.localhost' + (PORTA_PUBLICA !== 80 ? ':' + PORTA_PUBLICA : '') : 'https://' + (saas.produtoNaRaiz() ? '' : 'conheca.') + DOMINIO_BASE);
 
 /* ---------------- banco ---------------- */
 types.setTypeParser(1082, (v) => v); // date → 'AAAA-MM-DD'
@@ -270,7 +270,16 @@ async function rota(req, res) {
   const dest = saas.destinoDoHost(hostDe(req));
   if (dest.tipo === 'portal') return saas.rotaPortal(req, res, url);
   if (dest.tipo === 'grupo') return saas.rotaGrupo(req, res, url);
-  if (dest.tipo === 'produto') return vitrine.rotaProduto(req, res, url);
+  if (dest.tipo === 'produto') {
+    // um endereço só para a página do produto (conheca. e www. → a origem oficial): os iframes da vitrine, as mensagens
+    // entre eles e o formulário de interessados conferem a origem
+    const oficial = produtoOrigem();
+    if ((m === 'GET' || m === 'HEAD') && DOMINIO_BASE !== 'localhost' && 'https://' + hostDe(req).toLowerCase().replace(/:\d+$/, '') !== oficial) {
+      res.writeHead(301, { Location: oficial + url.pathname + url.search, 'Cache-Control': 'public, max-age=3600' });
+      return res.end();
+    }
+    return vitrine.rotaProduto(req, res, url);
+  }
   if (dest.tipo !== 'empresa') return paginaSimples(res, 404, 'Endereço não encontrado', 'Não existe nenhuma loja neste endereço. Confira o link que você recebeu.');
   const e = dest.empresa;
   if (e.situacao === 'cancelada') return paginaSimples(res, 410, e.nome, 'Esta loja não está mais atendendo por aqui.');
