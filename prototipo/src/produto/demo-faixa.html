@@ -3,11 +3,14 @@
 .ppd-faixa{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));z-index:60;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:7px 7px 7px 14px;border-radius:999px;background:#1E1B16;color:#FBF4E6;font:600 13px/1.25 "Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
 .ppd-faixa b{font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:11px;color:#F3C969;white-space:nowrap}
 .ppd-faixa span{opacity:.88}
+.ppd-faixa .forni-simbolo{width:18px;height:18px;flex:none;margin-right:-4px}
 .ppd-faixa a{flex:none;display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;background:#C1121F;color:#fff;font-weight:800;text-decoration:none;white-space:nowrap}
 .ppd-faixa a:focus-visible{outline:3px solid #F3C969;outline-offset:2px}
 @media (max-width:640px){.ppd-faixa span{display:none}}
+/* o pé do menu lateral (Ver o site, assinatura Forni) fica acima da faixa */
+.lateral{padding-bottom:66px}
 /* aviso da gestão (toast) aparecendo: a faixa sai da frente */
 .ppd-faixa{transition:opacity .2s ease,transform .25s ease}
 body:has(.toast.on) .ppd-faixa{opacity:0;transform:translateY(10px);pointer-events:none}
 </style>
-<div class="ppd-faixa" role="note" aria-label="Demonstração: a gestão está só para olhar"><b>Demonstração</b><span>Pode clicar em tudo: nada é salvo.</span><a href="%%PRODUTO%%#contato">Quero para a minha loja</a></div>
+<div class="ppd-faixa" role="note" aria-label="Demonstração: a gestão está só para olhar"><!--forni:simbolo-escuro--><b>Demonstração Forni</b><span>Pode clicar em tudo: nada é salvo.</span><a href="%%PRODUTO%%#contato">Quero para a minha loja</a></div>

@@ -279,3 +279,187 @@
 @media (prefers-reduced-motion:reduce){
   .acomp *,.acomp *::before,.acomp *::after,.pp-pilula *,.pp-pilula *::after,.conta-veu *,.conta-veu *::before,.conta-veu *::after{animation:none!important;transition:none!important}
 }
+
+/* ======================= modo mesa (src/mesa.js): QR Code na mesa e tablet =======================
+   Só vale com html.mesa (página /m/<código> ou /tablet); fora dela nada aqui se aplica. */
+html.mesa{scroll-padding-top:calc(var(--mesa-topo,64px) + 90px)}
+html.mesa body{padding-top:var(--mesa-topo,64px)}
+html.mesa .topo{top:var(--mesa-topo,64px)}
+/* o que é de delivery some: conta do cliente, entrega, WhatsApp, acompanhamento, horário de entrega e promoções */
+html.mesa .zap-flutuante,html.mesa [data-ajuda],html.mesa #contaBtn,html.mesa .topo nav a.lnk[href="#entrega"],html.mesa .topo nav a.lnk[href="#promocoes"],
+html.mesa #status,html.mesa #avisoTeste,html.mesa #entrega,html.mesa #promocoes,html.mesa #faq,html.mesa .final,html.mesa .rodape,
+html.mesa .hero .meta,html.mesa .hero .ctas a[href="#promocoes"],html.mesa #heroDenovo,html.mesa .entrar-dica,html.mesa .conta-convite,html.mesa .conta-salvo,
+html.mesa #acomp,html.mesa .pp-pilula,html.mesa #balcaoFaixa,html.mesa .denovo-card,html.mesa .denovo,html.mesa .barra-promo{display:none!important}
+/* pedidos pela mesa indisponíveis: o cardápio fica só para ver */
+html.mesa-so-ver .fab,html.mesa-so-ver .mesa-acoes{display:none!important}
+
+.mesa-topo{position:fixed;top:0;left:0;right:0;z-index:60;background:var(--verde);color:#fff;padding-top:env(safe-area-inset-top,0px);box-shadow:0 6px 18px -10px rgba(0,0,0,.55)}
+.mesa-barra{display:flex;align-items:center;gap:10px;min-height:60px;padding:6px max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px))}
+.mesa-num{display:grid;justify-items:center;line-height:1;min-width:64px;min-height:48px;padding:4px 10px;border:0;border-radius:14px;background:rgba(255,255,255,.14);color:#fff;font:inherit;cursor:default;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;flex:none;transition:background .2s,transform .2s}
+.mesa-num small{font-size:11px;font-weight:700;opacity:.85;text-transform:uppercase;letter-spacing:.06em}
+.mesa-num b{font:900 24px/1.05 var(--f-display,inherit)}
+.mesa-num.segurando{background:rgba(255,255,255,.3);transform:scale(.96);transition:background 3s linear,transform 3s linear}
+.mesa-acoes{display:flex;align-items:stretch;gap:8px;margin-left:auto;min-width:0}
+.mesa-acoes button{position:relative;display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:800 14px/1.1 var(--f-corpo,inherit);cursor:pointer;white-space:nowrap;transition:background .2s,transform .15s}
+.mesa-acoes button:hover{background:rgba(255,255,255,.24)}
+.mesa-acoes button:active{transform:scale(.96)}
+.mesa-acoes button:disabled{opacity:.6}
+.mesa-acoes button.feito{background:#fff;color:var(--verde)}
+.mesa-acoes button[hidden]{display:none}
+.mesa-acoes svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mesa-acoes .curto{display:none}
+.mesa-badge{font-style:normal;font-size:12px;font-weight:800;background:var(--tomate);color:#fff;border-radius:999px;padding:3px 8px;font-variant-numeric:tabular-nums}
+.mesa-badge[hidden]{display:none}
+.mesa-cheia{padding:0 12px!important}
+.mesa-faixa{background:var(--tomate);color:#fff;font-weight:800;font-size:14px;line-height:1.35;text-align:center;padding:8px 16px}
+.mesa-faixa[hidden]{display:none}
+html.mesa-fechada:not(.mesa-so-ver) .mesa-faixa{background:var(--texto)}
+/* celular: os botões viram ícone com o nome curto embaixo */
+@media (max-width:900px){
+  .mesa-barra{gap:6px;padding-inline:8px}
+  .mesa-num{min-width:56px;padding:4px 6px}
+  .mesa-acoes{flex:1;gap:4px}
+  .mesa-acoes button{flex:1 1 0;flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:4px 2px;border-radius:12px;font-size:11px;white-space:normal;text-align:center}
+  .mesa-acoes .longo{display:none}
+  .mesa-acoes .curto{display:block}
+  .mesa-acoes .mesa-cheia{flex:0 0 44px}
+  .mesa-badge{position:absolute;top:-4px;right:-2px;font-size:10px;padding:2px 5px}
+}
+
+/* folha (conta, rodízio, configurações): de baixo no celular, no meio no tablet e no computador */
+.mesa-veu{position:fixed;inset:0;z-index:115;background:rgba(30,20,8,.5);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .25s}
+.mesa-veu.aberto{opacity:1}
+.mesa-veu[hidden]{display:none}
+.mesa-folha{width:min(640px,100%);max-height:min(88vh,88dvh);display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--creme);color:var(--texto);border-radius:24px 24px 0 0;box-shadow:0 -20px 60px -20px rgba(0,0,0,.45);transform:translateY(30px);transition:transform .3s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom,0px)}
+.mesa-veu.aberto .mesa-folha{transform:none}
+@media (min-width:761px){.mesa-veu{align-items:center;padding:24px}.mesa-folha{border-radius:24px}}
+.mesa-folha header{display:flex;align-items:center;gap:12px;padding:16px 16px 10px 22px;border-bottom:1px solid var(--linha)}
+.mesa-folha h3{margin:0;font:900 24px/1.1 var(--f-display,inherit);outline:0}
+.mesa-fechar{margin-left:auto;width:48px;height:48px;border:0;border-radius:50%;background:var(--sup);color:var(--texto);font-size:28px;line-height:1;cursor:pointer;box-shadow:inset 0 0 0 1.5px var(--linha)}
+.mesa-folha-corpo{overflow:auto;overscroll-behavior:contain;padding:16px 22px 22px;display:grid;gap:14px;align-content:start}
+.mesa-txt,.mesa-vazio{margin:0;font-size:15px;line-height:1.45;color:var(--texto-2)}
+.mesa-vazio{text-align:center;padding:18px 6px}
+.mesa-nota{margin:0;font-size:13px;color:var(--texto-2)}
+.mesa-aviso{margin:0;display:grid;gap:4px;padding:12px 14px;border-radius:var(--r,14px);background:var(--tomate-suave,#FBE3E1);color:var(--texto);font-size:14px;line-height:1.4}
+.mesa-aviso b{font-size:15px}
+.mesa-info{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r,14px);background:var(--verde-claro,#E4EEDF);font-size:14px;line-height:1.4}
+.mesa-info p{margin:0}
+.mesa-info svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--verde);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.mesa-botoes{display:grid;gap:10px}
+.mesa-botoes .btn{width:100%}
+.mesa-botoes .btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mesa-rodadas{display:grid;gap:10px}
+.mesa-rodada{background:var(--sup);border-radius:var(--r,14px);box-shadow:var(--sombra);padding:12px 14px;display:grid;gap:8px}
+.mesa-rodada.cancelada{opacity:.6}
+.mesa-rodada.cancelada ul{text-decoration:line-through}
+.mesa-rodada header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:0;border:0}
+.mesa-rodada header b{font-size:15px}
+.mesa-rodada header span{font-size:13px;color:var(--texto-2)}
+.mesa-rodada ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.mesa-rodada li{display:flex;justify-content:space-between;gap:12px}
+.mesa-rodada li small{display:block;color:var(--texto-2);font-size:12.5px}
+.mesa-motivo{margin:0;font-size:13px;color:var(--texto-2)}
+.mesa-st{margin-left:auto;font-style:normal;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;background:var(--massa,#F3E6CC);color:var(--texto);white-space:nowrap}
+.mesa-st.st-forno{background:var(--ouro-claro,#F1DDAE)}
+.mesa-st.st-pronto{background:var(--verde);color:#fff}
+.mesa-st.st-servido{background:var(--verde-claro,#E4EEDF);color:var(--verde)}
+.mesa-st.st-cancelado{background:var(--tomate-suave,#FBE3E1);color:var(--tomate)}
+.mesa-totais{display:grid;gap:6px;padding:12px 14px;border-radius:var(--r,14px);background:var(--sup);box-shadow:var(--sombra);font-size:15px}
+.mesa-totais div{display:flex;justify-content:space-between;gap:12px}
+.mesa-totais small{font-size:12px;font-weight:700;color:var(--texto-2);margin-left:4px}
+.mesa-totais .tot{font-size:19px;font-weight:900;border-top:1px dashed var(--linha);padding-top:8px;margin-top:2px}
+/* rodízio */
+.mesa-rod-topo{padding:12px 14px;border-radius:var(--r,14px);background:var(--sup);box-shadow:var(--sombra);display:grid;gap:8px}
+.mesa-rod-topo>div{display:flex;justify-content:space-between;align-items:baseline}
+.mesa-rod-topo>div span{font-weight:800;color:var(--texto-2);font-size:14px}
+.mesa-rod-topo ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mesa-rod-topo li{display:flex;align-items:center;gap:8px;font-weight:700}
+.mesa-rod-topo p{margin:0;font-size:14px;color:var(--texto-2)}
+.mesa-busca .campo{width:100%;font-size:16px}
+.mesa-sabores{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.mesa-sabor{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:var(--r,14px);background:var(--sup);box-shadow:var(--sombra)}
+.mesa-sabor>div{flex:1;min-width:0;display:grid;gap:2px}
+.mesa-sabor small{font-size:12.5px;color:var(--texto-2);line-height:1.35}
+.mesa-sabor .btn{flex:none;min-height:48px;padding:0 14px;font-size:14px;white-space:normal;max-width:130px;text-align:center;line-height:1.1}
+.mesa-sabor .btn:disabled{opacity:.45;box-shadow:none;cursor:not-allowed}
+.mesa-sabor.esgotado b{color:var(--texto-2)}
+/* rodízio "passando nas mesas": sinal da mesa (pode trazer / pausa / só doce) e o que está passando */
+html.mesa{--sinal-sim:#18773F;--sinal-pausa:#C8102E;--sinal-doce:#7A4A2A;--sinal:var(--sinal-sim)}
+html.mesa-sinal-pausa{--sinal:var(--sinal-pausa)}
+html.mesa-sinal-doce{--sinal:var(--sinal-doce)}
+.mesa-sinal{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:6px max(14px,env(safe-area-inset-right,0px)) 6px max(14px,env(safe-area-inset-left,0px));border:0;background:var(--sinal);color:#fff;font:700 15px/1.2 var(--f-corpo,inherit);text-align:left;cursor:pointer;transition:background .25s}
+.mesa-sinal[hidden]{display:none}
+.mesa-sinal svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mesa-sinal .mesa-sinal-rot{opacity:.9}
+.mesa-sinal b{font-weight:900}
+.mesa-sinal-mudar{margin-left:auto;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.2);font-size:13px;font-weight:800;white-space:nowrap}
+.mesa-sinal:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.mesa-sub{margin:4px 0 0;font:900 17px/1.2 var(--f-display,inherit);color:var(--texto)}
+.mesa-sinais-caixa,.mesa-passando{display:grid;gap:8px}
+.mesa-sinais{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mesa-sinal-bt{--c:var(--sinal-sim);display:grid;justify-items:center;align-content:center;gap:6px;min-height:92px;padding:10px 6px;border:3px solid var(--c);border-radius:var(--r,14px);background:var(--sup,#fff);color:var(--c);font:900 16px/1.15 var(--f-corpo,inherit);text-align:center;cursor:pointer;touch-action:manipulation;transition:background .2s,color .2s,transform .15s}
+.mesa-sinal-bt.s-pausa{--c:var(--sinal-pausa)}
+.mesa-sinal-bt.s-doce{--c:var(--sinal-doce)}
+.mesa-sinal-bt svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mesa-sinal-bt[aria-pressed="true"]{background:var(--c);color:#fff;box-shadow:0 10px 22px -12px var(--c)}
+.mesa-sinal-bt:active{transform:scale(.96)}
+.mesa-sinal-bt:focus-visible{outline:3px solid var(--texto);outline-offset:2px}
+.mesa-sinal-explica{margin:0;font-size:14px;line-height:1.4;color:var(--texto-2)}
+.mesa-passando ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mesa-passando li{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:var(--r,14px);background:var(--sup);box-shadow:var(--sombra);font-size:15px}
+.mesa-passando li span{margin-left:auto;font-size:13px;color:var(--texto-2);white-space:nowrap}
+.mesa-doce{font-style:normal;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:999px;background:var(--sinal-doce);color:#fff}
+/* tablet: moldura grossa da cor do sinal e faixa grande, para ver de longe */
+.mesa-moldura{display:none}
+html.mesa-tablet.mesa-com-sinal{--mold:16px}
+html.mesa-tablet.mesa-com-sinal .mesa-moldura{display:block;position:fixed;inset:0;z-index:250;pointer-events:none;border:var(--mold) solid var(--sinal);transition:border-color .25s}
+html.mesa-tablet.mesa-com-sinal .mesa-topo{top:var(--mold);left:var(--mold);right:var(--mold)}
+html.mesa-tablet.mesa-com-sinal body{padding-left:var(--mold);padding-right:var(--mold)}
+html.mesa-tablet.mesa-com-sinal .fab{right:calc(20px + var(--mold));bottom:calc(20px + var(--mold))}
+html.mesa-tablet .mesa-sinal{justify-content:center;gap:14px;min-height:64px;text-align:center}
+html.mesa-tablet .mesa-sinal svg{width:36px;height:36px;stroke-width:2.6}
+html.mesa-tablet .mesa-sinal b{font:900 clamp(30px,4.4vw,46px)/1 var(--f-display,inherit);letter-spacing:.04em}
+html.mesa-tablet .mesa-sinal .mesa-sinal-mudar{margin-left:18px;font-size:15px;padding:8px 16px}
+html.mesa-tablet .mesa-sinal-bt{min-height:120px;font-size:19px}
+html.mesa-tablet .mesa-sinal-bt svg{width:40px;height:40px}
+/* tela de descanso com o sinal: fundo da cor do sinal e o nome bem grande */
+html.mesa-com-sinal .mesa-tela.descanso{background:var(--sinal)}
+html.mesa-com-sinal .mesa-descanso{background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--sinal) 82%,#fff) 0,var(--sinal) 62%)}
+html.mesa-com-sinal .mesa-descanso strong{color:var(--sinal)}
+.mesa-descanso-sinal{font-style:normal;font:900 clamp(56px,11vw,130px)/.95 var(--f-display,inherit);letter-spacing:.03em;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.25);margin-bottom:8px}
+.mesa-descanso-sinal[hidden]{display:none}
+@media (max-width:340px){.mesa-sinal{font-size:14px}.mesa-sinal .mesa-sinal-rot{display:none}.mesa-sinal-bt{font-size:15px}}
+@media (prefers-reduced-motion:reduce){.mesa-sinal,.mesa-sinal-bt,.mesa-moldura{transition:none!important}}
+/* configurações do tablet */
+.mesa-pin{display:grid;gap:12px}
+.mesa-pin .campo{font-size:22px;letter-spacing:.3em;text-align:center}
+.mesa-erro{margin:0;min-height:1.2em;color:var(--tomate);font-weight:700;font-size:14px}
+/* checkout da mesa: pedido enviado */
+.mesa-enviado{display:grid;gap:12px;justify-items:center;text-align:center;padding-top:8px}
+.mesa-enviado h3{margin:0;font-size:26px}
+.mesa-enviado h4{margin:6px 0 0;font-size:15px;justify-self:start}
+.mesa-enviado p{margin:0;color:var(--texto-2)}
+.mesa-enviado .mesa-totais,.mesa-enviado .mesa-vazio{width:100%;text-align:left}
+.mesa-enviado .mesa-nota{justify-self:start}
+.mesa-ok-grande{display:grid;place-items:center;width:84px;height:84px;border-radius:50%;background:var(--verde);color:#fff;box-shadow:0 12px 30px -12px var(--verde)}
+.mesa-ok-grande svg{width:46px;height:46px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* telas inteiras do tablet: pareamento, erro e descanso */
+.mesa-tela{position:fixed;inset:0;z-index:200;background:var(--creme);color:var(--texto);display:grid;place-items:center;padding:24px;overflow:auto}
+.mesa-tela[hidden]{display:none}
+.mesa-tela-caixa{width:min(460px,100%);display:grid;gap:14px;justify-items:center;text-align:center}
+.mesa-tela-caixa img{max-width:220px;max-height:120px;object-fit:contain}
+.mesa-tela-caixa h2{margin:0;font-size:30px}
+.mesa-tela-caixa p{margin:0;color:var(--texto-2);line-height:1.45}
+.mesa-tela-caixa form{display:grid;gap:12px;width:100%}
+.mesa-loja{font:900 28px/1.1 var(--f-display,inherit);color:var(--verde)}
+.mesa-codigo{width:100%;font-size:34px!important;font-weight:800;letter-spacing:.35em;text-align:center;min-height:68px}
+.mesa-link{color:var(--verde);font-weight:700}
+.mesa-tela.descanso{padding:0;background:var(--verde)}
+.mesa-descanso{width:100%;height:100%;border:0;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--verde) 70%,#fff) 0,var(--verde) 60%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font:inherit;cursor:pointer;padding:24px}
+.mesa-descanso img{max-width:min(60vw,340px);max-height:38vh;object-fit:contain;background:#fff;border-radius:24px;padding:16px 22px;box-shadow:0 20px 50px -20px rgba(0,0,0,.5)}
+.mesa-descanso b{font:900 clamp(30px,5vw,54px)/1.05 var(--f-display,inherit)}
+.mesa-descanso span{font-size:20px;font-weight:700;opacity:.85}
+.mesa-descanso strong{margin-top:18px;font-size:clamp(20px,3vw,28px);background:#fff;color:var(--verde);padding:16px 30px;border-radius:999px;animation:mesaPulsa 2.4s ease-in-out infinite}
+@keyframes mesaPulsa{50%{transform:scale(1.05)}}
+@media (prefers-reduced-motion:reduce){.mesa-descanso strong{animation:none}.mesa-veu,.mesa-folha{transition:none}}

@@ -42,7 +42,7 @@ services:
       SITE_URL: https://${DOMINIO:?defina DOMINIO no .env}
       # SaaS: empresas em <empresa>.DOMINIO_BASE, portal em admin.DOMINIO_BASE, painel dos grupos em grupo.DOMINIO_BASE
       DOMINIO_BASE: ${DOMINIO_BASE:-${DOMINIO}}
-      PRODUTO_NOME: ${PRODUTO_NOME:-Delivery}
+      PRODUTO_NOME: ${PRODUTO_NOME:-Forni}
       OPERADOR_SENHA_INICIAL: ${OPERADOR_SENHA_INICIAL:-}
       # o Caddy fica na frente: o IP do cliente vem no X-Forwarded-For que ELE escreve
       PROXY_CONFIAVEL: "1"

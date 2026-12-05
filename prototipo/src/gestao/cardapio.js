@@ -300,14 +300,14 @@ function htmlAbaCD() {
       '<select class="campo" id="cdFiltroCat" aria-label="Categoria"><option value="todas">Todas as categorias</option>' + D.categorias.map((c) => '<option value="' + esc(c.id) + '"' + (CD.filtroCat === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>';
     if (cartoes) return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo + htmlSaboresCartoes(lista) + '</section>';
     return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo +
-      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Ingredientes</th><th class="n">Broto R$</th><th class="n">Grande R$</th><th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
+      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Ingredientes</th><th class="n">Broto R$</th><th class="n">Grande R$</th>' + (salaoNoCardapio() ? '<th>Onde aparece</th>' : '') + '<th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       (lista.length ? lista.map(([s, i]) => '<tr' + (s.ativo === false ? ' class="cd-inativo"' : '') + '><td><label class="cd-foto" title="Trocar a foto"><img src="' + esc(s.foto || DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy"><input type="file" accept="image/*" data-foto="' + i + '" hidden></label></td>' +
         '<td>' + cdInp('sabores.' + i + '.nome', s.nome, 'aria-label="Nome"') + '</td><td>' + cdSel('sabores.' + i + '.cat', s.cat, opCats) + '</td>' +
         '<td class="cd-larga">' + cdInp('sabores.' + i + '.ing', s.ing, 'aria-label="Ingredientes"') + '</td>' +
-        '<td>' + cdNum('sabores.' + i + '.b', s.b, 'step="0.5" class="campo cd-preco" aria-label="Preço broto"') + '</td><td>' + cdNum('sabores.' + i + '.g', s.g, 'step="0.5" class="campo cd-preco" aria-label="Preço grande"') + '</td>' +
+        '<td>' + cdNum('sabores.' + i + '.b', s.b, 'step="0.5" class="campo cd-preco" aria-label="Preço broto"') + '</td><td>' + cdNum('sabores.' + i + '.g', s.g, 'step="0.5" class="campo cd-preco" aria-label="Preço grande"') + '</td>' + (salaoNoCardapio() ? '<td>' + cdSel('sabores.' + i + '.canal', s.canal || 'todos', OPC_CANAL) + '</td>' : '') +
         '<td>' + cdSw('sabores.' + i + '.novo', s.novo) + '</td><td>' + cdSw('sabores.' + i + '.esgotado', s.esgotado) + '</td><td>' + cdSw('sabores.' + i + '.ativo', s.ativo !== false) + '</td>' +
         '<td class="cd-acoes-l"><button type="button" class="btn sm" data-cd="visual" data-i="' + i + '">' + (s.visual ? 'Desenho ✎' : 'Desenho') + '</button>' + (s.foto ? '<button type="button" class="btn sm" data-cd="tira-foto" data-i="' + i + '">Sem foto</button>' : '') + cdRemover('sabores', i) + '</td></tr>').join('')
-        : '<tr><td colspan="10" class="nota">Nenhum sabor com esse filtro.</td></tr>') +
+        : '<tr><td colspan="11" class="nota">Nenhum sabor com esse filtro.</td></tr>') +
       '</tbody></table></div></section>';
   }
   if (a === 'categorias') {
@@ -324,8 +324,10 @@ function htmlAbaCD() {
   }
   if (a === 'adicionais') {
     return '<section class="card"><div class="card-topo"><div><h3>Bebidas e acompanhamentos</h3><p>No fechamento do pedido eles aparecem em "Combina com…": um toque põe no pedido e nada é obrigatório. O grupo junta itens parecidos (ex.: Refrigerantes).</p></div>' + cdAdd('add', 'Novo item', 'adicionais') + '</div>' +
-      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Tipo</th><th>Grupo</th><th>Nome</th><th class="n">Preço R$</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
-      D.adicionais.map((x, i) => '<tr' + (x.ativo === false ? ' class="cd-inativo"' : '') + '><td>' + cdSel('adicionais.' + i + '.tipo', x.tipo, [['acompanhamento', 'Acompanhamento'], ['bebida', 'Bebida']]) + '</td><td>' + cdInp('adicionais.' + i + '.grupo', x.grupo, 'aria-label="Grupo"') + '</td><td class="cd-larga">' + cdInp('adicionais.' + i + '.nome', x.nome, 'aria-label="Nome"') + '</td><td>' + cdNum('adicionais.' + i + '.preco', x.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td><td>' + cdSw('adicionais.' + i + '.esgotado', x.esgotado) + '</td><td>' + cdSw('adicionais.' + i + '.ativo', x.ativo !== false) + '</td><td class="cd-acoes-l">' + cdRemover('adicionais', i) + '</td></tr>').join('') +
+      (salaoNoCardapio() ? '<p class="nota">No salão: "Preço no salão" vazio = o mesmo preço. "Preparado no" diz se o item vai para a cozinha ou para o bar (o bar não aparece na TV da cozinha).</p>' : '') +
+      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Tipo</th><th>Grupo</th><th>Nome</th><th class="n">Preço R$</th>' + (salaoNoCardapio() ? '<th>Onde aparece</th><th class="n">Preço no salão R$</th><th>Preparado no</th>' : '') + '<th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
+      D.adicionais.map((x, i) => '<tr' + (x.ativo === false ? ' class="cd-inativo"' : '') + '><td>' + cdSel('adicionais.' + i + '.tipo', x.tipo, [['acompanhamento', 'Acompanhamento'], ['bebida', 'Bebida']]) + '</td><td>' + cdInp('adicionais.' + i + '.grupo', x.grupo, 'aria-label="Grupo"') + '</td><td class="cd-larga">' + cdInp('adicionais.' + i + '.nome', x.nome, 'aria-label="Nome"') + '</td><td>' + cdNum('adicionais.' + i + '.preco', x.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td>' +
+        (salaoNoCardapio() ? '<td>' + cdSel('adicionais.' + i + '.canal', x.canal || 'todos', OPC_CANAL) + '</td><td>' + cdNum('adicionais.' + i + '.precoSalao', x.precoSalao, 'step="0.5" class="campo cd-preco" placeholder="o mesmo" aria-label="Preço no salão"') + '</td><td>' + cdSel('adicionais.' + i + '.setor', setorPadrao(x), OPC_SETOR) + '</td>' : '') + '<td>' + cdSw('adicionais.' + i + '.esgotado', x.esgotado) + '</td><td>' + cdSw('adicionais.' + i + '.ativo', x.ativo !== false) + '</td><td class="cd-acoes-l">' + cdRemover('adicionais', i) + '</td></tr>').join('') +
       '</tbody></table></div></section>';
   }
   if (a === 'promocoes') return htmlPromosCD();
@@ -373,7 +375,7 @@ function htmlCartaoSaborCD(s) {
   return '<article class="cdv-card' + (s.esgotado ? ' esgotado' : '') + (fora ? ' fora' : '') + '" data-id="' + esc(s.id) + '" data-nome="' + esc(s.nome) + '">' +
     '<button type="button" class="cdv-alca" data-alca aria-label="Mudar ' + esc(s.nome) + ' de lugar: arraste ou use as setas" title="Arraste para mudar a ordem">' + ICO_ALCA + '</button>' +
     '<button type="button" class="cdv-corpo" data-cd="editar" data-id="' + esc(s.id) + '" aria-label="Editar ' + esc(s.nome) + '"><span class="cdv-arte"><img src="' + esc(DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy" decoding="async"></span>' +
-    '<span class="cdv-info"><span class="cdv-nome">' + esc(s.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (s.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (s.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (s.foto ? '<i class="cdv-selo foto">foto</i>' : '') + '</span>' +
+    '<span class="cdv-info"><span class="cdv-nome">' + esc(s.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (s.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (s.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (s.foto ? '<i class="cdv-selo foto">foto</i>' : '') + seloCanal(s) + '</span>' +
     '<span class="cdv-ing">' + esc(s.ing || 'Sem ingredientes') + '</span></span></button>' +
     '<div class="cdv-pe"><span class="cdv-precos"><span>Broto ' + preco(s.b) + '</span><span>Grande ' + preco(s.g) + '</span></span>' +
     '<span class="cdv-atalhos"><button type="button" class="cdv-at esg" data-cd="alterna" data-campo="esgotado" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.esgotado + '" title="Some do pedido só hoje">Esgotado</button><button type="button" class="cdv-at" data-cd="alterna" data-campo="novo" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.novo + '" title="Selo de novidade no site">Novo</button></span></div></article>';
@@ -413,6 +415,9 @@ function abreItemCD(id) {
       '<p class="nota">' + (s.visual ? 'O desenho deste sabor foi ajustado à mão: mudar os ingredientes não muda o desenho.' : 'O desenho da pizza segue os ingredientes escritos aqui.') + '</p>' +
       '<div class="duas">' + cdFld('Broto R$', '<input class="campo" data-bp="b" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.b == null ? '' : s.b) + '" placeholder="indisponível">') + cdFld('Grande R$', '<input class="campo" data-bp="g" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.g == null ? '' : s.g) + '" placeholder="indisponível">') + '</div>' +
       '<div class="cdp-sws">' + [['novo', 'Novo', s.novo], ['esgotado', 'Esgotado hoje', s.esgotado], ['ativo', 'No cardápio', s.ativo !== false]].map(([k, n, on]) => '<label class="cd-sw"><input type="checkbox" data-bp="' + k + '"' + (on ? ' checked' : '') + '><span aria-hidden="true"></span><b>' + n + '</b></label>').join('') + '</div></section>' +
+      (salaoNoCardapio() ? '<section class="bloco form"><h4>No salão</h4>' + cdFld('Onde aparece', '<select class="campo" data-bp="canal">' + OPC_CANAL.map(([v, n]) => '<option value="' + v + '"' + ((s.canal || 'todos') === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>') +
+        '<div class="duas">' + cdFld('Preço no salão: broto R$', '<input class="campo" data-bp="ps-b" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.precoSalao && s.precoSalao.b != null ? s.precoSalao.b : '') + '" placeholder="o mesmo">') + cdFld('Preço no salão: grande R$', '<input class="campo" data-bp="ps-g" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.precoSalao && s.precoSalao.g != null ? s.precoSalao.g : '') + '" placeholder="o mesmo">') + '</div>' +
+        '<p class="nota">Vazio = o mesmo preço do delivery. "Só no salão" não aparece no site de delivery.</p></section>' : '') +
       '<section class="bloco"><h4>Foto e desenho</h4><div class="cdp-foto">' + (s.foto ? '<img src="' + esc(s.foto) + '" alt="Foto de ' + esc(s.nome) + '">' : '<span class="cdp-sem-foto">sem foto</span>') + '<div class="linha-form"><label class="btn sm">' + (s.foto ? 'Trocar a foto' : 'Pôr uma foto') + '<input type="file" accept="image/*" data-bp-foto hidden></label>' + (s.foto ? '<button type="button" class="btn sm" data-cdp="sem-foto">Sem foto</button>' : '') + '<button type="button" class="btn sm" data-cdp="desenho">' + (s.visual ? 'Desenho ajustado ✎' : 'Ajustar o desenho') + '</button></div></div>' +
       '<p class="nota">A foto aparece no detalhe do sabor, no site; o cardápio continua desenhado.</p></section>' +
       '<section class="bloco"><h4>Ordem e cardápio</h4><p class="nota">' + v.pos + 'º de ' + v.tot + ' na categoria. Também dá para arrastar os cartões.</p><div class="linha-form"><button type="button" class="btn sm" data-cdp="sobe"' + (v.ant ? '' : ' disabled') + '>↑ Subir</button><button type="button" class="btn sm" data-cdp="desce"' + (v.prox ? '' : ' disabled') + '>↓ Descer</button><button type="button" class="btn sm perigo" data-cdp="remove">Remover sabor</button></div></section>' +
@@ -427,6 +432,12 @@ function abreItemCD(id) {
   g.oninput = (e) => {
     const t = e.target, k = t.dataset.bp;
     if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
+    if (k === 'ps-g' || k === 'ps-b') { // preço no salão { g, b }; os dois vazios = o mesmo do delivery
+      const ps = Object.assign({ g: null, b: null }, s.precoSalao || {});
+      ps[k.slice(3)] = t.value === '' ? null : +t.value;
+      if (ps.g == null && ps.b == null) delete s.precoSalao; else s.precoSalao = ps;
+      marcaSujoCD(); return;
+    }
     s[k] = k === 'b' || k === 'g' ? (t.value === '' ? null : +t.value) : t.value;
     marcaSujoCD(); atualiza();
   };
@@ -441,6 +452,7 @@ function abreItemCD(id) {
     if (!k) return;
     if (t.type === 'checkbox') { s[k] = t.checked; marcaSujoCD(); atualiza(true); desenha(); $('[data-bp="' + k + '"]', g).focus(); return; }
     if (k === 'cat') { s.cat = t.value; marcaSujoCD(); redesenhaCD(); desenha(); $('[data-bp="cat"]', g).focus(); }
+    if (k === 'canal') { s.canal = t.value; marcaSujoCD(); atualizaCartaoCD(s.id); }
   };
   g.onclick = (e) => {
     const b = e.target.closest('[data-cdp]');

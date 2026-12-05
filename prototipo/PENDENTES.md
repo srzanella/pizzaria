@@ -187,6 +187,38 @@ editáveis pela equipe no portal (veja TEMAS.md).
    reconhecem lanche e combo pelo nome (a linha de análise não traz os adicionais).
 6. Autoatendimento (a empresa se cadastra sozinha) e nota fiscal das mensalidades.
 
+## Salão e Rodízio (construídos em 03/12/2026; veja SALAO.md)
+
+**Pronto:** módulos adicionais ligados pelo portal (teste de 30 dias pelo "Quero ativar" da gestão, faixas de mesas,
+linhas na fatura), limites dos planos valendo de verdade, mesas com QR, tablet pelo navegador, página do garçom, conta
+com taxa de serviço e impressão em bobina, rodízio com fila por sabor, relatório do salão e salão simulado na vitrine. Em 04/12: rodízio **passando nas mesas**
+(sinal pode trazer / pausa / só doce, tablet destacado, "na minha mão" do garçom, tela do forno com rotação).
+
+**Falta:**
+1. **Preços dos adicionais** (Portal → Adicionais): começam em R$ 0.
+2. **Aviso no celular do garçom com a tela apagada** (push, como o do acompanhamento; precisa de https).
+3. **Integração com as maquininhas** (fase 2, pela operadora que os clientes mais usarem), pagar pela mesa no celular
+   e dividir a conta item por item.
+4. **Testar num tablet e numa maquininha de verdade**: tela cheia, tela sempre acesa (só em https), fixação de tela do
+   Android e a impressão da conta pelo navegador da maquininha.
+5. **Desfazer uma fornada** registrada por engano na tela do forno (hoje o toque registra e avisa os garçons na hora).
+
+## Vídeo do Salão: refazer depois da logo (pedido em 04/12/2026)
+
+O vídeo de 04/12 (`dados/video/forni-salao.mp4`) fica como está até o dono terminar a **logo do produto** e a
+identidade visual. Quando estiver pronta, refazer com:
+
+1. **Logo e identidade novas** nas cartelas de abertura e encerramento e na marca do canto (hoje é um ícone
+   provisório desenhado em CSS em `dados/video/monta-salao.js`).
+2. **Voz "cedar"** da OpenAI no lugar da "nova" (`VOZ` em `dados/video/voz-salao.js`; conferir se o modelo
+   `gpt-4o-mini-tts` aceita essa voz e regravar todos os blocos).
+3. **Música autoral**, composta pelo Claude: trilha instrumental própria (sem trecho de música existente), gerada por
+   código e mixada baixa por baixo da narração, subindo nas cartelas e terminando junto com o encerramento.
+4. **Rodízio "passando nas mesas"** no roteiro: sinal da mesa (tablet destacado), "na minha mão" do garçom e a tela do
+   forno. O roteiro novo volta para aprovação do dono antes de gerar a voz.
+
+Para refazer: `voz-salao.js` → `cenas-salao.js` → `monta-salao.js` (lojas `teste-video-salao` e `teste-video-ativa`).
+
 ## Visual e movimento (fases 0 a 5, feitas em 29/11/2026; veja DESIGN.md)
 
 **Pronto:** abertura rápida dos dois sites (desenho do topo na primeira pintura, logos fora da página), montador e

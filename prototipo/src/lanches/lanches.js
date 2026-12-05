@@ -27,6 +27,9 @@
   const MARCA = lerJSON('pp-marca', {});
   const EMPRESA = lerJSON('pp-empresa', {});
   const SLUG = String(EMPRESA.slug || 'loja');
+  // modo mesa (src/mesa.js): página aberta pelo QR da mesa ou no tablet. O pedido vai direto para a cozinha, sem
+  // entrega, pagamento nem WhatsApp. Fora dele (MESA = null) o site segue igual.
+  const MESA = window.MesaPP && MesaPP.ativo ? MesaPP : null;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const FMT_BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -182,7 +185,8 @@
   /* ================= horário (o mesmo cálculo do topo.js, que já pintou o selo do horário) ================= */
   const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
   const statusAgora = (now) => window.PPLancheTopo.status(D, now || new Date());
-  const podePedir = () => statusAgora().aberto || (D.config && D.config.modoTeste);
+  // na mesa vale o que o servidor diz (horários, "abrir/fechar agora" e modo teste)
+  const podePedir = () => (MESA ? !MESA.bloqueio() : statusAgora().aberto || (D.config && D.config.modoTeste));
   function renderStatus() {
     const st = statusAgora();
     const el = $('#status');
@@ -216,6 +220,7 @@
     const nLanches = lista('lanches').filter(ativo).length, nCombos = lista('combos').filter(ativo).length;
     const sub = MARCA.frase ? MARCA.frase : (nLanches ? nLanches + ' lanches' + (nCombos ? ', ' + nCombos + ' combos' : '') + ' e porções. ' : '') + 'Tire o que não curte, capriche nos adicionais e veja o lanche montado antes de pedir. O pedido cai direto no nosso WhatsApp.';
     if ($('#heroSub').textContent !== sub) $('#heroSub').textContent = sub;
+    if (MESA) MESA.ajustaTextos();
     $('#heroSeloT').textContent = MARCA.selo || nomeLoja();
     $('#metaTempo').textContent = 'Entrega ' + (c.tempoEntrega || '');
     $$('[data-so-combos]').forEach((a) => { a.hidden = !nCombos; });
@@ -572,6 +577,7 @@
     const linha = { tipo: k ? 'combo' : 'lanche', lancheId: l.id, tira: [...M.tira], adicionais: ads, ponto: pedePonto(l, [...M.tira], ads) ? M.ponto : '', obs: M.obs.trim(), qtd: M.qtd };
     if (k) Object.assign(linha, { comboId: k.id, acompanhamentoId: M.acompanhamentoId, bebidaId: M.bebidaId });
     const origem = $('#montSvg').getBoundingClientRect();
+    if (!M.editando && soVer()) return;
     if (M.editando) {
       const i = CART.findIndex((x) => x.uid === M.editando);
       if (i >= 0) CART[i] = Object.assign({ uid: M.editando }, linha);
@@ -642,10 +648,15 @@
 
   /* ================= carrinho ================= */
   const linhaValida = (l) => (l.tipo === 'item' ? !!item(l.itemId) : l.tipo === 'combo' ? !!(combo(l.comboId) && lanche(l.lancheId)) : !!lanche(l.lancheId));
-  let CART = store.get('lc-carrinho', []).filter((l) => l && ['lanche', 'combo', 'item'].includes(l.tipo) && linhaValida(l));
-  const salvaCarrinho = () => store.set('lc-carrinho', CART);
+  // na mesa a sacola é outra (não mistura com o pedido de delivery deste aparelho) e muda o código do envio
+  const CHAVE_CARRINHO = MESA ? 'lc-carrinho-mesa' : 'lc-carrinho';
+  let CART = store.get(CHAVE_CARRINHO, []).filter((l) => l && ['lanche', 'combo', 'item'].includes(l.tipo) && linhaValida(l));
+  const salvaCarrinho = () => { store.set(CHAVE_CARRINHO, CART); if (MESA) CK.envioMesa = null; };
+  // pedidos pela mesa indisponíveis: o cardápio fica só para ver
+  const soVer = () => { if (MESA && !MESA.podeAdicionar()) { toast(MESA.avisoSoVer()); return true; } return false; };
   const chaveLinha = (l) => JSON.stringify([l.tipo, l.lancheId, l.comboId, (l.tira || []).slice().sort(), (l.adicionais || []).slice().sort((a, b) => (a.id < b.id ? -1 : 1)), l.ponto, l.obs, l.acompanhamentoId, l.bebidaId, l.itemId]);
   function addCarrinho(l) {
+    if (soVer()) return;
     const igual = CART.find((x) => chaveLinha(x) === chaveLinha(l));
     if (igual) igual.qtd = Math.min(50, igual.qtd + (l.qtd || 1));
     else CART.push(Object.assign({ uid: uid(), qtd: 1 }, l));
@@ -654,6 +665,7 @@
   const qtdItem = (id) => (CART.find((x) => x.tipo === 'item' && x.itemId === id) || { qtd: 0 }).qtd;
   function setQtdItem(id, q) {
     const ex = CART.find((x) => x.tipo === 'item' && x.itemId === id);
+    if (q > (ex ? ex.qtd : 0) && soVer()) return;
     if (ex) { ex.qtd = q; if (q <= 0) CART = CART.filter((x) => x !== ex); }
     else if (q > 0) CART.push({ uid: uid(), tipo: 'item', itemId: id, qtd: q });
     salvaCarrinho(); renderFab();
@@ -771,10 +783,13 @@
   const CK = Object.assign({ passo: 0, modo: null, nome: '', fone: '', cep: '', rua: '', bairro: '', cidade: '', numero: '', compl: '', ref: '', km: null, taxa: null, geo: null, geoPrec: null, geoSalvo: false, lojaGeo: null, fora: false, viaBairro: false, bairroSel: '', calcErro: '', calculando: false, pag: null, trocoPara: '', semTroco: false, cupom: '', obsGeral: '', enviado: null, semNumero: false, endManual: false, buscandoCep: false, cepErro: '', aviso: '' }, store.get('cliente', {}), { passo: 0, enviado: null, calculando: false, buscandoCep: false, cepErro: '', aviso: '', totalVisto: null });
   if (!['entrega', 'retirada'].includes(CK.modo)) CK.modo = null;
   if (!['pix', 'credito', 'debito', 'dinheiro'].includes(CK.pag)) CK.pag = null;
+  // na mesa: sem entrega nem pagamento (a conta é paga no caixa); só o apelido e a observação
+  if (MESA) Object.assign(CK, { modo: 'retirada', pag: null, cupom: '', obsGeral: '', apelido: '', envioMesa: null });
   // o que este aparelho usou da última vez volta preenchido: nome, WhatsApp, endereço, entrega ou retirada e pagamento
-  const salvaCliente = () => store.set('cliente', { nome: CK.nome, fone: CK.fone, cep: CK.cep, rua: CK.rua, bairro: CK.bairro, cidade: CK.cidade, numero: CK.numero, compl: CK.compl, ref: CK.ref, semNumero: CK.semNumero, endManual: CK.endManual, modo: CK.modo, pag: CK.pag });
-  const PASSOS = ['pedido', 'dados', 'confirmar'];
-  const NOME_CK = { pedido: 'Seu pedido', dados: 'Entrega e pagamento', confirmar: 'Confirmar' };
+  const salvaCliente = () => !MESA && store.set('cliente', { nome: CK.nome, fone: CK.fone, cep: CK.cep, rua: CK.rua, bairro: CK.bairro, cidade: CK.cidade, numero: CK.numero, compl: CK.compl, ref: CK.ref, semNumero: CK.semNumero, endManual: CK.endManual, modo: CK.modo, pag: CK.pag });
+  const PASSOS = MESA ? ['pedido', 'confirmar'] : ['pedido', 'dados', 'confirmar'];
+  const ULTIMO = PASSOS.length - 1;
+  const NOME_CK = { pedido: 'Seu pedido', dados: 'Entrega e pagamento', confirmar: MESA ? 'Enviar para a cozinha' : 'Confirmar' };
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
@@ -784,14 +799,14 @@
   function abrirGaveta(passo) {
     // pedido vazio: só abre se houver o que mostrar (o "pedir de novo" do último pedido)
     if (!CART.length && (BALCAO || !ultimoPedido())) { toast('Seu pedido está vazio. Escolha um lanche primeiro.'); return; }
-    CK.passo = CART.length ? Math.min(2, passo || 0) : 0; CK.enviado = null;
+    CK.passo = CART.length ? Math.min(ULTIMO, passo || 0) : 0; CK.enviado = null;
     atualizaCardapio();
     $('#gaveta').classList.add('aberto'); $('#veu').classList.add('aberto');
     $('#gaveta').setAttribute('aria-hidden', 'false');
     document.documentElement.style.overflow = 'hidden';
     document.documentElement.classList.add('gav-aberta');
     renderGaveta(0, true);
-    if (CK.passo === 1) calculaSePrecisa();
+    if (CK.passo === 1 && !MESA) calculaSePrecisa();
     setTimeout(() => $('#gavFechar').focus(), 50);
   }
   function fecharGaveta() {
@@ -811,6 +826,7 @@
       if (!CART.length) return P('Seu pedido está vazio.');
       if (subtotal() < (D.config.pedidoMinimo || 0)) return P('O pedido mínimo é ' + brl(D.config.pedidoMinimo) + '. Que tal uma porção ou uma bebida?', '.sug');
     }
+    if (MESA) { const b = tudo ? MESA.bloqueio() : null; return b ? P(b) : null; } // na mesa não há entrega nem pagamento
     if (p === 'dados' || tudo) {
       if (!CK.modo) return P('Escolha entrega ou retirada.', '.seg');
       if (!CK.nome.trim()) return P('Informe seu nome.', '#ckNome');
@@ -860,10 +876,10 @@
   function renderGaveta(dir, abrindo) {
     const vazio = !CART.length && !CK.enviado;
     if (vazio) CK.passo = 0;
-    if (CK.passo > 2) CK.passo = 2;
+    if (CK.passo > ULTIMO) CK.passo = ULTIMO;
     const p = PASSOS[CK.passo];
     $('#gavPassos').innerHTML = CK.enviado || vazio ? '' : htmlStepper(PASSOS.map((x) => NOME_CK[x]), CK.passo, 'ckir');
-    $('#gavTitulo').textContent = CK.enviado ? 'Quase lá' : vazio ? 'Seu pedido' : NOME_CK[p];
+    $('#gavTitulo').textContent = CK.enviado ? (MESA ? 'Pedido enviado' : 'Quase lá') : vazio ? 'Seu pedido' : NOME_CK[p];
     const corpo = $('#gavCorpo');
     const mesma = !dir && !abrindo;
     const y = corpo.scrollTop, focoSel = mesma ? seletorFoco(corpo) : null;
@@ -879,17 +895,18 @@
     const ind1 = $('.seg-ind', corpo);
     if (ind0 && ind1 && anima) { const dx = ind0.left - ind1.getBoundingClientRect().left; if (Math.abs(dx) > 1) ind1.animate([{ translate: dx + 'px 0' }, { translate: '0 0' }], { duration: msMov(460), easing: movAtual().mola }); }
     let rod = '';
-    if (CK.enviado) rod = '<div class="botoes"><button class="btn btn-ghost" type="button" data-ck="novo">Já enviei · fazer outro pedido</button></div>';
+    if (CK.enviado && MESA) rod = '<div class="botoes"><button class="btn btn-ghost" type="button" data-ck="mesa-conta">Minha conta</button><button class="btn" type="button" data-ck="novo">Pedir mais</button></div>';
+    else if (CK.enviado) rod = '<div class="botoes"><button class="btn btn-ghost" type="button" data-ck="novo">Já enviei · fazer outro pedido</button></div>';
     else if (vazio) rod = '<div class="botoes"><button class="btn" type="button" data-ck="cardapio">Ver o cardápio <span class="seta" aria-hidden="true">→</span></button></div>';
     else {
-      const ultimo = CK.passo === 2, pr = ultimo ? problemaCK('tudo') : null;
+      const ultimo = CK.passo === ULTIMO, pr = ultimo ? problemaCK('tudo') : null;
       rod = '<div class="linha-total"><span>' + (T.desconto ? '<s style="color:var(--texto-2)">' + brl(T.sub + T.taxa) + '</s> ' : '') + 'Total' + (CK.modo === 'entrega' && CK.taxa == null ? ' sem entrega' : '') + '</span><b class="num" id="ckTotal">' + brl(T.total) + '</b></div><div class="erro-msg" id="ckErro" aria-live="polite"></div>';
-      if (ultimo) rod += (BALCAO ? '<button class="btn btn-verde btn-zap" type="button" data-ck="lancar">Lançar no painel</button>' : '<a class="btn btn-verde btn-zap" id="btnZap" href="' + esc(linkZap(T)) + '" target="_blank" rel="noopener"' + (pr ? ' aria-disabled="true"' : '') + '>' + ICO_ZAP + 'Concluir no WhatsApp</a>') +
+      if (ultimo) rod += (MESA ? '<button class="btn btn-verde btn-zap" type="button" data-ck="mesa-enviar"' + (pr ? ' aria-disabled="true"' : '') + '>Enviar para a cozinha</button>' : BALCAO ? '<button class="btn btn-verde btn-zap" type="button" data-ck="lancar">Lançar no painel</button>' : '<a class="btn btn-verde btn-zap" id="btnZap" href="' + esc(linkZap(T)) + '" target="_blank" rel="noopener"' + (pr ? ' aria-disabled="true"' : '') + '>' + ICO_ZAP + 'Concluir no WhatsApp</a>') +
         '<button class="link-acao voltar-ck" type="button" data-ck="voltar">Voltar e mudar algo</button>';
       else rod += '<div class="botoes">' + (CK.passo > 0 ? '<button class="btn btn-ghost" type="button" data-ck="voltar">Voltar</button>' : '<button class="btn btn-ghost" type="button" data-ck="fechar">Pedir mais</button>') +
         '<button class="btn" type="button" data-ck="avancar">' + (CK.passo === 0 ? 'Continuar' : 'Revisar pedido') + ' <span class="seta" aria-hidden="true">→</span></button></div>';
       // fechado é mostrado com calma no corpo; outros problemas (item que esgotou agora) ficam aqui
-      if (pr && podePedir()) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
+      if (pr && (podePedir() || MESA)) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
     }
     $('#gavRodape').innerHTML = rod;
     // o total conta até o valor novo (pôs uma bebida, a taxa chegou)
@@ -1010,7 +1027,14 @@
   }
   const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
   // passo 3: tudo numa olhada, observação e o que acontece depois (sem alarme: é só conferir e mandar)
+  // mesa: o resumo da rodada, o apelido e a observação (o pedido vai direto para a cozinha)
+  function htmlConfirmarMesa(T) {
+    let h = '<div class="info-box conf-bloco"><div class="cab"><span>Itens</span><button class="link-acao" type="button" data-ckir="0">Alterar</button></div><div class="resumo-linhas">' + CART.map((l) => { const det = detalheLinha(l); return '<div><span>' + l.qtd + 'x ' + esc(nomeLinha(l)) + (det ? '<small>' + esc(det) + '</small>' : '') + (l.obs ? '<small>Obs.: ' + esc(l.obs) + '</small>' : '') + '</span><span class="num">' + brl(precoLinha(l) * l.qtd) + '</span></div>'; }).join('') + '</div></div>';
+    h += '<div class="resumo-linhas"><div style="font-weight:800;font-size:18px"><span>Total deste pedido</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    return '<div class="conf">' + h + MESA.htmlEnvio({ apelido: CK.apelido, obs: CK.obsGeral }) + '</div>';
+  }
   function htmlConfirmar(T) {
+    if (MESA) return htmlConfirmarMesa(T);
     const c = D.config, aberto = podePedir();
     const primeiro = String(CK.nome || '').trim().split(/\s+/)[0];
     let h = BALCAO ? '<div class="info-box"><b>Lançamento da equipe</b>Confira o resumo e toque em <b>Lançar no painel</b>: o pedido entra direto na cozinha.</div>'
@@ -1044,6 +1068,7 @@
   }
   function htmlEnviado() {
     const it = CK.enviado;
+    if (MESA) return MESA.htmlEnviado(it.codigo);
     return '<div class="enviado"><div class="saco">' + SACO_SVG + '</div><h3 style="font-size:26px">Agora é só enviar no WhatsApp</h3>' +
       '<div class="enviado-info" role="status"><b>Pedido ' + esc(it.codigo) + ' pronto para enviar</b>Abrimos o WhatsApp com o pedido escrito. Toque em <b>enviar</b> por lá e a gente confirma rapidinho.</div>' +
       '<a class="btn btn-verde btn-lg" href="' + esc(linkZap(totais(), it.codigo, it.token)) + '" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a>' +
@@ -1289,7 +1314,7 @@
 
   /* ---------- "pedir de novo": o último pedido deste aparelho e o histórico da conta ---------- */
   const CHAVE_ULTIMO = 'lc-ultimo-' + SLUG; // localStorage pp-lc-ultimo-<empresa> (o topo.js lê a mesma chave)
-  const ultimoPedido = () => { const u = store.get(CHAVE_ULTIMO, null); return u && Array.isArray(u.itens) && u.itens.length ? u : null; };
+  const ultimoPedido = () => { if (MESA) return null; const u = store.get(CHAVE_ULTIMO, null); return u && Array.isArray(u.itens) && u.itens.length ? u : null; };
   // guardado ao enviar: os itens no mesmo formato que vão para o servidor
   function guardaUltimo(codigo, T) {
     if (BALCAO || !CART.length) return;
@@ -1410,6 +1435,40 @@
     }
   }
 
+  /* ---------- modo mesa: a rodada vai direto para a cozinha (POST /api/mesa/<t>/pedidos, no formato do delivery) ---------- */
+  async function enviaMesa(botao) {
+    const pr = problemaCK('pedido') || problemaCK('tudo');
+    if (pr) { mostraProblema(pr); return; }
+    const T = totais();
+    // o mesmo código e token até dar certo: dois toques (ou a internet que caiu no meio) não lançam duas vezes
+    if (!CK.envioMesa) CK.envioMesa = { token: MESA.novoToken(), codigo: codigoPedido() };
+    const p = pedidoParaServidor(T, CK.envioMesa.codigo, CK.envioMesa.token, 'mesa');
+    botao.disabled = true;
+    botao.textContent = 'Enviando…';
+    try {
+      const r = await MESA.enviar({ token: p.token, codigo: p.codigo, itens: p.itens, obs: p.obs, apelido: String(CK.apelido || '').trim(), subtotal: p.subtotal, total: p.total });
+      CART = []; salvaCarrinho(); renderFab(); renderCardapio();
+      CK.obsGeral = '';
+      CK.enviado = { mesa: true, codigo: r.codigo || p.codigo };
+      renderGaveta(1);
+      if (EF) EF.festa($('#gavCorpo .mesa-ok-grande') || $('#gavCorpo'), { qtd: 26 });
+    } catch (e) {
+      botao.disabled = false;
+      botao.textContent = 'Enviar para a cozinha';
+      const box = $('#ckErro');
+      if (box) box.textContent = e.message;
+      if (e.status === 409 || e.status === 403) MESA.atualizar();
+    }
+  }
+  // tablet parado (2 min sem toque): sacola vazia e tudo fechado para o próximo cliente
+  function esvaziaMesa() {
+    CART = []; salvaCarrinho(); renderFab(); renderCardapio();
+    Object.assign(CK, { enviado: null, obsGeral: '', apelido: '', passo: 0, envioMesa: null, aviso: '' });
+    if (montAberto()) fecharMont();
+    if (gavetaAberta()) fecharGaveta();
+    window.scrollTo(0, 0);
+  }
+
   function bindGaveta() {
     $('#fab').addEventListener('click', () => abrirGaveta(0));
     $('#veu').addEventListener('click', fecharGaveta);
@@ -1443,6 +1502,8 @@
         return;
       }
       if (d.ck === 'lancar') { lancaBalcao(t); return; }
+      if (d.ck === 'mesa-enviar') { enviaMesa(t); return; }
+      if (d.ck === 'mesa-conta') { MESA.abrirConta(); return; }
       if (d.endSalvo !== undefined) { const c = contaAtual(); const e2 = c && c.enderecos[+d.endSalvo]; if (e2) usarEnderecoSalvo(e2); return; }
       if (d.ck === 'entrar') { if (window.ContaPP) ContaPP.entrar(); return; }
       if (d.ckir !== undefined) { if (+d.ckir < CK.passo) { CK.passo = +d.ckir; renderGaveta(-1); } return; }
@@ -1455,7 +1516,7 @@
         if (pr) { mostraProblema(pr); return; }
         CK.aviso = '';
         CK.passo++; renderGaveta(1);
-        if (CK.passo === 1) calculaSePrecisa();
+        if (CK.passo === 1 && !MESA) calculaSePrecisa();
       } else if (d.ck === 'outro' || d.ck === 'cardapio') { fecharGaveta(); $('#cardapio').scrollIntoView({ behavior: REDUZ ? 'auto' : 'smooth' }); }
       else if (d.ck === 'denovo') repetirUltimo(t.closest('.denovo'));
       else if (d.ck === 'calcular') calcularEntrega();
@@ -1497,7 +1558,7 @@
         if (d.pag === 'dinheiro' && $('#ckTroco')) setTimeout(() => $('#ckTroco').focus({ preventScroll: false }), 30);
       }
     });
-    const campos = { ckNome: 'nome', ckFone: 'fone', ckCep: 'cep', ckNumero: 'numero', ckRua: 'rua', ckBairro: 'bairro', ckCompl: 'compl', ckRef: 'ref', ckTroco: 'trocoPara', ckObsGeral: 'obsGeral', ckCupom: 'cupom' };
+    const campos = { ckNome: 'nome', ckFone: 'fone', ckCep: 'cep', ckNumero: 'numero', ckRua: 'rua', ckBairro: 'bairro', ckCompl: 'compl', ckRef: 'ref', ckTroco: 'trocoPara', ckObsGeral: 'obsGeral', ckCupom: 'cupom', ckApelido: 'apelido' };
     g.addEventListener('input', (e) => {
       const k = campos[e.target.id];
       if (!k) return;
@@ -1676,8 +1737,9 @@
   let buscandoCardapio = null;
   function atualizaCardapio() {
     if (!(window.PedidosPP && PedidosPP.servidor) || buscandoCardapio) return buscandoCardapio;
-    buscandoCardapio = fetch('/api/cardapio/versao', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-      .then((v) => (v && v.versao !== D.versao ? fetch('/api/cardapio/publico', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : null))
+    // na mesa o cardápio é o do salão (preços do salão, sem promoções): vem da própria página da mesa
+    buscandoCardapio = (MESA ? MESA.cardapioNovo(D.versao) : fetch('/api/cardapio/versao', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+      .then((v) => (v && v.versao !== D.versao ? fetch('/api/cardapio/publico', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : null)))
       .then((j) => {
         if (!j || !j.dados || j.dados.versao === D.versao || j.dados.tipo !== 'hamburgueria') return;
         const antes = CART.filter(indisponivel).length;
@@ -1724,7 +1786,19 @@
     });
     setInterval(() => { if (!document.hidden) atualizaCardapio(); }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizaCardapio(); });
-    if (window.PedidosPP) {
+    if (MESA) {
+      // mesa: sem acompanhamento, conta do cliente nem balcão; a barra da mesa e as folhas ficam com o mesa.js.
+      // A gaveta só se redesenha quando muda o que pode ou não ser enviado (não atrapalha quem está digitando).
+      let bloqueioVisto = '';
+      const aoMudar = () => {
+        renderFab();
+        const b = String(MESA.bloqueio()) + MESA.podeAdicionar();
+        if (b === bloqueioVisto) return;
+        bloqueioVisto = b;
+        if (gavetaAberta() && !CK.enviado) renderGaveta();
+      };
+      MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: false, esvaziar: esvaziaMesa, aoMudar });
+    } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, desenhoPedido, anima, toast });
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;

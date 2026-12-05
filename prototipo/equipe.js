@@ -32,6 +32,9 @@ const ESQUEMA = `
     senha_em TIMESTAMPTZ NOT NULL DEFAULT now(),
     ultimo_acesso TIMESTAMPTZ
   );
+  -- papel: "equipe" (gestão inteira) ou "garcom" (só a página do garçom, módulo Salão). Admin vale por cima.
+  ALTER TABLE equipe ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT 'equipe';
+  ALTER TABLE sessoes ADD COLUMN IF NOT EXISTS papel TEXT NOT NULL DEFAULT '';
 `;
 
 // no máximo duas contas de senha ao mesmo tempo: uma enxurrada de logins não esgota a memória do servidor
@@ -84,7 +87,7 @@ const normLogin = (s) => String(s || '').trim().toLowerCase();
 
 function criaEquipe(ctx) {
   const { pool, um, todos, erro, json, lerCorpo, exigeSessao, exigeAdmin, txt, limite, ipDe, dirDados } = ctx;
-  const publico = (u) => ({ id: String(u.id), login: u.login, nome: u.nome, admin: !!u.admin, ativo: !!u.ativo, trocarSenha: !!u.trocar_senha, criadoEm: u.criado_em, senhaEm: u.senha_em, ultimoAcesso: u.ultimo_acesso || null });
+  const publico = (u) => ({ id: String(u.id), login: u.login, nome: u.nome, admin: !!u.admin, papel: u.admin ? 'admin' : u.papel === 'garcom' ? 'garcom' : 'equipe', ativo: !!u.ativo, trocarSenha: !!u.trocar_senha, criadoEm: u.criado_em, senhaEm: u.senha_em, ultimoAcesso: u.ultimo_acesso || null });
 
   // primeira subida: cria o admin (dentro da trava do esquema; c = conexão já travada)
   // inicial: { login, nome, senha } quando a empresa é criada pelo portal (a senha provisória aparece lá, uma vez)
@@ -122,7 +125,7 @@ function criaEquipe(ctx) {
   async function outrosAdmins(id) {
     return (await um('SELECT COUNT(*)::int AS n FROM equipe WHERE admin AND ativo AND id <> $1', [id])).n;
   }
-  const atualizaSessoes = (u) => pool.query('UPDATE sessoes SET nome = $2, admin = $3 WHERE usuario = $1', [String(u.id), u.nome, !!u.admin]);
+  const atualizaSessoes = (u) => pool.query('UPDATE sessoes SET nome = $2, admin = $3, papel = $4 WHERE usuario = $1', [String(u.id), u.nome, !!u.admin, u.admin ? '' : u.papel || '']);
   const derrubaSessoes = (id, menos) => pool.query('DELETE FROM sessoes WHERE usuario = $1 AND token <> $2', [String(id), menos || '']);
 
   async function rota(req, res, url) {
@@ -156,7 +159,7 @@ function criaEquipe(ctx) {
       if (!LOGIN_OK.test(login)) throw erro(400, 'Usuário: de 3 a 40 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços.');
       if (await um('SELECT 1 FROM equipe WHERE login = $1', [login])) throw erro(409, 'Já existe alguém com o usuário "' + login + '".');
       const senha = senhaProvisoria();
-      const u = await um('INSERT INTO equipe (login, nome, admin, senha_hash, trocar_senha) VALUES ($1, $2, $3, $4, true) RETURNING *', [login, nome, !!b.admin, await geraHash(senha)]);
+      const u = await um('INSERT INTO equipe (login, nome, admin, senha_hash, trocar_senha, papel) VALUES ($1, $2, $3, $4, true, $5) RETURNING *', [login, nome, !!b.admin, await geraHash(senha), !b.admin && b.papel === 'garcom' ? 'garcom' : 'equipe']);
       console.log(new Date().toISOString(), 'equipe: ' + s.nome + ' criou o usuário ' + login + (u.admin ? ' (admin)' : ''));
       return json(res, 201, { usuario: publico(u), senhaProvisoria: senha });
     }
@@ -180,6 +183,7 @@ function criaEquipe(ctx) {
     if (!nome) throw erro(400, 'Falta o nome.');
     const admin = b.admin !== undefined ? !!b.admin : u.admin;
     const ativo = b.ativo !== undefined ? !!b.ativo : u.ativo;
+    const papel = admin ? 'equipe' : b.papel !== undefined ? (b.papel === 'garcom' ? 'garcom' : 'equipe') : u.papel || 'equipe';
     if (euMesmo && (!admin || !ativo)) throw erro(400, 'Você não pode tirar o seu próprio acesso. Peça a outro administrador.');
     if (u.admin && u.ativo && (!admin || !ativo) && !(await outrosAdmins(u.id))) throw erro(400, 'É preciso ficar pelo menos um administrador.');
     let senha = null;
@@ -187,8 +191,8 @@ function criaEquipe(ctx) {
       if (euMesmo) throw erro(400, 'Para a sua própria senha, use "Minha senha".');
       senha = senhaProvisoria();
     }
-    const n = await um('UPDATE equipe SET nome = $2, admin = $3, ativo = $4' + (senha ? ', senha_hash = $5, trocar_senha = true, senha_em = now()' : '') + ' WHERE id = $1 RETURNING *',
-      senha ? [u.id, nome, admin, ativo, await geraHash(senha)] : [u.id, nome, admin, ativo]);
+    const n = await um('UPDATE equipe SET nome = $2, admin = $3, ativo = $4, papel = $5' + (senha ? ', senha_hash = $6, trocar_senha = true, senha_em = now()' : '') + ' WHERE id = $1 RETURNING *',
+      senha ? [u.id, nome, admin, ativo, papel, await geraHash(senha)] : [u.id, nome, admin, ativo, papel]);
     if (!ativo || senha) await derrubaSessoes(u.id); else await atualizaSessoes(n);
     if (senha || ativo !== u.ativo || admin !== u.admin) console.log(new Date().toISOString(), 'equipe: ' + s.nome + ' mudou o usuário ' + u.login + (senha ? ' (senha nova)' : '') + (ativo !== u.ativo ? (ativo ? ' (reativado)' : ' (desativado)') : '') + (admin !== u.admin ? (admin ? ' (agora admin)' : ' (sem admin)') : ''));
     return json(res, 200, Object.assign({ usuario: publico(n) }, senha ? { senhaProvisoria: senha } : {}));

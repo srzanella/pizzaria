@@ -4,8 +4,11 @@
  *
  *  - conheca.DOMINIO_BASE: a página do produto (dist/produto.html, montada pelo build-produto.js a partir de
  *    src/produto/) com o nome, a frase, o contato e os planos do portal. /_produto/<arquivo> serve as peças dela
- *    (arte desenhada sob demanda, imagem de compartilhamento) e /api/produto/aovivo, o quadro "ao vivo" da gestão
- *    (pedidos do simulador e números dos últimos 30 dias da pizzaria vitrine).
+ *    (arte desenhada sob demanda, fontes, imagem de compartilhamento).
+ *    POST /api/produto/interesse recebe o formulário de contato (a página abre o WhatsApp comercial com a mensagem
+ *    pronta e manda os mesmos dados para cá): fica na tabela interessados, que o portal lista (rotaInteressados).
+ *    POST /api/produto/evento recebe a medição da página (só contadores por dia, tabela produto_eventos), que o
+ *    portal → Resultados mostra (rotaMedicao).
  *  - Empresas vitrine (uma pizzaria e uma hamburgueria, escolhidas no portal → Vitrine), também em produção:
  *      /_vitrine?tema=<id>&fotos=<modo>  o site com aquele template, para os iframes da página do produto
  *                                        (frame-ancestors liberado só para ela), com a faixa "Demonstração";
@@ -22,7 +25,9 @@
  *    nem na empresa nº 1, nem em vitrine que tenha pedido de verdade.
  *
  * Configuração: tabela config do banco de controle, chave "vitrine" (portal → Vitrine, só administradores):
- *   { produto, frase, whatsapp, email, pizzaria: <id>, hamburgueria: <id>, simulador: true|false }
+ *   { produto, frase, whatsapp, email, pizzaria: <id>, hamburgueria: <id>, simulador: true|false,
+ *     destaque: <código do plano recomendado> ('' = o do meio, '-' = nenhum) }
+ * Sem WhatsApp no portal, vale o comercial padrão (ZAP_PADRAO): a página nunca fica sem botão.
  * Variáveis: PRODUTO_NOME (nome do produto quando o portal não tem um).
  */
 const fs = require('fs');
@@ -32,16 +37,21 @@ const crypto = require('crypto');
 const { gerarDemo } = require('./demo.js');
 
 const MODOS_FOTO = ['detalhe', 'cartao', 'desligado'];
-const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, simulador: true };
-const NEUTRO = 'Delivery próprio'; // sem nome de produto (nem no portal, nem em PRODUTO_NOME)
+const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, simulador: true, destaque: '' };
+const ZAP_PADRAO = '17992301855'; // WhatsApp comercial informado em 04/12/2026; o portal → Vitrine troca
+const SITUACOES = ['novo', 'conversando', 'cliente', 'descartado']; // interessados: em que pé está a conversa
+const TIPOS_LOJA = ['pizzaria', 'hamburgueria', 'as duas'];
+const NEUTRO = 'Forni'; // o nome do produto quando nem o portal nem o PRODUTO_NOME dizem outro
 const TRAVA_SIM = 727200; // advisory lock do simulador, no banco de controle
 // (diaMax é trava contra descontrole: com a página aberta o dia todo, um a cada ~45 s dá uns 1.000)
 const SIM = { cada: 15e3, novoMin: 38e3, novoVar: 16e3, ativosMax: 8, diaMax: 1200, olhandoMs: 150e3 };
 // etapas de um pedido simulado: [status, segundos mínimos, máximos] (bem mais rápido que a vida real, para quem olha)
 const ETAPAS = {
   entrega: [['preparo', 30, 50], ['forno', 60, 90], ['saiu', 70, 100], ['concluido', 80, 140]],
-  retirada: [['preparo', 30, 50], ['forno', 60, 90], ['pronto', 70, 100], ['concluido', 40, 80]]
+  retirada: [['preparo', 30, 50], ['forno', 60, 90], ['pronto', 70, 100], ['concluido', 40, 80]],
+  mesa: [['preparo', 15, 30], ['forno', 45, 75], ['pronto', 50, 80], ['concluido', 25, 60]] // salão: concluido = servido
 };
+const GARCONS = ['Carlos', 'Bia'];
 const EQUIPE = ['Carla', 'Júnior'];
 const ENTREGADORES = ['João', 'Marcos', 'Felipe', 'Rafa'];
 const COLUNAS = ['id', 'token', 'codigo', 'dia', 'criadoEm', 'atualizadoEm', 'canal', 'status', 'modo', 'total', 'demo', 'contaId', 'entregadorId'];
@@ -143,7 +153,7 @@ module.exports = function criaVitrine(V) {
   setTimeout(recarrega, 1500).unref();
   setInterval(recarrega, 15e3).unref(); // outras instâncias veem a mudança do portal em até 15 s
 
-  const nomeProduto = () => String(cfg.produto || ENV_PRODUTO || '').trim();
+  const nomeProduto = () => String(cfg.produto || ENV_PRODUTO || NEUTRO).trim();
   // empresa vitrine de um tipo (ou null): precisa existir, ser do tipo, estar ativa e não ser a empresa nº 1
   function vitrineDe(tipo) {
     const id = cfg[tipo];
@@ -314,6 +324,7 @@ module.exports = function criaVitrine(V) {
       // só olha, e quem barra é o loja.js)
       if (p === '/api/pedidos' && !(await loja.sessaoDe(req))) throw erro(403, 'Demonstração: esta loja é de exemplo e os pedidos não são enviados.');
       if ((p === '/api/conta' || p.startsWith('/api/conta/')) && p !== '/api/conta/sair') throw erro(403, 'Demonstração: aqui as contas de cliente ficam desligadas.');
+      if (p.startsWith('/api/mesa/') || p.startsWith('/api/tablet/')) throw erro(403, 'Demonstração: esta loja é de exemplo e os pedidos da mesa não são enviados.');
     }
     return false;
   }
@@ -426,7 +437,9 @@ module.exports = function criaVitrine(V) {
       if (r) V.publica({ e: e.id, id: l.id, tipo: 'atualizado' });
     }
     // 2) chega pedido novo, só com alguém olhando e dentro dos limites
-    if (!(await alguemOlhando(e, loja))) return;
+    const vendo = await alguemOlhando(e, loja);
+    await simulaSalao(e, loja, hoje, vendo).catch((er) => console.error('[vitrine ' + e.slug + '] salão:', er.message));
+    if (!vendo) return;
     const st = await loja.um("SELECT COUNT(*) FILTER (WHERE status NOT IN ('concluido', 'cancelado')) AS ativos, COUNT(*) AS hoje, MAX(criado_em) AS ultimo FROM pedidos WHERE demo AND dados->>'simulado' = 'true' AND dia = $1", [hoje]);
     if (+st.hoje >= SIM.diaMax || +st.ativos >= SIM.ativosMax) return;
     const espera = SIM.novoMin + (crypto.createHash('md5').update(String(st.ultimo)).digest()[0] / 255) * SIM.novoVar;
@@ -442,6 +455,143 @@ module.exports = function criaVitrine(V) {
       if (l) V.publica({ e: e.id, id: l.id, tipo: 'novo' });
     }
   }
+  /* ---- salão da vitrine: só quando o portal liga o módulo Salão na empresa vitrine (Portal → Adicionais) ----
+   * Mesas abrindo (às vezes pelo cliente, pelo QR), rodadas andando pela cozinha até "servido", chamados do garçom,
+   * rodízio na pizzaria (quando o Rodízio também está ligado) e contas fechando com a taxa de serviço. Tudo marcado
+   * como demonstração (demo) e apagado no dia seguinte. */
+  const rodadaDe = (base, D) => {
+    const itens = (base.itens || []).filter((i) => i && i.tipo !== 'combo').slice(0, 3).map((i) => Object.assign({}, i));
+    const beb = ((D.adicionais || []).concat(D.itens || [])).filter((x) => x && x.tipo === 'bebida' && +x.preco > 0 && x.ativo !== false);
+    if (beb.length && Math.random() < 0.7) { const b = escolhe(beb), q = 1 + Math.floor(Math.random() * 3); itens.push({ qtd: q, tipo: 'item', nome: b.nome, detalhe: '', obs: '', valor: Math.round(+b.preco * q * 100) / 100, itemId: b.id }); }
+    return itens;
+  };
+  const r2 = (v) => Math.round((+v || 0) * 100) / 100;
+  async function insereMesa(e, loja, mesa, conta, itens, extra, hoje, t0) {
+    const sub = r2(itens.reduce((t, i) => t + (+i.valor || 0), 0));
+    const p = Object.assign({ token: tokenNovo(), codigo: codigoNovo(), dia: hoje, criadoEm: iso(t0), atualizadoEm: iso(t0), canal: conta.pelo_cliente ? 'mesa' : 'garcom', modo: 'mesa', status: 'preparo', total: sub,
+      cliente: { nome: 'Mesa ' + mesa.numero, fone: '' }, endereco: null, itens, promocoes: [], subtotal: sub, desconto: 0, taxa: 0, freteGratis: false, pagamento: {}, obs: '', cupom: '',
+      historico: [{ status: 'novo', em: iso(t0), por: conta.pelo_cliente ? 'cliente' : conta.garcom }, { status: 'preparo', em: iso(t0), por: conta.pelo_cliente ? 'cliente' : conta.garcom }],
+      origem: '', pago: false, entregador: '', obsInterna: '', motivo: '', previsao: null, demo: true, simuladoSalao: true, setor: 'cozinha',
+      mesa: { id: mesa.id, numero: mesa.numero, contaId: conta.id } }, extra || {});
+    const l = await loja.um("INSERT INTO pedidos (token, codigo, dia, criado_em, atualizado_em, canal, status, modo, total, cliente_chave, dados, demo, mesa_conta_id) VALUES ($1, $2, $3, $4, $4, $5, $6, 'mesa', $7, $8, $9::jsonb, true, $10) RETURNING id",
+      [p.token, p.codigo, hoje, p.criadoEm, p.canal, p.status, p.total, 'mesa:' + mesa.id, dadosDoPedido(p), conta.id]);
+    if (l && p.status !== 'concluido') V.publica({ e: e.id, id: l.id, tipo: 'novo' });
+    return l && l.id;
+  }
+  async function simulaSalao(e, loja, hoje, vendo) {
+    const rec = loja.recursos ? loja.recursos() : null;
+    if (!rec || !rec.salao || !rec.salao.ligado) return;
+    const avisa = (o) => V.publica(Object.assign({ e: e.id }, o));
+    const agora = Date.now();
+    // o dia anterior some (pedidos primeiro: eles apontam para a conta)
+    await loja.pool.query("DELETE FROM pedidos WHERE demo AND dados ? 'simuladoSalao' AND dia < $1", [hoje]);
+    await loja.pool.query('DELETE FROM contas_mesa c WHERE demo AND dia < $1 AND NOT EXISTS (SELECT 1 FROM pedidos p WHERE p.mesa_conta_id = c.id)', [hoje]);
+    if (!(await loja.um('SELECT 1 FROM mesas LIMIT 1'))) {
+      for (let i = 1; i <= 12; i++) await loja.pool.query('INSERT INTO mesas (numero, area, lugares, token, ordem) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [String(i), i <= 8 ? 'Salão' : 'Varanda', i % 3 ? 4 : 6, crypto.randomBytes(9).toString('base64url'), i]);
+    }
+    // 1) as rodadas andam: preparo → forno → pronto → servido
+    const ativos = await loja.todos("SELECT * FROM pedidos WHERE demo AND dados ? 'simuladoSalao' AND status NOT IN ('concluido', 'cancelado') ORDER BY id LIMIT 80");
+    const mudaram = new Set();
+    for (const l of ativos) {
+      const p = Object.assign({}, l.dados, { token: l.token, status: l.status, modo: 'mesa', criadoEm: l.criado_em });
+      if (!avancaNoTempo(p, agora)) continue;
+      const r = await loja.um('UPDATE pedidos SET status = $1, atualizado_em = $2, dados = $3::jsonb WHERE id = $4 AND status = $5 RETURNING id', [p.status, p.atualizadoEm, dadosDoPedido(Object.assign(p, { modo: undefined })), l.id, l.status]);
+      if (r) { avisa({ id: l.id, tipo: 'atualizado' }); if (p.mesa) mudaram.add(p.mesa.id); }
+    }
+    // 2) contas abertas: chamado, mais uma rodada, fatia do rodízio, fechar
+    const contas = await loja.todos("SELECT c.*, m.numero FROM contas_mesa c JOIN mesas m ON m.id = c.mesa_id WHERE c.demo AND c.situacao = 'aberta' ORDER BY c.id");
+    const D = loja.dadosSalao ? loja.dadosSalao() : loja.dadosSite();
+    const lista = modelosDe(e, loja, hoje);
+    for (const c of contas) {
+      const idade = agora - Date.parse(c.aberta_em);
+      const h = crypto.createHash('md5').update('c' + c.id).digest();
+      const vida = (6 + h[0] / 255 * 6) * 60e3; // cada mesa fica de 6 a 12 min (bem mais rápido que a vida real)
+      const mesa = { id: c.mesa_id, numero: c.numero };
+      if (c.chamado && agora - Date.parse(c.chamado_em) > 70e3 && c.chamado !== 'conta') { await loja.pool.query('UPDATE contas_mesa SET chamado = NULL, chamado_em = NULL WHERE id = $1', [c.id]); mudaram.add(c.mesa_id); }
+      if (idade > vida) {
+        const pend = await loja.um("SELECT COUNT(*)::int AS n FROM pedidos WHERE mesa_conta_id = $1 AND status IN ('preparo', 'forno', 'pronto') AND NOT (dados ? 'rodizio')", [c.id]);
+        if (pend.n) continue;
+        if (c.chamado !== 'conta') { await loja.pool.query("UPDATE contas_mesa SET chamado = 'conta', chamado_em = now() WHERE id = $1", [c.id]); mudaram.add(c.mesa_id); continue; }
+        if (agora - Date.parse(c.chamado_em) < 50e3) continue;
+        const t = await loja.um("SELECT COALESCE(SUM(total), 0) AS sub FROM pedidos WHERE mesa_conta_id = $1 AND status <> 'cancelado'", [c.id]);
+        const semTaxa = h[1] < 25;
+        const sub = r2(t.sub), taxa = semTaxa ? 0 : r2(sub * (+c.taxa_pct || 10) / 100), total = r2(sub + taxa);
+        const formas = ['credito', 'debito', 'pix', 'dinheiro'];
+        const pags = h[2] < 70 ? [{ forma: formas[h[3] % 2], valor: r2(total / 2) }, { forma: 'pix', valor: r2(total - r2(total / 2)) }] : [{ forma: formas[h[3] % 4], valor: total }];
+        await loja.pool.query("UPDATE pedidos SET status = CASE WHEN dados ? 'rodizio' AND status <> 'concluido' THEN 'cancelado' ELSE 'concluido' END, dados = dados || '{\"pago\": true}'::jsonb WHERE mesa_conta_id = $1 AND status <> 'cancelado'", [c.id]);
+        await loja.pool.query("UPDATE contas_mesa SET situacao = 'fechada', fechada_em = now(), fechada_por = $2, subtotal = $3, taxa = $4, total = $5, pagamentos = $6::jsonb, sem_taxa = $7, sem_taxa_por = $8, chamado = NULL, chamado_em = NULL, impressa_em = now() WHERE id = $1",
+          [c.id, c.garcom || GARCONS[0], sub, taxa, total, JSON.stringify(pags), semTaxa, semTaxa ? c.garcom || GARCONS[0] : '']);
+        mudaram.add(c.mesa_id);
+        continue;
+      }
+      if (!vendo) continue;
+      if (c.rodizio && Math.random() < 0.35) { // fatia do rodízio (no máximo 2 aguardando)
+        const pend = await loja.um("SELECT COUNT(*)::int AS n FROM pedidos WHERE mesa_conta_id = $1 AND dados ? 'rodizio' AND status IN ('preparo', 'forno')", [c.id]);
+        const sab = (D.sabores || []).filter((x) => x.ativo !== false && !x.esgotado);
+        if (pend.n < 2 && sab.length) { const s1 = escolhe(sab.slice(0, 12)); await insereMesa(e, loja, mesa, c, [{ qtd: 1, tipo: 'rodizio', nome: 'Rodízio: ' + s1.nome, detalhe: '', obs: '', valor: 0, sabores: [s1.id] }], { rodizio: true }, hoje, agora); mudaram.add(c.mesa_id); }
+      } else if (!c.rodizio && lista.length && idade > 2.5 * 60e3 && Math.random() < 0.06) {
+        const n = await loja.um('SELECT COUNT(*)::int AS n FROM pedidos WHERE mesa_conta_id = $1', [c.id]);
+        if (n.n < 3) { await insereMesa(e, loja, mesa, c, rodadaDe(escolhe(lista), D), {}, hoje, agora); mudaram.add(c.mesa_id); }
+      } else if (!c.chamado && Math.random() < 0.03) {
+        await loja.pool.query("UPDATE contas_mesa SET chamado = 'garcom', chamado_em = now() WHERE id = $1", [c.id]);
+        mudaram.add(c.mesa_id);
+      }
+    }
+    // 3) mesa nova, com alguém olhando: de 4 a 7 ocupadas
+    if (vendo && contas.length < 4 + (Math.floor(agora / 600e3) % 4) && lista.length && Math.random() < 0.45) {
+      const livre = await loja.um("SELECT m.* FROM mesas m WHERE m.ativo AND NOT EXISTS (SELECT 1 FROM contas_mesa c WHERE c.mesa_id = m.id AND c.situacao = 'aberta') ORDER BY random() LIMIT 1");
+      if (livre) {
+        const pelo = Math.random() < 0.55, garcom = escolhe(GARCONS);
+        const rodizio = e.tipo === 'pizzaria' && rec.rodizio && rec.rodizio.ligado && Math.random() < 0.3;
+        const pessoas = 2 + Math.floor(Math.random() * 4);
+        const t0 = agora - Math.floor(Math.random() * 60e3);
+        const c = await loja.um("INSERT INTO contas_mesa (mesa_id, dia, aberta_em, aberta_por, pelo_cliente, garcom, pessoas, taxa_pct, demo, historico) VALUES ($1, $2, $3, $4, $5, $6, $7, 10, true, '[]'::jsonb) ON CONFLICT DO NOTHING RETURNING *",
+          [livre.id, hoje, iso(t0), pelo ? 'cliente' : garcom, pelo && !rodizio, pelo && !rodizio ? '' : garcom, pessoas]);
+        if (c) {
+          const mesa = { id: livre.id, numero: livre.numero };
+          if (rodizio) {
+            const adultos = Math.max(1, pessoas - (Math.random() < 0.4 ? 1 : 0)), criancas = pessoas - adultos ? [7] : [];
+            const valor = r2(79.9 * adultos + 79.9 * 0.5 * criancas.length);
+            await loja.pool.query('UPDATE contas_mesa SET rodizio = $2::jsonb WHERE id = $1', [c.id, JSON.stringify({ adultos, criancas, valor, precoAdulto: 79.9, turno: 'jantar', por: garcom, em: iso(t0) })]);
+            const linhas = [{ qtd: adultos, tipo: 'item', nome: 'Rodízio adulto', detalhe: 'jantar', obs: '', valor: r2(79.9 * adultos), itemId: 'rodizio-adulto' }].concat(criancas.length ? [{ qtd: 1, tipo: 'item', nome: 'Rodízio criança até 10 anos', detalhe: '50% do adulto', obs: '', valor: r2(79.9 * 0.5), itemId: 'rodizio-crianca-10' }] : []);
+            await insereMesa(e, loja, mesa, c, linhas, { status: 'concluido', cobrancaRodizio: true, setor: 'nenhum', canal: 'garcom', historico: [{ status: 'concluido', em: iso(t0), por: garcom }] }, hoje, t0);
+          } else await insereMesa(e, loja, mesa, c, rodadaDe(escolhe(lista), D), {}, hoje, t0);
+          mudaram.add(livre.id);
+        }
+      }
+    }
+    // 4) rodízio passando nas mesas: a vitrine usa os dois modelos; as mesas mudam o sinal e o forno solta pizzas
+    if (e.tipo === 'pizzaria' && rec.rodizio && rec.rodizio.ligado) await simulaPassando(e, loja, hoje, vendo, contas, D, mudaram, avisa);
+    for (const id of mudaram) avisa({ k: 'salao', mesa: id, tipo: 'mudou' });
+  }
+  async function simulaPassando(e, loja, hoje, vendo, contas, D, mudaram, avisa) {
+    await loja.pool.query(`INSERT INTO config (chave, valor) VALUES ('salao', '{"rodizio":{"modelo":"ambos"}}'::jsonb)
+      ON CONFLICT (chave) DO UPDATE SET valor = jsonb_set(config.valor, '{rodizio}', COALESCE(config.valor->'rodizio', '{}'::jsonb) || '{"modelo":"ambos"}'::jsonb)
+      WHERE NOT COALESCE(config.valor->'rodizio' ? 'modelo', false)`);
+    await loja.pool.query('DELETE FROM rodizio_fornadas WHERE dia < $1', [hoje]).catch(() => {});
+    if (!vendo) return;
+    const agora = new Date().toISOString();
+    for (const c of contas.filter((x) => x.rodizio && x.situacao === 'aberta')) {
+      if (Math.random() > 0.06) continue;
+      const r = Object.assign({}, c.rodizio), atual = r.sinal || 'sim';
+      const novo = atual === 'sim' ? escolhe(['pausa', 'doce']) : atual === 'pausa' ? escolhe(['sim', 'doce']) : 'pausa';
+      r.sinal = novo; r.sinalEm = agora; r.sinais = (r.sinais || [{ s: 'sim', em: r.em || c.aberta_em, por: '' }]).concat({ s: novo, em: agora, por: 'cliente' });
+      await loja.pool.query('UPDATE contas_mesa SET rodizio = $2::jsonb WHERE id = $1', [c.id, JSON.stringify(r)]);
+      mudaram.add(c.mesa_id);
+    }
+    if (!contas.some((x) => x.rodizio) || Math.random() > 0.4) return;
+    const ult = await loja.um('SELECT em FROM rodizio_fornadas ORDER BY id DESC LIMIT 1').catch(() => null);
+    if (ult && Date.now() - Date.parse(ult.em) < 50e3) return; // uma pizza a cada minuto, mais ou menos
+    const cats = new Set((D.categorias || []).filter((x) => /doce/i.test(x.id + ' ' + x.nome)).map((x) => x.id));
+    const sab = (D.sabores || []).filter((x) => x.ativo !== false && !x.esgotado);
+    const querDoce = contas.some((x) => x.rodizio && x.rodizio.sinal === 'doce') && Math.random() < 0.5;
+    const l = sab.filter((x) => (cats.has(x.cat) || /doce/i.test(x.cat || '')) === querDoce).slice(0, 14);
+    if (!l.length) return;
+    const s = escolhe(l);
+    await loja.pool.query('INSERT INTO rodizio_fornadas (dia, sabor, nome, doce, pedidos, mesas, por) VALUES ($1, $2, $3, $4, 0, \'\', $5)', [hoje, s.id, s.nome, querDoce, 'Cozinha']);
+    avisa({ k: 'salao', tipo: 'fornada', sabor: s.id, nome: s.nome, doce: querDoce, mesas: '' });
+  }
+
   let simulando = false;
   async function simula() {
     if (simulando || !cfg.simulador) return;
@@ -464,18 +614,20 @@ module.exports = function criaVitrine(V) {
 
   /* ======================= página do produto (conheca.DOMINIO_BASE) ======================= */
   const empresaPublica = (e) => (e ? { nome: e.nome, site: saas.siteUrlDe(e).replace(/\/+$/, '') } : null);
+  // o plano recomendado: o escolhido no portal; sem escolha, o do meio (com 3 ou mais); '-' = nenhum
+  const codigoDestaque = () => (cfg.destaque === '-' ? '' : cfg.destaque && planos.some((p) => p.codigo === cfg.destaque) ? cfg.destaque : planos.length >= 3 ? planos[1].codigo : '');
   function dadosProduto() {
-    const cat = V.temas.catalogo();
+    const cat = V.temas.catalogo(), dq = codigoDestaque();
     return {
-      nome: nomeProduto(), neutro: NEUTRO, frase: cfg.frase || '', whatsapp: zap(cfg.whatsapp), email: cfg.email || '', teste: testeDias,
+      nome: nomeProduto(), neutro: NEUTRO, frase: cfg.frase || '', whatsapp: zap(cfg.whatsapp) || zap(ZAP_PADRAO), email: cfg.email || '', teste: testeDias,
       vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')) },
       catalogo: { familias: cat.familias || [], temas: (cat.temas || []).map((t) => ({ id: t.id, familia: t.familia, nome: t.nome, descricao: t.descricao, cores: t.cores, escuro: !!t.escuro })) },
-      planos: planos.map((p) => ({ nome: p.nome, descricao: p.descricao, preco: +p.preco || 0, porLoja: !!p.por_loja, recursos: p.recursos || {} })),
+      planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome, descricao: p.descricao, preco: +p.preco || 0, porLoja: !!p.por_loja, recursos: p.recursos || {}, destaque: p.codigo === dq })),
       origem: origemProduto()
     };
   }
   const brl = (v) => 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  function htmlPlanos(lista) {
+  function htmlPlanos(lista, teste) {
     if (!lista.length) return '<p class="planos-vazio">Fale com a gente: montamos o plano do tamanho da sua casa.</p>';
     return lista.map((p, i) => {
       const r = p.recursos || {};
@@ -485,8 +637,10 @@ module.exports = function criaVitrine(V) {
         .concat(r.grupo ? ['Painel do grupo e uma fatura só'] : [])
         .concat(+r.maxEntregadores > 0 ? ['Até ' + r.maxEntregadores + ' entregadores'] : []);
       const preco = p.preco > 0 ? '<span class="plano-preco"><b>' + escHtml(brl(p.preco)) + '</b><small>/mês' + (p.porLoja ? ' por loja' : '') + '</small></span>' : '<span class="plano-preco"><b>Sob consulta</b></span>';
-      return '<article class="plano revela" style="--i:' + i + '"><h3>' + escHtml(p.nome) + '</h3>' + preco + (p.descricao ? '<p>' + escHtml(p.descricao) + '</p>' : '') +
-        '<ul>' + itens.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul><a class="btn btn-plano" data-zap-plano="' + escHtml(p.nome) + '" href="#contato">Quero o ' + escHtml(p.nome) + '</a></article>';
+      // o botão leva ao formulário do fim da página com o plano já escolhido (produto.js)
+      return '<article class="plano revela' + (p.destaque ? ' destaque' : '') + '" style="--i:' + i + '">' + (p.destaque ? '<span class="plano-tag">Recomendado</span>' : '') +
+        '<h3>' + escHtml(p.nome) + '</h3>' + preco + (teste > 0 ? '<span class="plano-gratis">' + teste + ' dias grátis para testar</span>' : '') + (p.descricao ? '<p>' + escHtml(p.descricao) + '</p>' : '') +
+        '<ul>' + itens.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul><a class="btn btn-plano" data-plano="' + escHtml(p.nome) + '" data-mede="plano-' + escHtml(p.codigo) + '" href="#contato">' + (teste > 0 ? 'Testar o ' : 'Quero o ') + escHtml(p.nome) + '</a></article>';
     }).join('');
   }
   function faqDe(teste) {
@@ -513,7 +667,7 @@ module.exports = function criaVitrine(V) {
       if (faq.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.p, acceptedAnswer: { '@type': 'Answer', text: x.r } })) });
       const head = '<title>' + escHtml(titulo) + '</title><meta name="description" content="' + escHtml(descricao) + '"><link rel="canonical" href="' + escHtml(canon) + '">' +
         '<meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="' + escHtml(nome) + '"><meta property="og:title" content="' + escHtml(titulo) + '"><meta property="og:description" content="' + escHtml(descricao) + '"><meta property="og:url" content="' + escHtml(canon) + '">' +
-        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Pizza meio a meio e lanche desenhados, com a frase: seu delivery com a cara da sua casa">' : '') +
+        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="' + escHtml('Logo da Forni, pizza meio a meio e lanche desenhados no anel da marca, selo 0% de comissão e a frase: ' + String(d.frase || 'Seu delivery com a cara da sua casa.').replace(/\*/g, '')) + '">' : '') +
         '<meta name="twitter:card" content="' + (ogImg ? 'summary_large_image' : 'summary') + '"><meta name="twitter:title" content="' + escHtml(titulo) + '"><meta name="twitter:description" content="' + escHtml(descricao) + '">' +
         '<script type="application/ld+json">' + jsonNaPagina(ld.length > 1 ? ld : ld[0]) + '</script>';
       const blocos = {
@@ -521,8 +675,12 @@ module.exports = function criaVitrine(V) {
         marca: escHtml(nome),
         h1: destaque(d.frase || 'Seu delivery com *a cara da sua casa.*'),
         teste: d.teste > 0 ? escHtml(d.teste + ' dias de teste grátis · sem comissão por pedido') : 'Sem comissão por pedido',
+        // o botão principal (topo e primeira dobra): o teste grátis do portal, quando houver
+        testar: d.teste > 0 ? escHtml('Testar ' + d.teste + ' dias grátis') : 'Quero para a minha loja',
+        testartopo: d.teste > 0 ? 'Testar grátis' : 'Contratar',
         testep: d.teste > 0 ? escHtml('Comece com ' + d.teste + ' dias de teste grátis. ') : '',
-        planos: htmlPlanos(d.planos),
+        passoteste: d.teste > 0 ? '<li><b>' + escHtml(d.teste + ' dias grátis') + '</b><span>para testar com a loja no ar antes de pagar</span></li>' : '',
+        planos: htmlPlanos(d.planos, d.teste),
         faq: faq.map((x, i) => '<details class="faq-item revela" style="--i:' + (i % 4) + '"><summary><span>' + escHtml(x.p) + '</span><i aria-hidden="true"></i></summary><div class="faq-r"><p>' + escHtml(x.r) + '</p></div></details>').join(''),
         ano: String(new Date().getFullYear()),
         dados: jsonNaPagina(d)
@@ -533,10 +691,10 @@ module.exports = function criaVitrine(V) {
     }
     return envia(req, res, cacheProduto, { 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' });
   }
-  const TIPOS = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', json: 'application/json; charset=utf-8' };
+  const TIPOS = { js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml', json: 'application/json; charset=utf-8', woff2: 'font/woff2' };
   const cacheArq = new Map();
   function enviaPeca(req, res, nome) {
-    const mt = nome.match(/^[a-z0-9-]+\.[a-f0-9]{10}\.(js|css|jpg|png|webp|svg)$/);
+    const mt = nome.match(/^[a-z0-9-]+\.[a-f0-9]{10}\.(js|css|jpg|png|webp|svg|woff2)$/);
     if (!mt) return V.paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.');
     let c = cacheArq.get(nome);
     if (!c) {
@@ -549,50 +707,136 @@ module.exports = function criaVitrine(V) {
     res.writeHead(200, Object.assign({ 'Content-Type': TIPOS[mt[1]], 'Content-Length': gz ? c.gz.length : c.buf.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*', Vary: 'Accept-Encoding' }, gz ? { 'Content-Encoding': 'gzip' } : {}));
     res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.buf);
   }
-  // o quadro "ao vivo" da página do produto: pedidos do simulador e os números de 30 dias da pizzaria vitrine
-  let cacheAoVivo = { em: 0, dados: null }, cacheResumo = { em: 0, chave: '', dados: null };
-  async function aoVivo() {
-    const e = vitrineDe('pizzaria') || vitrineDe('hamburgueria');
-    if (!e) return { loja: null, pedidos: [], resumo: null };
-    const loja = await V.obtemLoja(e);
-    olhando(e, loja);
-    const hb = vitrineDe('hamburgueria');
-    if (hb && hb !== e) V.obtemLoja(hb).then((l) => olhando(hb, l)).catch(() => {});
-    if (Date.now() - cacheAoVivo.em < 2500 && cacheAoVivo.dados) return cacheAoVivo.dados;
-    const hoje = loja.diaOperacional();
-    const ls = await loja.todos("SELECT id, codigo, status, modo, total, criado_em, atualizado_em, dados->'cliente'->>'nome' AS nome, dados->'itens' AS itens, dados->'endereco'->>'bairro' AS bairro, dados->>'entregador' AS entregador FROM pedidos WHERE demo AND dados->>'simulado' = 'true' AND dia = $1 AND (status NOT IN ('concluido', 'cancelado') OR atualizado_em > now() - interval '75 seconds') ORDER BY id DESC LIMIT 14", [hoje]);
-    const pedidos = ls.map((l) => ({
-      id: l.id, codigo: l.codigo, status: l.status, modo: l.modo, total: +l.total, desde: l.criado_em, mudou: l.atualizado_em, nome: String(l.nome || '').split(/\s+/)[0] || 'Cliente', bairro: l.bairro || '', entregador: l.entregador || '',
-      itens: (Array.isArray(l.itens) ? l.itens : []).slice(0, 3).map((i) => (i.qtd > 1 ? i.qtd + '× ' : '') + (i.tipo === 'pizza' ? (i.tamanho === 'broto' ? 'Broto ' : 'Pizza ') + String(i.detalhe || '').replace(/ · borda .*/, '') : i.nome)).join(' · ')
-    }));
-    // números dos últimos 30 dias (até ontem): refeitos a cada 10 min
-    const ontem = somaDias(hoje, -1), de = somaDias(hoje, -30);
-    if (Date.now() - cacheResumo.em > 600e3 || cacheResumo.chave !== e.id + '|' + hoje) {
-      const [dias, top] = await Promise.all([
-        loja.todos("SELECT dia, COUNT(*) FILTER (WHERE status <> 'cancelado') AS pedidos, COALESCE(SUM(total) FILTER (WHERE status <> 'cancelado'), 0) AS vendas FROM pedidos WHERE dia BETWEEN $1 AND $2 GROUP BY dia ORDER BY dia", [de, ontem]),
-        e.tipo === 'pizzaria'
-          ? loja.todos("SELECT s.sabor AS id, COUNT(*) AS n FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.dados->'itens') it CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(it->'sabores') = 'array' THEN it->'sabores' ELSE '[]'::jsonb END) s(sabor) WHERE p.dia BETWEEN $1 AND $2 AND p.status <> 'cancelado' GROUP BY s.sabor ORDER BY n DESC LIMIT 5", [de, ontem])
-          : loja.todos("SELECT it->>'nome' AS id, SUM(COALESCE((it->>'qtd')::int, 1)) AS n FROM pedidos p CROSS JOIN LATERAL jsonb_array_elements(p.dados->'itens') it WHERE p.dia BETWEEN $1 AND $2 AND p.status <> 'cancelado' AND it->>'tipo' IN ('lanche', 'combo') GROUP BY 1 ORDER BY n DESC LIMIT 5", [de, ontem])
-      ]);
-      const sab = new Map((loja.dadosSite().sabores || []).map((s) => [s.id, s.nome]));
-      const ped = dias.reduce((s, x) => s + +x.pedidos, 0), ven = dias.reduce((s, x) => s + +x.vendas, 0);
-      const mapa = new Map(dias.map((x) => [String(x.dia), [+x.pedidos, Math.round(+x.vendas)]]));
-      const serie = [];
-      for (let k = 29; k >= 0; k--) { const dd = somaDias(ontem, -k); serie.push([dd].concat(mapa.get(dd) || [0, 0])); }
-      cacheResumo = { em: Date.now(), chave: e.id + '|' + hoje, dados: ped ? { pedidos: ped, vendas: Math.round(ven), ticket: Math.round((ven / ped) * 100) / 100, dias: serie, top: top.map((x) => [sab.get(x.id) || x.id, +x.n]) } : null };
-    }
-    cacheAoVivo = { em: Date.now(), dados: { loja: (loja.marcaAtual().nome || e.nome), tipo: e.tipo, agora: new Date().toISOString(), pedidos, resumo: cacheResumo.dados } };
-    return cacheAoVivo.dados;
+  /* ======================= interessados (o formulário de contato da página) ======================= */
+  const limpa = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  async function recebeInteresse(req, res) {
+    // só da própria página (outro site não usa o formulário como caixa de correio)
+    const org = String(req.headers.origin || '');
+    if (org && org !== origemProduto()) throw erro(403, 'origem não permitida');
+    const b = await lerCorpo(req, 4096);
+    if (b.site) return json(res, 200, { ok: true }); // campo escondido preenchido: robô; responde como se fosse normal
+    const nome = limpa(b.nome, 80), loja = limpa(b.loja, 80), cidade = limpa(b.cidade, 80);
+    const fone = zap(String(b.whatsapp || '').replace(/\D/g, '').replace(/^0+/, ''));
+    if (nome.length < 2) throw erro(400, 'Diga o seu nome.');
+    if (!loja) throw erro(400, 'Diga o nome da loja.');
+    if (!fone) throw erro(400, 'Coloque o WhatsApp com o DDD, como (16) 99999-9999.');
+    const tipo = TIPOS_LOJA.includes(b.tipo) ? b.tipo : '';
+    const plano = planos.some((p) => p.nome === b.plano) ? b.plano : '';
+    const detalhe = {};
+    if (b.conta && Number.isFinite(+b.conta.vendas) && Number.isFinite(+b.conta.taxa)) detalhe.conta = { vendas: Math.round(Math.min(1e8, Math.max(0, +b.conta.vendas))), taxa: Math.round(Math.min(100, Math.max(0, +b.conta.taxa)) * 10) / 10 };
+    const utm = limpa(b.utm, 200);
+    if (utm) detalhe.origem = utm;
+    const ip = V.ipDe(req);
+    if (!(await V.limite('interesse:' + ip, 6, 3600)) || !(await V.limite('interesse:*', 300, 3600))) throw erro(429, 'Muitos envios seguidos. Chame a gente direto no WhatsApp.');
+    // o mesmo WhatsApp de novo no mesmo dia: atualiza a ficha em vez de duplicar
+    const ja = await um("SELECT id FROM interessados WHERE whatsapp = $1 AND criado_em > now() - interval '1 day' ORDER BY id DESC LIMIT 1", [fone]);
+    if (ja) await V.pool.query('UPDATE interessados SET nome = $2, loja = $3, cidade = $4, tipo = $5, plano = $6, detalhe = detalhe || $7::jsonb, atualizado_em = now() WHERE id = $1', [ja.id, nome, loja, cidade, tipo, plano, JSON.stringify(detalhe)]);
+    else await V.pool.query('INSERT INTO interessados (nome, loja, cidade, tipo, whatsapp, plano, detalhe) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)', [nome, loja, cidade, tipo, fone, plano, JSON.stringify(detalhe)]);
+    return json(res, 200, { ok: true });
   }
+  /* ======================= medição da página (só contadores por dia: sem cookie e sem nada de quem visitou) ======================= */
+  // A página manda, uma vez por visita (aba), o nome de cada coisa que aconteceu: visita, celular ou computador, de
+  // onde veio (utm_source ou o site que mandou o link), as seções que apareceram (viu:), as que a pessoa mexeu (usou:),
+  // os botões (clique:) e o formulário (form:). Aqui cada nome só soma 1 no contador do dia (horário de Brasília).
+  // Nome fora da lista é ignorado; o IP só passa pelo limite de envios (o mesmo do formulário) e não fica na medição.
+  const SECOES = ['comissao', 'templates', 'experimente', 'desenho', 'gestao', 'entrega', 'salao', 'planos', 'duvidas', 'contato'];
+  const CLIQUES = ['testar-topo', 'testar-heroi', 'testar-barra', 'montar-heroi', 'conta-btn', 'tema-abrir', 'monte-abrir', 'demo-gestao', 'demo-lanche', 'zap-topo', 'zap-barra', 'zap-contato', 'zap-pronto', 'zap-rodape'];
+  const EVENTO = new RegExp('^(?:visita|cel|pc|form:(?:comecou|erro|enviou)|(?:viu|usou):(?:' + SECOES.join('|') + ')|usou:inicio|clique:(?:' + CLIQUES.join('|') + '|plano-[a-z0-9_-]{1,40})|origem:[a-z0-9][a-z0-9._-]{0,39})$');
+  const ROBO = /bot\b|crawl|spider|slurp|headless|lighthouse|pagespeed|prerender/i;
+  const ORIGENS_DIA = 40; // de onde veio: até 40 nomes por dia; o resto soma em "origem:outros"
+  const diaSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const leTexto = (req, max) => new Promise((ok, falha) => {
+    let tam = 0; const partes = [];
+    req.on('data', (c) => { tam += c.length; if (tam > max) { falha(erro(413, 'conteúdo grande demais')); req.destroy(); } else partes.push(c); });
+    req.on('end', () => ok(Buffer.concat(partes).toString('utf8')));
+    req.on('error', falha);
+  });
+  async function recebeEvento(req, res) {
+    const fim = () => { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); };
+    const org = String(req.headers.origin || '');
+    if (org && org !== origemProduto()) throw erro(403, 'origem não permitida');
+    if (ROBO.test(String(req.headers['user-agent'] || ''))) return fim();
+    // vem do sendBeacon (texto puro, para o navegador não precisar pedir permissão antes): {"e": ["visita", ...]}
+    let lista;
+    try { lista = JSON.parse(await leTexto(req, 2048)).e; } catch (e) { if (e.status) throw e; throw erro(400, 'corpo inválido'); }
+    if (!Array.isArray(lista)) throw erro(400, 'corpo inválido');
+    const codigos = new Set(planos.map((p) => String(p.codigo)));
+    let ev = Array.from(new Set(lista.filter((k) => typeof k === 'string' && EVENTO.test(k) && (!k.startsWith('clique:plano-') || codigos.has(k.slice(13)))))).slice(0, 40);
+    const origens = ev.filter((k) => k.startsWith('origem:'));
+    if (origens.length > 1) ev = ev.filter((k) => !k.startsWith('origem:') || k === origens[0]);
+    if (!ev.length) return fim();
+    const ip = V.ipDe(req);
+    if (!(await V.limite('evento:' + ip, 120, 3600)) || !(await V.limite('evento:*', 30000, 3600))) return fim(); // passou do limite: não conta, sem erro
+    const dia = diaSP();
+    const io = ev.findIndex((k) => k.startsWith('origem:'));
+    if (io >= 0 && ev[io] !== 'origem:direto') {
+      const r = await um("SELECT EXISTS (SELECT 1 FROM produto_eventos WHERE dia = $1 AND evento = $2) AS ja, (SELECT COUNT(*) FROM produto_eventos WHERE dia = $1 AND evento LIKE 'origem:%') AS n", [dia, ev[io]]);
+      if (!r.ja && +r.n >= ORIGENS_DIA) ev[io] = 'origem:outros';
+    }
+    await V.pool.query('INSERT INTO produto_eventos (dia, evento, n) SELECT $1::date, e, 1 FROM unnest($2::text[]) AS e ON CONFLICT (dia, evento) DO UPDATE SET n = produto_eventos.n + 1', [dia, Array.from(new Set(ev))]);
+    return fim();
+  }
+  // portal → Resultados (só administradores): os contadores do período, os do período anterior (para comparar) e as
+  // visitas e os envios dia a dia
+  async function rotaMedicao(req, res, url) {
+    if (req.method !== 'GET') throw erro(405, 'use GET');
+    const dias = [7, 30, 90].includes(+url.searchParams.get('dias')) ? +url.searchParams.get('dias') : 30;
+    const ate = diaSP(), de = somaDias(ate, -(dias - 1)), antesDe = somaDias(de, -dias), antesAte = somaDias(de, -1);
+    const [tot, ant, ser, ints, primeiro] = await Promise.all([
+      todos('SELECT evento, SUM(n)::int AS n FROM produto_eventos WHERE dia BETWEEN $1 AND $2 GROUP BY evento', [de, ate]),
+      todos('SELECT evento, SUM(n)::int AS n FROM produto_eventos WHERE dia BETWEEN $1 AND $2 GROUP BY evento', [antesDe, antesAte]),
+      todos("SELECT dia::text AS dia, evento, n FROM produto_eventos WHERE dia BETWEEN $1 AND $2 AND evento IN ('visita', 'form:enviou')", [de, ate]),
+      um("SELECT COUNT(*)::int AS n, (COUNT(*) FILTER (WHERE criado_em < ($2::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'))::int AS antes FROM interessados WHERE criado_em >= ($1::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'", [antesDe, de]),
+      um('SELECT MIN(dia)::text AS dia FROM produto_eventos')
+    ]);
+    const mapa = new Map(ser.map((x) => [x.dia + '|' + x.evento, +x.n]));
+    const serie = [];
+    for (let k = 0; k < dias; k++) { const d = somaDias(de, k); serie.push([d, mapa.get(d + '|visita') || 0, mapa.get(d + '|form:enviou') || 0]); }
+    const obj = (l) => Object.fromEntries(l.map((x) => [x.evento, +x.n]));
+    return json(res, 200, {
+      dias, de, ate, desde: primeiro && primeiro.dia, pagina: origemProduto() + '/', totais: obj(tot), anterior: obj(ant), serie,
+      interessados: { periodo: ints.n - ints.antes, anterior: ints.antes },
+      planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome })), secoes: SECOES, cliques: CLIQUES
+    }, { 'Cache-Control': 'no-store' });
+  }
+  // portal → Interessados (só administradores): a lista, a situação de cada um e apagar (pedido do próprio interessado)
+  async function rotaInteressados(req, res, url, op) {
+    const p = url.pathname, m = req.method;
+    if (p === '/api/portal/interessados' && m === 'GET') {
+      const l = await todos('SELECT id, criado_em, nome, loja, cidade, tipo, whatsapp, plano, detalhe, situacao, nota, atualizado_em FROM interessados ORDER BY criado_em DESC LIMIT 500');
+      return json(res, 200, { interessados: l, situacoes: SITUACOES });
+    }
+    const mt = p.match(/^\/api\/portal\/interessados\/(\d{1,18})$/);
+    if (!mt) throw erro(404, 'rota não encontrada');
+    const id = +mt[1];
+    if (m === 'PATCH') {
+      const b = await lerCorpo(req, 4096);
+      const sit = b.situacao !== undefined ? (SITUACOES.includes(b.situacao) ? b.situacao : null) : undefined;
+      if (sit === null) throw erro(400, 'situação inválida');
+      const r = await um('UPDATE interessados SET situacao = COALESCE($2, situacao), nota = COALESCE($3, nota), atualizado_em = now() WHERE id = $1 RETURNING id, situacao, nota', [id, sit || null, b.nota !== undefined ? limpa(b.nota, 500) : null]);
+      if (!r) throw erro(404, 'interessado não encontrado');
+      saas.registra('operador:' + op.login, 'interessado.muda', null, { id, situacao: r.situacao });
+      return json(res, 200, r);
+    }
+    if (m === 'DELETE') {
+      const r = await um('DELETE FROM interessados WHERE id = $1 RETURNING id', [id]);
+      if (!r) throw erro(404, 'interessado não encontrado');
+      saas.registra('operador:' + op.login, 'interessado.apaga', null, { id });
+      return json(res, 200, { ok: true });
+    }
+    throw erro(405, 'use GET, PATCH ou DELETE');
+  }
+
   async function rotaProduto(req, res, url) {
     const p = url.pathname, m = req.method;
+    if (p === '/api/produto/interesse') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeInteresse(req, res); }
+    if (p === '/api/produto/evento') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeEvento(req, res); }
     if (m !== 'GET' && m !== 'HEAD') throw erro(405, 'só leitura');
     if (p === '/' || p === '/index.html') return enviaProduto(req, res);
     if (p.startsWith('/_produto/')) return enviaPeca(req, res, p.slice(10));
-    if (p === '/api/produto/aovivo') return json(res, 200, await aoVivo(), { 'Cache-Control': 'no-store' });
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origemProduto() + '/sitemap.xml\n'); }
     if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + escHtml(origemProduto() + '/') + '</loc><changefreq>weekly</changefreq></url></urlset>\n'); }
-    if (p === '/favicon.ico') { res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' }); return res.end(); }
+    if (p === '/favicon.ico') { const u = V.forni && V.forni.url('favicon.ico'); res.writeHead(u ? 302 : 204, Object.assign({ 'Cache-Control': 'public, max-age=86400' }, u ? { Location: u } : {})); return res.end(); }
     return V.paginaSimples(res, 404, 'Página não encontrada', 'Volte para o começo: ' + origemProduto().replace(/^https?:\/\//, ''));
   }
 
@@ -612,7 +856,8 @@ module.exports = function criaVitrine(V) {
       } catch (er) { estado[tipo] = { id: e.id, nome: e.nome, site: saas.siteUrlDe(e), erro: 'sem conexão com o banco da loja' }; }
     }
     return {
-      config: Object.assign({}, PADRAO, cfg), produtoAmbiente: ENV_PRODUTO, paginaProduto: origemProduto() + '/',
+      config: Object.assign({}, PADRAO, cfg), produtoAmbiente: ENV_PRODUTO, paginaProduto: origemProduto() + '/', whatsappPadrao: ZAP_PADRAO,
+      planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome })), destaqueAgora: codigoDestaque(),
       opcoes: { pizzaria: es.filter((e) => e.tipo === 'pizzaria').map(opcao), hamburgueria: es.filter((e) => e.tipo === 'hamburgueria').map(opcao) },
       estado
     };
@@ -646,6 +891,7 @@ module.exports = function criaVitrine(V) {
       novo[tipo] = e.id;
     }
     if (b.simulador !== undefined) novo.simulador = !!b.simulador;
+    if (b.destaque !== undefined) novo.destaque = b.destaque === '-' ? '-' : planos.some((p) => p.codigo === b.destaque) ? b.destaque : '';
     await V.pool.query("INSERT INTO config (chave, valor) VALUES ('vitrine', $1::jsonb) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor", [JSON.stringify(novo)]);
     saas.registra('operador:' + op.login, 'vitrine.config', null, { produto: novo.produto, pizzaria: novo.pizzaria, hamburgueria: novo.hamburgueria, simulador: novo.simulador });
     await carrega();
@@ -654,5 +900,5 @@ module.exports = function criaVitrine(V) {
     return json(res, 200, await visaoPortal());
   }
 
-  return { rotaProduto, rotaEmpresa, rotaPortal, ehVitrine, origemProduto, recarrega };
+  return { rotaProduto, rotaEmpresa, rotaPortal, rotaInteressados, rotaMedicao, ehVitrine, origemProduto, recarrega };
 };

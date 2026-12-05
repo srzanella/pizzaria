@@ -3,6 +3,10 @@
 .pt-logo.sm{font-size:15px;display:block;color:var(--texto-3)}
 .pt-marca{flex-direction:column;align-items:flex-start;gap:0}
 .pt-marca b{font:800 19px var(--f-display);color:var(--verde)}
+/* logo da Forni (SVG embutido, forni.js): no login, no menu e no topo do painel do grupo */
+.pt-logo .forni-logo{display:block;height:46px;width:auto;margin:0 auto 4px}
+.pt-logo.sm .forni-logo{height:22px;margin:0 0 4px}
+.pt-marca .forni-logo{height:30px;width:auto;margin:2px 0 4px}
 .pt-marca span{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--texto-3)}
 .pt-slug{display:flex;align-items:center;gap:6px}
 .pt-slug .campo{flex:1}
@@ -75,3 +79,41 @@
 /* bloco de número com texto longo (ex.: nome do banco): corta com reticências em vez de vazar a página */
 .tile { min-width: 0; }
 .tile-val { overflow: hidden; text-overflow: ellipsis; }
+
+/* recursos e limites, módulos adicionais */
+.pt-uso{max-width:360px}
+.pt-uso.cheio .gp-barra i{background:#FBE3E1;box-shadow:inset -3px 0 0 #C1121F}
+.pt-rec dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.pt-rec dd small,.pt-mod small{color:var(--texto-3)}
+.pt-rec dd .pt-uso{flex:1 1 240px}
+.pt-mod{border-radius:var(--r);background:var(--fundo);box-shadow:inset 0 0 0 1px var(--linha-2);padding:12px 14px;display:grid;gap:8px;margin-top:10px}
+.pt-mod-topo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.pt-mod-topo b{font-size:16px}
+.pt-mod .nota{margin:0}
+.pt-ad-acoes{align-items:center}
+.pt-inline{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:13px;color:var(--texto-2)}
+.pt-inline input.campo{width:72px}
+.pt-inline select.campo{width:auto}
+.pt-tile-link{text-decoration:none;color:inherit}
+.pt-tile-link:hover{box-shadow:var(--sombra),inset 0 0 0 1.5px var(--verde)}
+.pt-tile-link.alerta-tile{box-shadow:var(--sombra),inset 0 0 0 2px var(--ouro)}
+.pt-vale{margin:0 0 4px}
+.pt-itens{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px;font-size:12.5px;color:var(--texto-2)}
+.pt-itens li{display:flex;justify-content:space-between;gap:12px}
+.pt-itens b{font-weight:700;font-variant-numeric:tabular-nums}
+.gp-aviso{max-width:560px;margin:40px auto;text-align:center}
+#empAba{display:grid;gap:14px;min-width:0}
+.pt-uso .gp-barra span{z-index:1}
+/* Resultados (medição da página do produto): os gráficos usam o CSS da gestão (.tiles, .graf, .ranking, .dica) */
+.med{display:grid;gap:18px;transition:opacity .2s}
+.med-filtro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.med-filtro .nota{margin:0}
+.med-barras.sem-pos .rk-pos{display:none}
+.med-barras .rk-nome,.med-barras .rk-nome small{white-space:normal;overflow:visible}
+.med-barras.sem-pos li{grid-template-columns:minmax(0,1.5fr) minmax(40px,1fr) auto}
+.med .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (min-width:1500px){.med .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media (max-width:640px){.med .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.med-tab summary{cursor:pointer;font-weight:700;font-size:13.5px;color:var(--texto-2);padding:4px 0}
+.med-tab .tab-wrap{max-height:320px;overflow:auto;margin-top:6px}
+@media (max-width:900px){.med .grade-2,.med .grade-2.larga-esq{grid-template-columns:minmax(0,1fr)}}

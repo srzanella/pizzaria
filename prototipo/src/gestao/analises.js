@@ -260,7 +260,7 @@ PAGINAS.fechamento = async () => {
   const diaAnt = somaDias(diaFech, -7);
   const [j, jAnt] = await Promise.all([api('GET', '/api/pedidos?dia=' + diaFech), api('GET', '/api/pedidos?dia=' + diaAnt).catch(() => null)]);
   j.pedidos.forEach((p) => cachePedidos.set(p.id, p));
-  const ps = j.pedidos;
+  const ps = j.pedidos.filter((p) => !p.rodizio); // fatias do rodízio (sem valor) não são pedidos; a cobrança do rodízio é
   const concl = ps.filter((p) => p.status === 'concluido'), abertos = ps.filter((p) => !['concluido', 'cancelado'].includes(p.status)), canc = ps.filter((p) => p.status === 'cancelado');
   const tot = (l) => l.reduce((s, p) => s + p.total, 0);
   const fat = tot(concl), pagos = tot(concl.filter((p) => p.pago));
@@ -294,7 +294,11 @@ PAGINAS.fechamento = async () => {
       '<div class="tiles">' + tile({ rotulo: 'Faturamento', valor: brlTile(fat), heroi: true, sub: exato(fat) || 'pedidos concluídos' }) + tile({ rotulo: 'Recebido', valor: brl(pagos), sub: pagos < fat ? brl(fat - pagos) + ' a confirmar' : 'tudo confirmado' }) + tile({ rotulo: 'Taxas de entrega', valor: brl(concl.reduce((s, p) => s + (p.taxa || 0), 0)) }) + tile({ rotulo: 'Descontos', valor: brl(concl.reduce((s, p) => s + (p.desconto || 0), 0)) }) + tile({ rotulo: 'Cancelados', valor: num(canc.length), sub: brl(tot(canc)) }) + '</div>' +
       '<div class="grade-2">' + cartao('Caixa por forma de pagamento', partes(porPag.map((x) => ({ nome: x.nome, v: x.v, cor: x.cor, extra: x.qtd + ' ped.' + (x.pago < x.v ? ' · ' + brl(x.v - x.pago) + ' a confirmar' : '') })), { fmt: brl }) + (troco ? '<p class="nota">Troco levado em dinheiro: <b>' + brl(troco) + '</b>.</p>' : ''), { sub: 'só pedidos concluídos' }) +
       cartao('Pedidos por hora', grafColunas(horasDoDia(ps), { fmt: (v) => num(v) + ' pedidos', titulo: 'Pedidos por hora', maiorTxt: 'o horário de pico' })) + '</div>' +
-      cartao('Todos os pedidos do dia', tabela([{ t: 'Pedido' }, { t: 'Hora' }, { t: 'Cliente' }, { t: 'Tipo' }, { t: 'Canal' }, { t: 'Pagamento' }, { t: 'Status' }, { t: 'Total', n: 1 }], ps.slice().sort((a, b) => a.id - b.id).map((p) => ({ attrs: ' data-acao="abrir-pedido" data-id="' + p.id + '" tabindex="0" class="' + (p.status === 'cancelado' ? 'canc' : '') + '"', cel: ['<b>' + esc(p.codigo) + '</b>', hhmm(p.criadoEm), esc(p.cliente.nome), p.modo === 'entrega' ? 'Entrega' : 'Retirada', esc(NOME_CANAL[p.canal]), esc(NOME_PAG[(p.pagamento || {}).forma] || '—') + (p.pago ? ' ✓' : ''), '<span class="st st-' + p.status + '">' + esc(NOME_STATUS[p.status]) + '</span>', brl(p.total)] }))), { classe: 'clicavel' })) + '</div>';
+      (E.modulos.salao || ps.some((p) => p.modo === 'mesa') ? '<div id="fechSalao"><p class="carregando">Carregando o salão…</p></div>' : '') +
+      cartao('Todos os pedidos do dia', tabela([{ t: 'Pedido' }, { t: 'Hora' }, { t: 'Cliente' }, { t: 'Tipo' }, { t: 'Canal' }, { t: 'Pagamento' }, { t: 'Status' }, { t: 'Total', n: 1 }], ps.slice().sort((a, b) => a.id - b.id).map((p) => ({ attrs: ' data-acao="abrir-pedido" data-id="' + p.id + '" tabindex="0" class="' + (p.status === 'cancelado' ? 'canc' : '') + '"', cel: ['<b>' + esc(p.codigo) + '</b>', hhmm(p.criadoEm), esc(p.modo === 'mesa' ? rotuloMesa(p) || 'Mesa' : p.cliente.nome), p.modo === 'entrega' ? 'Entrega' : p.modo === 'mesa' ? 'Salão' : 'Retirada', esc(NOME_CANAL[p.canal] || p.canal), esc(NOME_PAG[(p.pagamento || {}).forma] || '—') + (p.pago ? ' ✓' : ''), '<span class="st st-' + p.status + '">' + esc(nomeStatus(p)) + '</span>', brl(p.total)] }))), { classe: 'clicavel' })) + '</div>';
+  // seção do Salão: o resumo do relatório do dia (contas, taxa, garçons e formas de pagamento das contas)
+  const fs = $('#fechSalao');
+  if (fs) api('GET', '/api/salao/relatorio?de=' + diaFech + '&ate=' + diaFech).then((r) => { if (fs.isConnected) fs.innerHTML = htmlResumoSalao(r, { fechamento: true }); }).catch((e) => { if (fs.isConnected) fs.innerHTML = '<p class="nota">Salão: ' + esc(e.message) + '</p>'; });
   const fr = $('.fech-resumo', c);
   if (fr) contaNumeros(fr, null, { fat, pedidos: concl.length }, { fat: brl, pedidos: (v) => num(Math.round(v)) });
   $('#diaFech').addEventListener('change', (e) => { if (e.target.value) { diaFech = e.target.value; PAGINAS.fechamento(); } });

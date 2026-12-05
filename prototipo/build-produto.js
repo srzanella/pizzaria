@@ -9,7 +9,8 @@ const SABORES = [['calabresa-especial', 'Calabresa'], ['mussarela', 'Mussarela']
 const LANCHES = ['x-bacon', 'cheddar-melt', 'duplo-smash', 'crispy-chicken', 'x-tudo'];
 const EXTRAS = ['ad-bacon', 'ad-cheddar', 'ad-ovo', 'ad-crispy', 'ad-jalapeno'];
 
-module.exports = function buildProduto({ src, dist, ler, crypto }) {
+module.exports = function buildProduto({ src, dist, ler, crypto, forni }) {
+  const marca = (txt, nome) => (forni ? forni.substitui(txt, nome) : txt); // logo e ícones da Forni (forni.js)
   const dir = path.join(src, 'produto');
   if (!fs.existsSync(path.join(dir, 'produto.html'))) return;
   const saida = path.join(dist, 'produto');
@@ -37,19 +38,39 @@ module.exports = function buildProduto({ src, dist, ler, crypto }) {
     .replace('/*@@desenho-lanche@@*/', () => ler('lanches/desenho-lanche.js')) + '\n})();\n' + ler('pizzaiolo.js');
   const urlArte = grava('arte', 'js', Buffer.from(arte));
 
-  // imagem de compartilhamento (WhatsApp, redes): src/produto/og.jpg, sem o nome do produto (que ainda vai mudar)
+  // imagem de compartilhamento (WhatsApp, redes): src/produto/og.jpg, com a logo da Forni (gerada por testes/og-produto.js)
   if (fs.existsSync(path.join(dir, 'og.jpg'))) grava('og', 'jpg', fs.readFileSync(path.join(dir, 'og.jpg')));
   fs.copyFileSync(path.join(dir, 'faq.json'), path.join(saida, 'faq.json'));
   // o que o servidor põe no site das empresas vitrine e na gestão de demonstração (faixa, aviso, rolagem guiada)
-  for (const f of ['vitrine-guarda.html', 'vitrine-faixa.html', 'demo-faixa.html']) fs.copyFileSync(path.join(dir, f), path.join(saida, f));
+  for (const f of ['vitrine-guarda.html', 'vitrine-faixa.html', 'demo-faixa.html']) fs.writeFileSync(path.join(saida, f), marca(fs.readFileSync(path.join(dir, f), 'utf8'), 'produto/' + f));
 
-  // fontes do produto (com o itálico da Fraunces), sem travar a primeira pintura
-  const fontesUrl = 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,700..900,0..100;1,9..144,700..900,0..100&family=Plus+Jakarta+Sans:wght@400..800&display=swap';
-  const fontes = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-    '<link rel="preload" as="style" href="' + fontesUrl + '"><link rel="stylesheet" href="' + fontesUrl + '" media="print" onload="this.media=\'all\'"><noscript><link rel="stylesheet" href="' + fontesUrl + '"></noscript>';
+  // fontes do produto, servidas daqui (src/produto/fontes/, só o alfabeto latino, licença SIL OFL: ver LICENCAS.txt):
+  // Outfit (títulos), Plus Jakarta Sans (texto), Fraunces itálico (a palavra de tempero, já com SOFT 100 e opsz 144) e
+  // Fraunces 800-900 (a letra das telas das lojas, mais abaixo). As três do topo são pré-carregadas, para chegarem
+  // junto com a página e o título não trocar de letra (nem de quebra de linha) depois de aparecer.
+  const LATINO = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD';
+  const fonte = (arq) => grava(arq, 'woff2', fs.readFileSync(path.join(dir, 'fontes', arq + '.woff2')));
+  const F = { outfit: fonte('outfit'), jakarta: fonte('jakarta'), italico: fonte('fraunces-italico'), fraunces: fonte('fraunces') };
+  const face = (familia, url, extra) => '@font-face{font-family:"' + familia + '";src:url(' + url + ') format("woff2");' + extra + 'font-display:swap;unicode-range:' + LATINO + '}';
+  // fontes de reserva: as do aparelho (Arial ou Roboto, Times ou Georgia/Noto Serif) com largura e alturas acertadas
+  // para ocupar o mesmo espaço da fonte da página. Se a página aparecer antes da fonte chegar, a troca não muda a
+  // quebra das linhas nem empurra nada. Ajuste = largura média da fonte ÷ a da reserva, medido no texto da própria
+  // página; alturas (ascent/descent) da fonte, em % do tamanho, divididas pelo ajuste.
+  const SANS = ['Arial', 'ArialMT', 'Roboto', 'Roboto-Regular'], SANS_B = ['Arial Bold', 'Arial-BoldMT', 'Roboto Bold', 'Roboto-Bold'];
+  const reserva = (familia, peso, estilo, locais, ajuste, asc, desc) => '@font-face{font-family:"' + familia + '";src:' + locais.map((n) => 'local("' + n + '")').join(',') +
+    ';font-weight:' + peso + ';font-style:' + estilo + ';size-adjust:' + ajuste + '%;ascent-override:' + ((asc / ajuste) * 100).toFixed(2) + '%;descent-override:' + ((desc / ajuste) * 100).toFixed(2) + '%;line-gap-override:0%}';
+  const reservas = [
+    ...[[500, SANS, 98.71], [600, SANS_B, 93.97], [700, SANS_B, 95.32], [800, SANS_B, 96.15]].map(([p, l, a]) => reserva('Outfit Reserva', p, 'normal', l, a, 100, 26)),
+    ...[[400, SANS, 104.2], [500, SANS, 105.19], [600, SANS_B, 99.63], [700, SANS_B, 100.51], [800, SANS_B, 101.35]].map(([p, l, a]) => reserva('Jakarta Reserva', p, 'normal', l, a, 104, 22)),
+    reserva('Fraunces Reserva', 800, 'italic', ['Times New Roman Bold Italic', 'TimesNewRomanPS-BoldItalicMT'], 100.44, 98, 26),
+    reserva('Fraunces Reserva Larga', 800, 'italic', ['Georgia Bold Italic', 'Georgia-BoldItalic', 'Noto Serif Bold Italic', 'NotoSerif-BoldItalic'], 80.05, 98, 26)
+  ].join('');
+  const fontes = [F.outfit, F.italico, F.jakarta].map((u) => '<link rel="preload" as="font" type="font/woff2" href="' + u + '" crossorigin>').join('') +
+    '<style>' + face('Outfit', F.outfit, 'font-weight:500 800;') + face('Plus Jakarta Sans', F.jakarta, 'font-weight:400 800;') +
+    face('Fraunces', F.italico, 'font-style:italic;font-weight:800;') + face('Fraunces', F.fraunces, 'font-style:normal;font-weight:800 900;') + reservas + '</style>';
   const css = ler('produto/produto.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/;}/g, '}');
   const js = ler('produto/produto.js').replace(/%%ARTE%%/g, urlArte);
-  const html = ler('produto/produto.html')
+  const html = marca(ler('produto/produto.html'), 'produto/produto.html')
     .replace('<!--build:fontes-->', () => fontes)
     .replace('/*build:css*/', () => css)
     .replace('/*build:efeitos*/', () => ler('efeitos.js'))

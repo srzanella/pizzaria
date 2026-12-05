@@ -165,13 +165,14 @@ function htmlAbaCL() {
       '<select class="campo" id="clFiltroCat" aria-label="Categoria"><option value="todas">Todas as categorias</option>' + D.categorias.map((c) => '<option value="' + esc(c.id) + '"' + (CL.filtroCat === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>';
     if (cartoes) return (CL.montando != null && D.lanches[CL.montando] ? htmlCompositorCL(CL.montando) : '') + topo + htmlLanchesCartoes(lista) + '</section>';
     return (CL.montando != null && D.lanches[CL.montando] ? htmlCompositorCL(CL.montando) : '') + topo +
-      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th class="n">Preço R$</th><th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
+      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th class="n">Preço R$</th>' + (salaoNoCardapio() ? '<th>Onde aparece</th><th class="n">Preço no salão R$</th>' : '') + '<th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       (lista.length ? lista.map(([l, i]) => '<tr' + (l.ativo === false ? ' class="cd-inativo"' : '') + '><td>' + clFoto('lanches', i, miniLancheCL(l)) + '</td>' +
         '<td class="cd-larga">' + clInp('lanches.' + i + '.nome', l.nome, 'aria-label="Nome"') + '<small class="cl-ings">' + esc((l.ingredientes || []).map((x) => (ingCL(x.id) || { nome: x.id }).nome).join(', ') || 'sem ingredientes') + '</small></td><td>' + clSel('lanches.' + i + '.cat', l.cat, opCats) + '</td>' +
         '<td>' + clNum('lanches.' + i + '.preco', l.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td>' +
+        (salaoNoCardapio() ? '<td>' + clSel('lanches.' + i + '.canal', l.canal || 'todos', OPC_CANAL) + '</td><td>' + clNum('lanches.' + i + '.precoSalao', l.precoSalao, 'step="0.5" class="campo cd-preco" placeholder="o mesmo" aria-label="Preço no salão"') + '</td>' : '') +
         '<td>' + clSw('lanches.' + i + '.novo', l.novo) + '</td><td>' + clSw('lanches.' + i + '.esgotado', l.esgotado) + '</td><td>' + clSw('lanches.' + i + '.ativo', l.ativo !== false) + '</td>' +
         '<td class="cd-acoes-l"><button type="button" class="btn sm' + (CL.montando === i ? ' prim' : '') + '" data-cl="montar" data-i="' + i + '">Montar</button>' + (l.foto ? '<button type="button" class="btn sm" data-cl="tira-foto" data-col="lanches" data-i="' + i + '">Sem foto</button>' : '') + clRemover('lanches', i) + '</td></tr>').join('')
-        : '<tr><td colspan="8" class="nota">Nenhum lanche com esse filtro.</td></tr>') +
+        : '<tr><td colspan="10" class="nota">Nenhum lanche com esse filtro.</td></tr>') +
       '</tbody></table></div></section>';
   }
   if (a === 'categorias') {
@@ -210,6 +211,7 @@ function htmlAbaCL() {
         const b = 'combos.' + i;
         return '<section class="card cd-promo' + (k.ativo === false ? ' cd-inativo' : '') + '"><div class="cd-linha"><span class="cl-combo-fotos">' + clFoto('combos', i, k.foto || (D.lanches.find((l) => (k.lanches || []).includes(l.id)) ? miniLancheCL(D.lanches.find((l) => (k.lanches || []).includes(l.id))) : '')) + '</span>' +
           clFld('Nome', clInp(b + '.nome', k.nome), 'cd-cresce') + clFld('Preço R$', clNum(b + '.preco', k.preco, 'step="0.5"'), 'cd-curto') + clSw(b + '.novo', k.novo, 'Novo') + clSw(b + '.esgotado', k.esgotado, 'Esgotado') + clSw(b + '.ativo', k.ativo !== false, 'No cardápio') +
+          (salaoNoCardapio() ? clFld('Onde aparece', clSel(b + '.canal', k.canal || 'todos', OPC_CANAL)) + clFld('Preço no salão R$', clNum(b + '.precoSalao', k.precoSalao, 'step="0.5" placeholder="o mesmo"'), 'cd-curto') : '') +
           '<div class="cd-acoes-l">' + (k.foto ? '<button type="button" class="btn sm" data-cl="tira-foto" data-col="combos" data-i="' + i + '">Sem foto</button>' : '') + clRemover('combos', i) + '</div></div>' +
           clFld('Descrição para o cliente', clInp(b + '.desc', k.desc)) +
           '<div class="cd-blocos"><div class="cd-bloco"><h4>Lanches que o cliente escolhe</h4><div class="cd-multi">' + D.lanches.map((l) => clMarca(b + '.lanches', k.lanches, l.id, l.nome)).join('') + '</div></div>' +
@@ -219,11 +221,14 @@ function htmlAbaCL() {
   }
   if (a === 'itens') {
     return '<section class="card"><div class="card-topo"><div><h3>Bebidas e acompanhamentos</h3><p>Vendidos avulsos no cardápio e usados nos combos. O grupo junta itens parecidos (ex.: Refrigerantes, Porções). Sem foto, o site mostra um ícone.</p></div>' + clAdd('add', 'Novo item', 'itens') + '</div>' +
-      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Tipo</th><th>Grupo</th><th>Nome</th><th>Descrição</th><th class="n">Preço R$</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
+      (salaoNoCardapio() ? '<p class="nota">No salão: "Preço no salão" vazio = o mesmo preço. "Preparado no" diz se o item vai para a cozinha ou para o bar (o bar não aparece na TV da cozinha).</p>' : '') +
+      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Tipo</th><th>Grupo</th><th>Nome</th><th>Descrição</th><th class="n">Preço R$</th>' + (salaoNoCardapio() ? '<th>Onde aparece</th><th class="n">Preço no salão R$</th><th>Preparado no</th>' : '') + '<th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       D.itens.map((x, i) => '<tr' + (x.ativo === false ? ' class="cd-inativo"' : '') + '><td>' + (x.foto ? clFoto('itens', i, x.foto) : '<label class="cd-foto cl-sem-foto" title="Pôr foto">+<input type="file" accept="image/*" data-foto="itens" data-i="' + i + '" hidden></label>') + '</td>' +
         '<td>' + clSel('itens.' + i + '.tipo', x.tipo, [['acompanhamento', 'Acompanhamento'], ['bebida', 'Bebida']]) + '</td><td>' + clInp('itens.' + i + '.grupo', x.grupo, 'aria-label="Grupo"') + '</td>' +
         '<td class="cd-larga">' + clInp('itens.' + i + '.nome', x.nome, 'aria-label="Nome"') + '</td><td class="cd-larga">' + clInp('itens.' + i + '.desc', x.desc, 'aria-label="Descrição"') + '</td>' +
-        '<td>' + clNum('itens.' + i + '.preco', x.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td><td>' + clSw('itens.' + i + '.esgotado', x.esgotado) + '</td><td>' + clSw('itens.' + i + '.ativo', x.ativo !== false) + '</td>' +
+        '<td>' + clNum('itens.' + i + '.preco', x.preco, 'step="0.5" class="campo cd-preco" aria-label="Preço"') + '</td>' +
+        (salaoNoCardapio() ? '<td>' + clSel('itens.' + i + '.canal', x.canal || 'todos', OPC_CANAL) + '</td><td>' + clNum('itens.' + i + '.precoSalao', x.precoSalao, 'step="0.5" class="campo cd-preco" placeholder="o mesmo" aria-label="Preço no salão"') + '</td><td>' + clSel('itens.' + i + '.setor', setorPadrao(x), OPC_SETOR) + '</td>' : '') +
+        '<td>' + clSw('itens.' + i + '.esgotado', x.esgotado) + '</td><td>' + clSw('itens.' + i + '.ativo', x.ativo !== false) + '</td>' +
         '<td class="cd-acoes-l">' + (x.foto ? '<button type="button" class="btn sm" data-cl="tira-foto" data-col="itens" data-i="' + i + '">Sem foto</button>' : '') + clRemover('itens', i) + '</td></tr>').join('') +
       '</tbody></table></div></section>';
   }
@@ -270,7 +275,7 @@ function htmlCartaoLancheCL(l) {
   return '<article class="cdv-card' + (l.esgotado ? ' esgotado' : '') + (fora ? ' fora' : '') + '" data-id="' + esc(l.id) + '" data-nome="' + esc(l.nome) + '">' +
     '<button type="button" class="cdv-alca" data-alca aria-label="Mudar ' + esc(l.nome) + ' de lugar: arraste ou use as setas" title="Arraste para mudar a ordem">' + ICO_ALCA + '</button>' +
     '<button type="button" class="cdv-corpo" data-cl="editar" data-id="' + esc(l.id) + '" aria-label="Editar ' + esc(l.nome) + '"><span class="cdv-arte lanche"><img src="' + esc(desenhoLancheCL(l)) + '" alt="" loading="lazy" decoding="async"></span>' +
-    '<span class="cdv-info"><span class="cdv-nome">' + esc(l.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (l.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (l.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (l.foto ? '<i class="cdv-selo foto">foto</i>' : '') + '</span>' +
+    '<span class="cdv-info"><span class="cdv-nome">' + esc(l.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (l.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (l.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (l.foto ? '<i class="cdv-selo foto">foto</i>' : '') + seloCanal(l) + '</span>' +
     '<span class="cdv-ing">' + esc(textoLancheCL(l) || 'Só o pão: monte as camadas') + '</span></span></button>' +
     '<div class="cdv-pe"><span class="cdv-precos"><span>' + (l.preco == null || l.preco === '' ? '<b class="cdv-sem">sem preço</b>' : '<b>' + brl(+l.preco) + '</b>') + '</span></span>' +
     '<span class="cdv-atalhos"><button type="button" class="cdv-at esg" data-cl="alterna" data-campo="esgotado" data-id="' + esc(l.id) + '" aria-pressed="' + !!l.esgotado + '" title="Some do pedido só hoje">Esgotado</button><button type="button" class="cdv-at" data-cl="alterna" data-campo="novo" data-id="' + esc(l.id) + '" aria-pressed="' + !!l.novo + '" title="Selo de novidade no site">Novo</button><button type="button" class="cdv-at" data-cl="montar-id" data-id="' + esc(l.id) + '" title="Pão, camadas e adicionais">Montar</button></span></div></article>';
@@ -308,6 +313,9 @@ function abreItemCL(id) {
       clFld('Descrição no cardápio', '<textarea class="campo" data-bp="desc" rows="3" maxlength="600" placeholder="Vazio: o site lista os ingredientes">' + esc(l.desc || '') + '</textarea>') +
       '<div class="duas">' + clFld('Preço R$', '<input class="campo" data-bp="preco" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(l.preco == null ? '' : l.preco) + '">') + '<div></div></div>' +
       '<div class="cdp-sws">' + [['novo', 'Novo', l.novo], ['esgotado', 'Esgotado hoje', l.esgotado], ['ativo', 'No cardápio', l.ativo !== false]].map(([k, n, on]) => '<label class="cd-sw"><input type="checkbox" data-bp="' + k + '"' + (on ? ' checked' : '') + '><span aria-hidden="true"></span><b>' + n + '</b></label>').join('') + '</div></section>' +
+      (salaoNoCardapio() ? '<section class="bloco form"><h4>No salão</h4><div class="duas">' + clFld('Onde aparece', '<select class="campo" data-bp="canal">' + OPC_CANAL.map(([v, n]) => '<option value="' + v + '"' + ((l.canal || 'todos') === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>') +
+        clFld('Preço no salão R$', '<input class="campo" data-bp="precoSalao" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(l.precoSalao == null ? '' : l.precoSalao) + '" placeholder="o mesmo">') + '</div>' +
+        '<p class="nota">Vazio = o mesmo preço do delivery. "Só no salão" não aparece no site de delivery.</p></section>' : '') +
       '<section class="bloco"><h4>Camadas, foto e adicionais</h4><p class="nota">' + esc(((ingCL(l.pao) || {}).nome || 'Sem pão') + ' · ' + ((l.ingredientes || []).length ? (l.ingredientes || []).length + ' camada' + ((l.ingredientes || []).length > 1 ? 's' : '') : 'sem camadas') + ' · ' + (Array.isArray(l.adicionais) ? l.adicionais.length + ' adicionais aceitos' : 'aceita todos os adicionais')) + '</p>' +
       '<div class="cdp-foto">' + (l.foto ? '<img src="' + esc(l.foto) + '" alt="Foto de ' + esc(l.nome) + '">' : '<span class="cdp-sem-foto">sem foto</span>') + '<div class="linha-form"><button type="button" class="btn sm prim" data-cdp="montar">Montar camadas</button><label class="btn sm">' + (l.foto ? 'Trocar a foto' : 'Pôr uma foto') + '<input type="file" accept="image/*" data-bp-foto hidden></label>' + (l.foto ? '<button type="button" class="btn sm" data-cdp="sem-foto">Sem foto</button>' : '') + '</div></div></section>' +
       '<section class="bloco"><h4>Ordem e cardápio</h4><p class="nota">' + v.pos + 'º de ' + v.tot + ' na categoria. Também dá para arrastar os cartões.</p><div class="linha-form"><button type="button" class="btn sm" data-cdp="sobe"' + (v.ant ? '' : ' disabled') + '>↑ Subir</button><button type="button" class="btn sm" data-cdp="desce"' + (v.prox ? '' : ' disabled') + '>↓ Descer</button><button type="button" class="btn sm perigo" data-cdp="remove">Remover lanche</button></div></section>' +
@@ -322,6 +330,7 @@ function abreItemCL(id) {
   g.oninput = (e) => {
     const t = e.target, k = t.dataset.bp;
     if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
+    if (k === 'precoSalao') { if (t.value === '') delete l.precoSalao; else l.precoSalao = +t.value; marcaSujoCL(); return; } // vazio = o mesmo do delivery
     l[k] = k === 'preco' ? (t.value === '' ? null : +t.value) : t.value;
     marcaSujoCL(); atualiza();
   };
@@ -336,6 +345,7 @@ function abreItemCL(id) {
     if (!k) return;
     if (t.type === 'checkbox') { l[k] = t.checked; marcaSujoCL(); atualiza(true); desenha(); $('[data-bp="' + k + '"]', g).focus(); return; }
     if (k === 'cat') { l.cat = t.value; marcaSujoCL(); redesenhaCL(); desenha(); $('[data-bp="cat"]', g).focus(); }
+    if (k === 'canal') { l.canal = t.value; marcaSujoCL(); atualizaCartaoCL(l.id); }
   };
   g.onclick = (e) => {
     const b = e.target.closest('[data-cdp]');

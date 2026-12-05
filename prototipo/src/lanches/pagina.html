@@ -321,6 +321,8 @@ textarea:focus,input.campo:focus,select.campo:focus{outline:0;border-color:var(-
 .rodape li.hoje{color:#fff;font-weight:800}
 .rodape .base{border-top:1px solid rgba(255,255,255,.12);padding-block:18px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;font-size:13px}
 .rodape .base a{color:rgba(255,255,255,.75)}
+/* selo Feito com Forni (o sistema): discreto, na cor do rodapé de cada template */
+.forni-selo{display:inline-flex;align-items:center;gap:7px;color:inherit;opacity:.62;text-decoration:none;font-size:12px;letter-spacing:.02em;transition:opacity .2s}.forni-selo:hover,.forni-selo:focus-visible{opacity:1}.forni-selo .forni-logo{height:20px;width:auto}
 
 /* ---------- carrinho flutuante e ajuda ---------- */
 .fab{position:fixed;right:calc(20px + env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:55;display:flex;align-items:center;gap:12px;min-height:60px;padding:0 22px 0 8px;border-radius:999px;border:0;background:var(--verde);color:#fff;font-weight:800;box-shadow:0 14px 30px -10px color-mix(in srgb,var(--principal) 75%,transparent);transform:translateY(calc(100% + 24px + env(safe-area-inset-bottom,0px)));visibility:hidden;transition:transform .45s cubic-bezier(.2,.9,.3,1.2),visibility 0s .45s}
@@ -1086,6 +1088,7 @@ img.chegou{animation:chegou calc(.5s * var(--mov-dur)) var(--mov-mola) both}
   </div>
   <div class="wrap base">
     <span id="rodCopy"></span>
+    <!--forni:selo-->
     <a href="/gestao">Área da equipe</a>
   </div>
 </footer>

@@ -56,10 +56,12 @@ const blocoLogos = (l) => '<script type="application/json" id="pp-logos">' + l +
 const DESENHO = ler('desenho.js');
 const comDesenho = (s, nome) => { if (!s.includes('/*@@desenho@@*/')) throw new Error(nome + ': marcador @@desenho@@ não encontrado'); return s.replace('/*@@desenho@@*/', () => DESENHO); };
 const troca = (s) => s;
+// marca Forni (o produto): src/forni/ → logo embutida pelos marcadores <!--forni:...--> e dist/forni/ (forni.js)
+const FORNI = require('./forni.js').prepara(src);
 
 // o CSS do acompanhamento e da conta (igual nos dois sites) e o do template (o servidor põe no marcador <!--pp-tema-->)
 // ficam logo depois do CSS da página, antes do conteúdo: a primeira pintura já sai com o template
-const html = troca(ler('page.html')).replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<!--pp-tema-->') +
+const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<!--pp-tema-->') +
   '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>' +
   '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>' +
   '\n<script type="application/json" id="pp-logos">' + logos + '</script>' +
@@ -70,18 +72,20 @@ const html = troca(ler('page.html')).replace('<!--pp-tema-->', () => '<style id=
   '\n<script>\n' + troca(ler('pedidos.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('mapa-local.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('conta.js')) + '\n</script>' +
+  '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
   '\n<script>\n' + comDesenho(troca(ler('app.js')), 'app.js') + '\n</script>\n';
 
 // DIST_SAIDA: gera as páginas noutra pasta (ex.: um servidor de teste com PAGINA=<pasta>/index.html), sem mexer no dist/
 const SAIDA_PROPRIA = !!process.env.DIST_SAIDA;
 if (!SAIDA_PROPRIA) {
-  fs.writeFileSync(path.join(__dirname, 'index.html'), html);
+  fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace(/<a class="forni-selo"[\s\S]*?<\/a>/, '')); // o protótipo (artifact) não leva o selo
   console.log('index.html gerado:', (html.length / 1024).toFixed(0) + ' KB');
 }
 
 // Versão para servidor próprio (Docker): documento completo, com o mesmo reset que o artifact aplica, sem usuários.
 const dist = path.resolve(process.env.DIST_SAIDA || path.join(__dirname, 'dist'));
 fs.mkdirSync(dist, { recursive: true });
+FORNI.grava(dist);
 const dadosServidor = JSON.parse(data);
 delete dadosServidor.usuarios;
 const blocoDados = '<script type="application/json" id="pp-data">' + json + '</script>';
@@ -112,10 +116,10 @@ const dadosGestao = JSON.parse(data);
 delete dadosGestao.usuarios;
 const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   '<style>[hidden]{display:none!important}img{max-width:100%}</style>' + cssLanches() + '</head><body>' + g('gestao.html') +
-  '\n' + blocoLogos(logosURL) +
+  '\n' + blocoLogos(logosURL) + '\n' + FORNI.blocos.json +
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js'].map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 
@@ -137,14 +141,26 @@ modeloPizza.tipo = 'pizzaria';
 modeloPizza.versao = 1;
 modeloPizza.sabores.forEach((s) => { if (/pereira/i.test(s.nome)) s.nome = s.nome.replace(/Pereira/gi, 'da Casa'); });
 Object.assign(modeloPizza.config, { nome: 'Sua Pizzaria', whatsapp: '11999999999', telefoneFixo: '', instagram: '', endereco: '', cepLoja: '', lojaLat: null, lojaLng: null, fundadora: '', ceo: '', modoTeste: true, statusManual: 'auto' });
+// Página do garçom (/garcom, módulo Salão): celular ou maquininha de cartão com tela; mesmo CSS base da gestão
+if (fs.existsSync(path.join(src, 'garcom', 'garcom.js'))) {
+  const gc = (f) => (fs.existsSync(path.join(src, 'garcom', f)) ? fs.readFileSync(path.join(src, 'garcom', f), 'utf8') : '');
+  const cssBase = (g('gestao.html').match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
+  const garcom = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#0B3A1A"><title>Garçom</title>' +
+    '<style>[hidden]{display:none!important}img{max-width:100%}' + cssBase + gc('garcom.css') + '</style></head><body>' + gc('garcom.html') +
+    '\n' + blocoLogos(logosURL) +
+    '\n<script>\n' + gc('garcom.js') + '\n</script>\n</body></html>\n';
+  fs.writeFileSync(path.join(dist, 'garcom.html'), garcom);
+  console.log('dist/garcom.html gerado:', (garcom.length / 1024).toFixed(0) + ' KB');
+}
+
 fs.writeFileSync(path.join(dist, 'modelos', 'pizzaria.json'), JSON.stringify(modeloPizza));
 console.log('dist/modelos/pizzaria.json gerado');
 
 // Portal gestor do SaaS (admin.DOMINIO) e painel dos grupos (grupo.DOMINIO): mesmo CSS da gestão + o próprio
 const cssGestao = (g('gestao.html').match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1];
 const fontes = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,500..900,0..100&family=Plus+Jakarta+Sans:wght@400..800&display=swap">';
-const paginaSaas = (titulo, js) => '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>' + titulo + '</title>' + fontes +
-  '<style>[hidden]{display:none!important}img{max-width:100%}' + cssGestao + ler('saas/saas.css') + '</style></head><body><div id="raiz"><p class="carregando">Carregando…</p></div>\n<script>\n' + ler('saas/' + js) + '\n</script>\n</body></html>\n';
+const paginaSaas = (titulo, js) => '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#FAF4EA"><title>' + titulo + ' · Forni</title>' + FORNI.blocos.icones + fontes +
+  '<style>[hidden]{display:none!important}img{max-width:100%}' + cssGestao + ler('saas/saas.css') + '</style></head><body><div id="raiz"><p class="carregando">Carregando…</p></div>\n' + FORNI.blocos.json + '\n<script>\n' + ler('saas/' + js) + '\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'portal.html'), paginaSaas('Portal', 'portal.js'));
 fs.writeFileSync(path.join(dist, 'grupo.html'), paginaSaas('Painel do grupo', 'grupo.js'));
 console.log('dist/portal.html e dist/grupo.html gerados');
@@ -154,7 +170,7 @@ console.log('dist/portal.html e dist/grupo.html gerados');
 if (fs.existsSync(path.join(src, 'lanches', 'modelo.json'))) {
   const modeloLanches = JSON.parse(ler('lanches/modelo.json'));
   const logosNeutros = { h: '', v: '', selo: '' }; // empresa sem logo: o servidor põe o logo provisório dela
-  const corpoLanches = require('./build-lanches.js')({ src, logos: logosNeutros, dados: modeloLanches });
+  const corpoLanches = FORNI.substitui(require('./build-lanches.js')({ src, logos: logosNeutros, dados: modeloLanches }), 'lanches/pagina.html');
   fs.writeFileSync(path.join(dist, 'lanches.html'), '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
     '<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>' +
     corpoLanches + '</body></html>\n');
@@ -176,4 +192,4 @@ console.log('dist/temas: ' + catTemas.temas.length + ' templates' + (semCss.leng
 
 // Página do produto (o SaaS em si: vitrine dos templates e demonstração): build-produto.js monta dist/produto.html a
 // partir de src/produto/ (o servidor mostra em conheca.<domínio base>)
-if (fs.existsSync(path.join(__dirname, 'build-produto.js'))) require('./build-produto.js')({ src, dist, ler, fontes, crypto });
+if (fs.existsSync(path.join(__dirname, 'build-produto.js'))) require('./build-produto.js')({ src, dist, ler, fontes, crypto, forni: FORNI });

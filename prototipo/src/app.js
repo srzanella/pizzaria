@@ -12,6 +12,9 @@
   document.querySelectorAll('[data-logo-bg]').forEach((e) => { if (LOGOS[e.dataset.logoBg]) e.style.backgroundImage = 'url(' + LOGOS[e.dataset.logoBg] + ')'; });
   // empresa do SaaS (pp-empresa, posto pelo servidor): o id separa o que o aparelho guarda por empresa
   const EMPRESA = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent) || {}; } catch (e) { return {}; } })();
+  // modo mesa (src/mesa.js): página aberta pelo QR da mesa ou no tablet. O pedido vai direto para a cozinha, sem
+  // entrega, pagamento nem WhatsApp. Fora dele (MESA = null) o site segue igual.
+  const MESA = window.MesaPP && MesaPP.ativo ? MesaPP : null;
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -186,7 +189,8 @@
     }
     return { aberto: false, texto: 'Fechado' };
   }
-  const podePedir = () => statusAgora().aberto || D.config.modoTeste;
+  // na mesa vale o que o servidor diz (horários, "abrir/fechar agora" e modo teste)
+  const podePedir = () => (MESA ? !MESA.bloqueio() : statusAgora().aberto || D.config.modoTeste);
 
   /* ================= desenho da pizza (src/desenho.js, inserido pelo build) ================= */
   /*@@desenho@@*/
@@ -604,6 +608,7 @@
     const c = D.config;
     const n = D.sabores.filter((s) => s.ativo !== false).length;
     $('#heroSub').textContent = MARCA && MARCA.frase ? MARCA.frase : 'São ' + n + ' sabores, meio a meio e borda recheada. Você vê como fica, e o pedido cai direto no nosso WhatsApp.';
+    if (MESA) MESA.ajustaTextos();
     $('#metaTempo').textContent = 'Entrega ' + c.tempoEntrega;
     $('#faqFone').textContent = c.telefoneFixo;
     $('#rodEnd').textContent = c.endereco;
@@ -988,6 +993,7 @@
       if (pede && !M.obs.trim()) { toast('Escreva a observação pedida pelo sabor.'); return; }
     }
     if (M.passo < ps.length - 1) { irPasso(M.passo + 1); reageForninho('passo'); return; }
+    if (MESA && !MESA.podeAdicionar()) { toast(MESA.avisoSoVer()); return; }
     const linha = { tipo: 'pizza', tamanho: M.tamanho, sabores: sabsAtuais().slice(), borda: M.borda, massa: M.massa || D.massas[0].id, obs: M.obs.trim(), qtd: 1 };
     if (M.edit != null) { concluirPizza(linha); return; } // edição: salva e volta ao pedido, sem cena nem voo
     levarAoForno(() => concluirPizza(linha));
@@ -1458,9 +1464,14 @@
   }
 
   /* ================= carrinho e promoções ================= */
-  let CART = store.get('carrinho', []).filter((l) => (l.tipo === 'pizza' ? l.sabores.every(sabor) : adicional(l.itemId)));
-  const salvaCarrinho = () => store.set('carrinho', CART);
+  // na mesa a sacola é outra (não mistura com o pedido de delivery deste aparelho) e muda o código do envio
+  const CHAVE_CARRINHO = MESA ? 'carrinho-mesa' : 'carrinho';
+  let CART = store.get(CHAVE_CARRINHO, []).filter((l) => (l.tipo === 'pizza' ? l.sabores.every(sabor) : adicional(l.itemId)));
+  const salvaCarrinho = () => { store.set(CHAVE_CARRINHO, CART); if (MESA) CK.envioMesa = null; };
+  // pedidos pela mesa indisponíveis: o cardápio fica só para ver
+  const soVer = () => { if (MESA && !MESA.podeAdicionar()) { toast(MESA.avisoSoVer()); return true; } return false; };
   function addCarrinho(l, silencioso) {
+    if (soVer()) return;
     l.uid = uid();
     if (l.tipo === 'item') {
       const ex = CART.find((x) => x.tipo === 'item' && x.itemId === l.itemId);
@@ -1472,6 +1483,7 @@
   const qtdItem = (id) => (CART.find((x) => x.tipo === 'item' && x.itemId === id) || { qtd: 0 }).qtd;
   function setQtdItem(id, q) {
     const ex = CART.find((x) => x.tipo === 'item' && x.itemId === id);
+    if (q > (ex ? ex.qtd : 0) && soVer()) return;
     if (ex) { ex.qtd = q; if (q <= 0) CART = CART.filter((x) => x !== ex); }
     else if (q > 0) CART.push({ uid: uid(), tipo: 'item', itemId: id, qtd: q });
     salvaCarrinho(); renderFab();
@@ -1627,10 +1639,12 @@
   const CK = Object.assign({ passo: 0, modo: null, nome: '', fone: '', cep: '', rua: '', bairro: '', cidade: '', numero: '', compl: '', ref: '', km: null, taxa: null, geo: null, geoPrec: null, geoSalvo: false, fora: false, viaBairro: false, bairroSel: '', calcErro: '', calculando: false, pag: null, trocoPara: '', semTroco: false, cupom: '', obsGeral: '', enviado: null, semNumero: false, endManual: false, buscandoCep: false, cepErro: '', auto: false }, store.get('cliente', {}), { passo: 0, enviado: null, calculando: false, buscandoCep: false, cepErro: '', km: null, taxa: null, fora: false, viaBairro: false, bairroSel: '', auto: false });
   if (!['entrega', 'retirada'].includes(CK.modo)) CK.modo = 'entrega';
   if (!['pix', 'credito', 'debito', 'dinheiro'].includes(CK.pag)) CK.pag = null;
-  // o que este aparelho lembra para a próxima vez (nunca no lançamento da equipe: lá os dados são do cliente)
-  const salvaCliente = () => { if (BALCAO) return; store.set('cliente', { nome: CK.nome, fone: CK.fone, cep: CK.cep, rua: CK.rua, bairro: CK.bairro, cidade: CK.cidade, numero: CK.numero, compl: CK.compl, ref: CK.ref, semNumero: CK.semNumero, endManual: CK.endManual, modo: CK.modo, pag: CK.pag, geo: CK.geo, geoPrec: CK.geoPrec }); };
-  const passosCK = () => ['pedido', 'dados', 'confirmar'];
-  const NOME_CK = { pedido: 'Seu pedido', dados: 'Entrega e pagamento', confirmar: 'Confirmar' };
+  // na mesa: sem entrega nem pagamento (a conta é paga no caixa); só o apelido e a observação
+  if (MESA) Object.assign(CK, { modo: 'retirada', pag: null, cupom: '', obsGeral: '', apelido: '', envioMesa: null });
+  // o que este aparelho lembra para a próxima vez (nunca no lançamento da equipe nem na mesa)
+  const salvaCliente = () => { if (BALCAO || MESA) return; store.set('cliente', { nome: CK.nome, fone: CK.fone, cep: CK.cep, rua: CK.rua, bairro: CK.bairro, cidade: CK.cidade, numero: CK.numero, compl: CK.compl, ref: CK.ref, semNumero: CK.semNumero, endManual: CK.endManual, modo: CK.modo, pag: CK.pag, geo: CK.geo, geoPrec: CK.geoPrec }); };
+  const passosCK = () => (MESA ? ['pedido', 'confirmar'] : ['pedido', 'dados', 'confirmar']);
+  const NOME_CK = { pedido: 'Seu pedido', dados: 'Entrega e pagamento', confirmar: MESA ? 'Enviar para a cozinha' : 'Confirmar' };
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
@@ -1697,6 +1711,7 @@
       if (!CART.length) return 'Seu pedido está vazio.';
       if (subtotal() < (D.config.pedidoMinimo || 0)) return 'Pedido mínimo de ' + brl(D.config.pedidoMinimo) + ' em produtos.';
     }
+    if (MESA) return p === 'confirmar' ? MESA.bloqueio() : null; // na mesa não há entrega nem pagamento
     if (p === 'dados' || p === 'confirmar') { const e = erroEntrega() || erroPagamento(); if (e) return e; }
     if (p === 'confirmar' && !podePedir()) return 'Estamos fechados agora. ' + statusAgora().texto + '.';
     return null;
@@ -1724,7 +1739,7 @@
     if (vazio) CK.passo = 0;
     const p = ps[CK.passo];
     $('#gavPassos').innerHTML = CK.enviado || vazio ? '' : htmlStepper(ps.map((x) => NOME_CK[x]), CK.passo, 'ckir');
-    $('#gavTitulo').textContent = CK.enviado ? 'Quase lá' : vazio ? 'Seu pedido' : NOME_CK[p];
+    $('#gavTitulo').textContent = CK.enviado ? (MESA ? 'Pedido enviado' : 'Quase lá') : vazio ? 'Seu pedido' : NOME_CK[p];
     const corpo = $('#gavCorpo');
     const T = totais();
     let h = '';
@@ -1740,7 +1755,9 @@
     corpo.scrollTop = dir ? 0 : rolagem;
     const ultimo = CK.passo === ps.length - 1;
     let rod = '';
-    if (CK.enviado) {
+    if (CK.enviado && MESA) {
+      rod = '<div class="botoes"><button class="btn btn-ghost" type="button" data-ck="mesa-conta">Minha conta</button><button class="btn" type="button" data-ck="novo">Pedir mais</button></div>';
+    } else if (CK.enviado) {
       rod = '<div class="botoes"><button class="btn btn-ghost" type="button" data-ck="novo">Já enviei · fazer novo pedido</button></div>';
     } else if (vazio) {
       rod = '<div class="botoes"><button class="btn" type="button" data-ck="outra">Montar minha pizza <span class="seta" aria-hidden="true">→</span></button></div>';
@@ -1748,7 +1765,7 @@
       const errFim = ultimo ? validaCK('confirmar') : null;
       rod = '<div class="linha-total"><span>' + (T.desconto ? '<s style="color:var(--texto-2)">' + brl(T.sub + T.taxa) + '</s> ' : '') + 'Total' + (CK.modo === 'entrega' && CK.taxa == null ? ' sem entrega' : '') + '</span><b class="num">' + brl(T.total) + '</b></div><div class="erro-msg" id="ckErro" aria-live="polite">' + (errFim ? esc(errFim) : '') + '</div><div class="botoes">' +
         (CK.passo > 0 ? '<button class="btn btn-ghost" type="button" data-ck="voltar">Voltar</button>' : '<button class="btn btn-ghost" type="button" data-ck="fechar">Comprar mais</button>') +
-        (ultimo ? (BALCAO ? '<button class="btn btn-verde" type="button" data-ck="lancar">Lançar no painel</button>' : '<a class="btn btn-verde btn-zap" id="btnZap" href="' + esc(linkZap(T)) + '" target="_blank" rel="noopener"' + (errFim ? ' aria-disabled="true"' : '') + '>' + ICO.zap + 'Concluir no WhatsApp</a>')
+        (ultimo ? (MESA ? '<button class="btn btn-verde" type="button" data-ck="mesa-enviar"' + (errFim ? ' aria-disabled="true"' : '') + '>Enviar para a cozinha</button>' : BALCAO ? '<button class="btn btn-verde" type="button" data-ck="lancar">Lançar no painel</button>' : '<a class="btn btn-verde btn-zap" id="btnZap" href="' + esc(linkZap(T)) + '" target="_blank" rel="noopener"' + (errFim ? ' aria-disabled="true"' : '') + '>' + ICO.zap + 'Concluir no WhatsApp</a>')
           : '<button class="btn" type="button" data-ck="avancar">' + (CK.passo === 0 ? 'Continuar' : 'Revisar pedido') + ' <span class="seta" aria-hidden="true">→</span></button>') + '</div>';
     }
     $('#gavRodape').innerHTML = rod;
@@ -1757,7 +1774,7 @@
       setTimeout(() => { const t = $('#gavTitulo'); if (t && $('#gaveta').classList.contains('aberto')) t.focus({ preventScroll: true }); }, 30);
       if (anima) G.from(corpo.children, { x: dir * 24 * MV.forca, opacity: 0, duration: dur(0.3), stagger: dur(0.03), ease: MV.gsap.saida });
     }
-    if (CK.enviado && anima) {
+    if (CK.enviado && anima && !MESA) {
       G.to('.caixa .tampa', { rotationX: 0, duration: dur(0.7), delay: 0.4, ease: MV.gsap.mola });
       G.from('.caixa svg', { y: -60, opacity: 0, duration: dur(0.5), ease: 'power2.out' });
     }
@@ -1915,7 +1932,14 @@
   function linhaResumo(ico, titulo, sub, ir) {
     return '<div class="ck-res-linha">' + ico + '<div><b>' + esc(titulo) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>' + (ir ? '<button class="link-acao" type="button" data-ck="' + ir + '">Alterar</button>' : '') + '</div>';
   }
+  // mesa: o resumo da rodada, o apelido e a observação (o pedido vai direto para a cozinha)
+  function htmlConfirmarMesa(T) {
+    let h = '<div class="info-box"><div class="resumo-linhas">' + CART.map((l) => '<div><span>' + l.qtd + 'x ' + (l.tipo === 'pizza' ? 'Pizza ' + esc(nomeTam(l.tamanho)) + ' · ' + esc(descPizza(l)) + (l.obs ? ' · Obs.: ' + esc(l.obs) : '') : esc((adicional(l.itemId) || { nome: 'Item' }).nome)) + '</span><span class="num">' + brl(precoLinha(l) * l.qtd) + '</span></div>').join('') + '</div><button class="link-acao" type="button" data-ck="ir-pedido" style="justify-self:start;margin-top:6px">Alterar itens</button></div>';
+    h += '<div class="resumo-linhas"><div style="font-weight:800;font-size:18px"><span>Total deste pedido</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    return h + MESA.htmlEnvio({ apelido: CK.apelido, obs: CK.obsGeral });
+  }
   function htmlConfirmar(T) {
+    if (MESA) return htmlConfirmarMesa(T);
     const prim = CART.find((l) => l.tipo === 'pizza');
     const nome = (CK.nome || '').trim().split(/\s+/)[0];
     const arte = prim ? miniSVG({ sabores: prim.sabores, tamanho: prim.tamanho, borda: prim.borda }) : arteAdicional(adicional((CART[0] || {}).itemId) || {});
@@ -1933,6 +1957,7 @@
   }
   function htmlEnviado() {
     const it = CK.enviado;
+    if (MESA) return MESA.htmlEnviado(it.codigo);
     const prim = CART.find((l) => l.tipo === 'pizza');
     return '<div class="enviado"><div class="caixa" aria-hidden="true"><div class="base-cx"></div>' + miniSVG({ sabores: (prim || { sabores: ['mussarela'] }).sabores, tamanho: 'grande', borda: 'sem' }) + '<div class="tampa"></div></div>' +
       '<h3 style="font-size:26px">Falta só enviar no WhatsApp</h3>' +
@@ -1959,6 +1984,7 @@
     store.set(chaveUltimo(), { itens: p.itens, modo: p.modo, codigo, total: T.total, em: Date.now() });
   }
   function ultimoPedido() {
+    if (MESA) return null; // "pedir de novo" é do delivery
     const u = store.get(chaveUltimo(), null);
     return u && Array.isArray(u.itens) && u.itens.length ? u : null;
   }
@@ -2357,6 +2383,40 @@
       $('#ckErro').textContent = e.status === 401 ? 'Sua sessão expirou: entre de novo na gestão.' : 'Não deu para lançar: ' + e.message;
     }
   }
+  /* modo mesa: a rodada vai direto para a cozinha (POST /api/mesa/<t>/pedidos, no formato do pedido de delivery) */
+  async function enviaMesa(botao) {
+    const err = validaCK('pedido') || validaCK('confirmar');
+    if (err) { mostraErroCK(err); return; }
+    const T = totais();
+    // o mesmo código e token até dar certo: dois toques (ou a internet que caiu no meio) não lançam duas vezes
+    if (!CK.envioMesa) CK.envioMesa = { token: MESA.novoToken(), codigo: codigoPedido() };
+    const p = pedidoParaServidor(T, CK.envioMesa.codigo, CK.envioMesa.token, 'mesa');
+    botao.disabled = true;
+    botao.textContent = 'Enviando…';
+    try {
+      const r = await MESA.enviar({ token: p.token, codigo: p.codigo, itens: p.itens, obs: p.obs, apelido: String(CK.apelido || '').trim(), subtotal: p.subtotal, total: p.total });
+      CART = []; salvaCarrinho(); renderFab(); renderEtapa(0);
+      CK.obsGeral = '';
+      CK.enviado = { mesa: true, codigo: r.codigo || p.codigo };
+      renderGaveta(1);
+      if (EF) EF.festa($('.mesa-ok-grande') || $('#gavCorpo'), { qtd: 26 });
+    } catch (e) {
+      botao.disabled = false;
+      botao.textContent = 'Enviar para a cozinha';
+      const box = $('#ckErro');
+      if (box) box.textContent = e.message;
+      if (e.status === 409 || e.status === 403) MESA.atualizar();
+    }
+  }
+  // tablet parado (2 min sem toque): sacola vazia e tudo fechado para o próximo cliente
+  function esvaziaMesa() {
+    CART = []; salvaCarrinho(); renderFab();
+    Object.assign(CK, { enviado: null, obsGeral: '', apelido: '', passo: 0, envioMesa: null });
+    if ($('#gaveta').classList.contains('aberto')) fecharGaveta();
+    if (montAberto()) fecharMontador(true);
+    resetMont(); renderEtapa(0);
+    window.scrollTo(0, 0);
+  }
   function bindGaveta() {
     // o cartão que acabou de entrar no pedido dá um pulinho (depois do redesenho da gaveta)
     const pulaCartao = (id) => { const c = $('#gavCorpo [data-combina="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]'); if (c && EF) EF.pulo(c, 0.6); };
@@ -2397,6 +2457,8 @@
         return;
       }
       if (d.ck === 'lancar') { lancaBalcao(t); return; }
+      if (d.ck === 'mesa-enviar') { enviaMesa(t); return; }
+      if (d.ck === 'mesa-conta') { MESA.abrirConta(); return; }
       if (d.denovo !== undefined) { pedirUltimoDeNovo(t); return; }
       if (d.endSalvo !== undefined) { const c = contaAtual(); const e2 = c && c.enderecos[+d.endSalvo]; if (e2) usarEnderecoSalvo(e2); return; }
       if (d.ck === 'entrar') { if (window.ContaPP) ContaPP.entrar(); return; }
@@ -2452,7 +2514,7 @@
         if (CK.pag === 'dinheiro' && !CK.semTroco) { const tr = $('#ckTroco'); if (tr) tr.focus({ preventScroll: true }); }
       }
     });
-    const campos = { ckNome: 'nome', ckFone: 'fone', ckCep: 'cep', ckNumero: 'numero', ckRua: 'rua', ckBairro: 'bairro', ckCompl: 'compl', ckRef: 'ref', ckTroco: 'trocoPara', ckObsGeral: 'obsGeral', ckCupom: 'cupom' };
+    const campos = { ckNome: 'nome', ckFone: 'fone', ckCep: 'cep', ckNumero: 'numero', ckRua: 'rua', ckBairro: 'bairro', ckCompl: 'compl', ckRef: 'ref', ckTroco: 'trocoPara', ckObsGeral: 'obsGeral', ckCupom: 'cupom', ckApelido: 'apelido' };
     g.addEventListener('input', (e) => {
       const k = campos[e.target.id];
       if (!k) return;
@@ -2813,8 +2875,9 @@
   let buscandoCardapio = null;
   function atualizaCardapio() {
     if (!(window.PedidosPP && PedidosPP.servidor) || buscandoCardapio) return buscandoCardapio;
-    buscandoCardapio = fetch('/api/cardapio/versao', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-      .then((v) => (v && v.versao !== D.versao ? fetch('/api/cardapio/publico', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : null))
+    // na mesa o cardápio é o do salão (preços do salão, sem promoções): vem da própria página da mesa
+    buscandoCardapio = (MESA ? MESA.cardapioNovo(D.versao) : fetch('/api/cardapio/versao', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+      .then((v) => (v && v.versao !== D.versao ? fetch('/api/cardapio/publico', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : null)))
       .then((j) => {
         if (!j || !j.dados || j.dados.versao === D.versao) return;
         const antes = CART.filter(indisponivel).length;
@@ -3146,7 +3209,19 @@
       renderEtapa(0);
       abrirPedidoRepetido(r);
     });
-    if (window.PedidosPP) {
+    if (MESA) {
+      // mesa: sem acompanhamento, conta do cliente nem balcão; a barra da mesa e as folhas ficam com o mesa.js
+      // a gaveta só se redesenha quando muda o que pode ou não ser enviado (não atrapalha quem está digitando)
+      let bloqueioVisto = '';
+      const aoMudar = () => {
+        renderFab();
+        const b = String(MESA.bloqueio()) + MESA.podeAdicionar();
+        if (b === bloqueioVisto) return;
+        bloqueioVisto = b;
+        if ($('#gaveta').classList.contains('aberto') && !CK.enviado) renderGaveta();
+      };
+      MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: true, esvaziar: esvaziaMesa, aoMudar });
+    } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, anima, toast });
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;

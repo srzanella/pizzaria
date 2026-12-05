@@ -8,7 +8,7 @@
 //      logo antes do pp-data, ou seja, ainda depois do CSS da página (o template continua valendo por cima);
 //   3. o resto do pagina.html, com PPLancheTopo() chamado no marcador @@topo-lanche@@ (logo depois do topo): o lanche,
 //      a marca e os textos do topo saem prontos na primeira pintura;
-//   4. no fim, os scripts: aparência do site (site-tema.js + fotos-produto.js), pedidos.js, mapa-local.js, conta.js e
+//   4. no fim, os scripts: aparência do site (site-tema.js + fotos-produto.js), pedidos.js, mapa-local.js, conta.js, mesa.js e
 //      lanches.js (que usa o desenho de window.PPDesenhoLanche, posto pelo topo.js: o desenho vai uma vez só).
 // O build.js chama montaLanches({ src, logos, dados }) e grava dist/lanches.html (com o mesmo <head> do index.html).
 //   src   = pasta src/ do protótipo (padrão: a deste arquivo)
@@ -46,6 +46,7 @@ function montaLanches({ src, logos, dados } = {}) {
     '\n<script>\n' + ler('pedidos.js') + '\n</script>' +
     '\n<script>\n' + ler('mapa-local.js') + '\n</script>' +
     '\n<script>\n' + ler('conta.js') + '\n</script>' +
+    '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
     '\n<script>\n' + app.replace(MARCADOR, () => DESENHO_DO_TOPO) + '\n</script>\n';
 }
 
