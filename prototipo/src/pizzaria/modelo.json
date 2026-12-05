@@ -1,0 +1,131 @@
+{
+  "horarios": [
+    { "dia": 0, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 1, "aberto": false, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 2, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 3, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 4, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 5, "aberto": true, "abre": "18:00", "fecha": "23:30" },
+    { "dia": 6, "aberto": true, "abre": "18:00", "fecha": "23:30" }
+  ],
+  "categorias": [
+    { "id": "promo", "nome": "Promocionais" },
+    { "id": "tradicionais", "nome": "Tradicionais" },
+    { "id": "especiais", "nome": "Especiais" },
+    { "id": "queijos", "nome": "Queijos" },
+    { "id": "vegetarianas", "nome": "Vegetarianas" },
+    { "id": "doces", "nome": "Doces" }
+  ],
+  "sabores": [
+    { "id": "promo-calabresa", "nome": "Calabresa", "cat": "promo", "ing": "molho, mussarela, calabresa, cebola e orégano", "g": 45, "b": 28 },
+    { "id": "promo-mussarela", "nome": "Mussarela", "cat": "promo", "ing": "molho, mussarela, tomate e orégano", "g": 45, "b": 28 },
+    { "id": "promo-milho", "nome": "Milho", "cat": "promo", "ing": "molho, mussarela, milho e orégano", "g": 45, "b": 28 },
+    { "id": "promo-presunto", "nome": "Presunto", "cat": "promo", "ing": "molho, mussarela, presunto e orégano", "g": 45, "b": 28 },
+    { "id": "promo-chocolate", "nome": "Chocolate", "cat": "promo", "ing": "creme de leite e chocolate", "g": 45, "b": 28 },
+
+    { "id": "mussarela", "nome": "Mussarela", "cat": "tradicionais", "ing": "molho, mussarela, tomate, azeitona e orégano", "g": 54, "b": 32 },
+    { "id": "calabresa", "nome": "Calabresa", "cat": "tradicionais", "ing": "molho, mussarela, calabresa, cebola, azeitona e orégano", "g": 54, "b": 32 },
+    { "id": "portuguesa", "nome": "Portuguesa", "cat": "tradicionais", "ing": "molho, mussarela, presunto, ovo, cebola, ervilha, azeitona e orégano", "g": 58, "b": 34 },
+    { "id": "marguerita", "nome": "Marguerita", "cat": "tradicionais", "ing": "molho, mussarela, tomate, manjericão, parmesão e orégano", "g": 56, "b": 33 },
+    { "id": "napolitana", "nome": "Napolitana", "cat": "tradicionais", "ing": "molho, mussarela, tomate, parmesão, alho frito e orégano", "g": 56, "b": 33 },
+    { "id": "frango-requeijao", "nome": "Frango com Requeijão", "cat": "tradicionais", "ing": "molho, mussarela, frango desfiado, requeijão e orégano", "g": 58, "b": 34 },
+    { "id": "atum", "nome": "Atum", "cat": "tradicionais", "ing": "molho, mussarela, atum, cebola, azeitona e orégano", "g": 58, "b": 34 },
+    { "id": "baiana", "nome": "Baiana", "cat": "tradicionais", "ing": "molho, mussarela, calabresa, pimenta, ovo, cebola e orégano", "g": 56, "b": 33 },
+    { "id": "bacon", "nome": "Bacon", "cat": "tradicionais", "ing": "molho, mussarela, bacon, tomate e orégano", "g": 58, "b": 34 },
+    { "id": "milho-bacon", "nome": "Milho com Bacon", "cat": "tradicionais", "ing": "molho, mussarela, milho, bacon e orégano", "g": 58, "b": 34 },
+    { "id": "lombo", "nome": "Lombo", "cat": "tradicionais", "ing": "molho, mussarela, lombo, cebola, requeijão e orégano", "g": 60, "b": 35 },
+    { "id": "toscana", "nome": "Toscana", "cat": "tradicionais", "ing": "molho, mussarela, calabresa, champignon, cebola e orégano", "g": 58, "b": 34 },
+
+    { "id": "pepperoni", "nome": "Pepperoni", "cat": "especiais", "ing": "molho, mussarela, pepperoni e orégano", "g": 68, "b": 39, "novo": true },
+    { "id": "costela", "nome": "Costela", "cat": "especiais", "ing": "molho, mussarela, costela desfiada, cebola, requeijão e cheiro-verde", "g": 72, "b": 41, "novo": true },
+    { "id": "carne-seca", "nome": "Carne Seca com Coalho", "cat": "especiais", "ing": "molho, mussarela, carne seca, queijo coalho, cebola e cheiro-verde", "g": 72, "b": 41, "novo": true },
+    { "id": "frango-cheddar", "nome": "Frango com Cheddar", "cat": "especiais", "ing": "molho, mussarela, frango desfiado, cheddar, bacon e orégano", "g": 66, "b": 38, "novo": true },
+    { "id": "strogonofe", "nome": "Strogonofe", "cat": "especiais", "ing": "mussarela, strogonofe de frango e batata palha", "g": 66, "b": 38 },
+    { "id": "peito-de-peru", "nome": "Peito de Peru", "cat": "especiais", "ing": "molho, mussarela, peito de peru, cream cheese, tomate cereja e orégano", "g": 68, "b": 39 },
+    { "id": "especial-casa", "nome": "Especial da Casa", "cat": "especiais", "ing": "molho, mussarela, calabresa, bacon, milho, cebola, azeitona e orégano", "g": 66, "b": 38 },
+    { "id": "cupim", "nome": "Cupim", "cat": "especiais", "ing": "molho, mussarela, cupim desfiado, cebola, barbecue e orégano", "g": 74, "b": 42 },
+
+    { "id": "dois-queijos", "nome": "Dois Queijos", "cat": "queijos", "ing": "molho, mussarela, requeijão e orégano", "g": 58, "b": 34 },
+    { "id": "quatro-queijos", "nome": "Quatro Queijos", "cat": "queijos", "ing": "molho, mussarela, provolone, parmesão, gorgonzola e orégano", "g": 64, "b": 37 },
+    { "id": "gorgonzola", "nome": "Gorgonzola", "cat": "queijos", "ing": "molho, mussarela, gorgonzola, tomate e orégano", "g": 62, "b": 36 },
+    { "id": "coalho", "nome": "Queijo Coalho", "cat": "queijos", "ing": "molho, mussarela, queijo coalho, tomate cereja e orégano", "g": 62, "b": 36 },
+
+    { "id": "brocolis", "nome": "Brócolis", "cat": "vegetarianas", "ing": "molho, mussarela, brócolis, alho frito, requeijão e orégano", "g": 58, "b": 34 },
+    { "id": "rucula", "nome": "Rúcula e Tomate Cereja", "cat": "vegetarianas", "ing": "molho, mussarela, rúcula, tomate cereja, parmesão e orégano", "g": 62, "b": 36, "novo": true },
+    { "id": "palmito", "nome": "Palmito", "cat": "vegetarianas", "ing": "molho, mussarela, palmito, azeitona e orégano", "g": 60, "b": 35 },
+    { "id": "alho-poro", "nome": "Alho-poró", "cat": "vegetarianas", "ing": "molho, mussarela, alho-poró, requeijão e orégano", "g": 60, "b": 35 },
+    { "id": "vegetariana", "nome": "Vegetariana", "cat": "vegetarianas", "ing": "molho, mussarela, palmito, milho, ervilha, champignon, tomate, cebola e orégano", "g": 60, "b": 35 },
+
+    { "id": "chocolate", "nome": "Chocolate", "cat": "doces", "ing": "chocolate ao leite e granulado", "g": 55, "b": 32 },
+    { "id": "brigadeiro", "nome": "Brigadeiro", "cat": "doces", "ing": "brigadeiro e granulado", "g": 56, "b": 33 },
+    { "id": "chocolate-branco", "nome": "Chocolate Branco", "cat": "doces", "ing": "chocolate branco e raspas de chocolate", "g": 56, "b": 33 },
+    { "id": "morango-chocolate", "nome": "Morango com Chocolate", "cat": "doces", "ing": "chocolate ao leite e morango", "g": 60, "b": 35, "novo": true },
+    { "id": "chocolate-coco", "nome": "Chocolate com Coco", "cat": "doces", "ing": "chocolate ao leite e coco ralado", "g": 56, "b": 33 },
+    { "id": "banana-canela", "nome": "Banana com Canela", "cat": "doces", "ing": "leite condensado, banana e canela", "g": 54, "b": 32 },
+    { "id": "romeu-julieta", "nome": "Romeu e Julieta", "cat": "doces", "ing": "mussarela e goiabada", "g": 56, "b": 33 },
+    { "id": "abacaxi-coco", "nome": "Abacaxi com Coco", "cat": "doces", "ing": "leite condensado, abacaxi e coco ralado", "g": 56, "b": 33 },
+    { "id": "cereja-branco", "nome": "Cereja com Chocolate Branco", "cat": "doces", "ing": "chocolate branco e cereja", "g": 58, "b": 34 }
+  ],
+  "bordas": [
+    { "id": "sem", "nome": "Sem borda recheada", "preco": 0, "cor": "" },
+    { "id": "mussarela", "nome": "Mussarela", "preco": 12, "cor": "#F2D27A" },
+    { "id": "cheddar", "nome": "Cheddar", "preco": 12, "cor": "#E8892B" },
+    { "id": "requeijao", "nome": "Requeijão cremoso", "preco": 12, "cor": "#FBF6EA" },
+    { "id": "chocolate", "nome": "Chocolate", "preco": 14, "cor": "#5A3420" }
+  ],
+  "massas": [
+    { "id": "tradicional", "nome": "Tradicional", "desc": "Massa média, assada na pedra", "preco": 0 },
+    { "id": "fina", "nome": "Fina e crocante", "desc": "Mais fina, borda sequinha", "preco": 0 }
+  ],
+  "adicionais": [
+    { "id": "batata-frita", "tipo": "acompanhamento", "grupo": "Porções", "nome": "Batata frita", "preco": 22 },
+    { "id": "molho-extra", "tipo": "acompanhamento", "grupo": "Extras", "nome": "Molho extra", "preco": 3 },
+    { "id": "refri-2l", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Refrigerante 2L", "preco": 14 },
+    { "id": "refri-zero-2l", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Refrigerante zero 2L", "preco": 14 },
+    { "id": "refri-lata", "tipo": "bebida", "grupo": "Refrigerantes", "nome": "Refrigerante lata 350 ml", "preco": 6 },
+    { "id": "suco-laranja", "tipo": "bebida", "grupo": "Sucos", "nome": "Suco de laranja 1L", "preco": 9 },
+    { "id": "suco-uva", "tipo": "bebida", "grupo": "Sucos", "nome": "Suco de uva 1L", "preco": 9 },
+    { "id": "agua", "tipo": "bebida", "grupo": "Águas", "nome": "Água mineral 500 ml", "preco": 4 },
+    { "id": "agua-gas", "tipo": "bebida", "grupo": "Águas", "nome": "Água com gás 500 ml", "preco": 5 }
+  ],
+  "promocoes": [
+    { "id": "combo-pizza-refri", "nome": "Combo Pizza + Refri", "descricao": "1 pizza promocional grande + 1 refrigerante 2L", "ativa": true,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "todos", "cupom": "" },
+      "condicao": { "tipo": "itens", "valorMin": 0, "slots": [
+        { "qtd": 1, "tipo": "pizza", "tamanho": "grande", "categorias": ["promo"], "sabores": [], "itens": [], "padrao": ["promo-calabresa"] },
+        { "qtd": 1, "tipo": "item", "tamanho": "", "categorias": [], "sabores": [], "itens": ["refri-2l", "refri-zero-2l"], "padrao": ["refri-2l"] }
+      ] },
+      "recompensa": { "tipo": "preco_fixo", "valor": 52, "itemId": "" },
+      "regras": { "acumula": false, "prioridade": 1, "maxPorPedido": 3 } },
+    { "id": "combo-doce", "nome": "Combo Salgada + Doce", "descricao": "1 promocional grande + 1 broto de chocolate + refrigerante 2L", "ativa": true,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "todos", "cupom": "" },
+      "condicao": { "tipo": "itens", "valorMin": 0, "slots": [
+        { "qtd": 1, "tipo": "pizza", "tamanho": "grande", "categorias": ["promo"], "sabores": [], "itens": [], "padrao": ["promo-calabresa"] },
+        { "qtd": 1, "tipo": "pizza", "tamanho": "broto", "categorias": [], "sabores": ["promo-chocolate"], "itens": [], "padrao": ["promo-chocolate"] },
+        { "qtd": 1, "tipo": "item", "tamanho": "", "categorias": [], "sabores": [], "itens": ["refri-2l", "refri-zero-2l"], "padrao": ["refri-2l"] }
+      ] },
+      "recompensa": { "tipo": "preco_fixo", "valor": 75, "itemId": "" },
+      "regras": { "acumula": false, "prioridade": 2, "maxPorPedido": 3 } },
+    { "id": "combo-familia", "nome": "Combo Família", "descricao": "2 promocionais grandes + 1 broto doce + refrigerante 2L", "ativa": true,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "todos", "cupom": "" },
+      "condicao": { "tipo": "itens", "valorMin": 0, "slots": [
+        { "qtd": 2, "tipo": "pizza", "tamanho": "grande", "categorias": ["promo"], "sabores": [], "itens": [], "padrao": ["promo-calabresa", "promo-milho"] },
+        { "qtd": 1, "tipo": "pizza", "tamanho": "broto", "categorias": ["doces"], "sabores": ["promo-chocolate"], "itens": [], "padrao": ["brigadeiro"] },
+        { "qtd": 1, "tipo": "item", "tamanho": "", "categorias": [], "sabores": [], "itens": ["refri-2l", "refri-zero-2l"], "padrao": ["refri-2l"] }
+      ] },
+      "recompensa": { "tipo": "preco_fixo", "valor": 115, "itemId": "" },
+      "regras": { "acumula": false, "prioridade": 3, "maxPorPedido": 2 } },
+    { "id": "exemplo-frete", "nome": "Frete grátis acima de R$ 120", "descricao": "Exemplo de promoção por valor mínimo. Ative no cardápio se quiser usar.", "ativa": false, "exemplo": true,
+      "quando": { "dias": [], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "entrega", "cupom": "" },
+      "condicao": { "tipo": "valor", "valorMin": 120, "slots": [] },
+      "recompensa": { "tipo": "frete_gratis", "valor": 0, "itemId": "" },
+      "regras": { "acumula": true, "prioridade": 9, "maxPorPedido": 1 } },
+    { "id": "exemplo-brinde", "nome": "Compre 2 grandes, ganhe um refrigerante 2L", "descricao": "Exemplo de brinde por quantidade. Ative no cardápio se quiser usar.", "ativa": false, "exemplo": true,
+      "quando": { "dias": [2], "horaIni": "", "horaFim": "", "dataIni": "", "dataFim": "", "canal": "todos", "cupom": "" },
+      "condicao": { "tipo": "itens", "valorMin": 0, "slots": [
+        { "qtd": 2, "tipo": "pizza", "tamanho": "grande", "categorias": [], "sabores": [], "itens": [], "padrao": [] }
+      ] },
+      "recompensa": { "tipo": "brinde", "valor": 0, "itemId": "refri-2l" },
+      "regras": { "acumula": true, "prioridade": 8, "maxPorPedido": 1 } }
+  ]
+}

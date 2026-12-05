@@ -139,7 +139,9 @@ const modeloPizza = JSON.parse(data);
 delete modeloPizza.usuarios;
 modeloPizza.tipo = 'pizzaria';
 modeloPizza.versao = 1;
-modeloPizza.sabores.forEach((s) => { if (/pereira/i.test(s.nome)) s.nome = s.nome.replace(/Pereira/gi, 'da Casa'); });
+// cardápio genérico (src/pizzaria/modelo.json): sabores, combos e bebidas sem as receitas autorais da Pereira, times ou
+// marcas. Do data.json ficam só a estrutura (tamanhos, fatias, entrega) e os ajustes de config abaixo.
+Object.assign(modeloPizza, JSON.parse(ler('pizzaria/modelo.json')));
 Object.assign(modeloPizza.config, { nome: 'Sua Pizzaria', whatsapp: '11999999999', telefoneFixo: '', instagram: '', endereco: '', cepLoja: '', lojaLat: null, lojaLng: null, fundadora: '', ceo: '', modoTeste: true, statusManual: 'auto' });
 // Página do garçom (/garcom, módulo Salão): celular ou maquininha de cartão com tela; mesmo CSS base da gestão
 if (fs.existsSync(path.join(src, 'garcom', 'garcom.js'))) {
