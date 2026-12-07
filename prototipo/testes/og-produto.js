@@ -15,17 +15,21 @@ const SAIDA = path.join(RAIZ, 'src', 'produto', 'og.jpg');
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const pegaJSON = (url) => new Promise((ok, falha) => http.get(url, (r) => { let b = ''; r.on('data', (d) => (b += d)); r.on('end', () => { try { ok(JSON.parse(b)); } catch (e) { falha(e); } }); }).on('error', falha));
 
+// as mesmas fontes da página (src/produto/fontes), embutidas: não depende da internet
+const fonte = (nome) => fs.readFileSync(path.join(RAIZ, 'src', 'produto', 'fontes', nome + '.woff2')).toString('base64');
 function paginaOg(pizza, lanche, titulo) {
   const logo = fs.readFileSync(path.join(RAIZ, 'src', 'forni', 'forni-claro.svg'), 'utf8').replace(/\s(width|height)="[^"]*"/, '').replace('<svg ', '<svg class="logo" ');
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@1,9..144,800,100&family=Outfit:wght@600;800&family=Plus+Jakarta+Sans:wght@500&display=block">
 <style>
+@font-face{font-family:Outfit;src:url(data:font/woff2;base64,${fonte('outfit')}) format("woff2");font-weight:500 800;font-display:block}
+@font-face{font-family:"Plus Jakarta Sans";src:url(data:font/woff2;base64,${fonte('jakarta')}) format("woff2");font-weight:400 800;font-display:block}
 *{box-sizing:border-box}html,body{margin:0;width:1200px;height:630px;overflow:hidden}
 body{position:relative;background:#FAF4EA;color:#211B19;font-family:"Plus Jakarta Sans",sans-serif}
 .logo{position:absolute;left:72px;top:60px;height:56px;width:auto}
 .esq{position:absolute;left:72px;top:160px;width:540px;display:grid;gap:28px;justify-items:start}
 h1{margin:0;width:520px;text-wrap:balance;font:800 74px/.95 Outfit,sans-serif;letter-spacing:-.05em}
-h1 em{font:italic 800 1em/1 Fraunces,serif;font-variation-settings:"SOFT" 100,"opsz" 144;letter-spacing:-.02em;color:#C1121F}
+h1 .lin{display:block}
+h1 em{display:inline-block;margin:.08em 0 0 -.06em;padding:.02em .16em .08em;border-radius:.16em;background:#C1121F;color:#FAF4EA;font:800 1em/1 Outfit,sans-serif;letter-spacing:-.05em;transform:rotate(-2.2deg);transform-origin:0 100%}
 p{width:500px;margin:0;font:500 25px/1.4 "Plus Jakarta Sans",sans-serif;color:#5A4F47}
 .chips{display:flex;gap:12px;margin-top:4px}
 .chips span{display:inline-flex;align-items:center;gap:9px;height:46px;padding:0 20px;border-radius:999px;font:600 20px Outfit,sans-serif;letter-spacing:-.01em}
@@ -40,8 +44,8 @@ p{width:500px;margin:0;font:500 25px/1.4 "Plus Jakarta Sans",sans-serif;color:#5
 </style></head><body>
 ${logo}
 <div class="esq"><h1>${titulo}</h1>
-<p>Site com a sua marca, pedido no WhatsApp e gestão ao vivo.</p>
-<div class="chips"><span class="forte"><i></i>Sem comissão</span><span class="claro">No ar em 2 dias</span></div></div>
+<p>Delivery próprio para pizzarias, hamburguerias e restaurantes.</p>
+<div class="chips"><span class="forte"><i></i>Sem comissão</span><span class="claro">Sem fidelidade</span></div></div>
 <svg class="anel" viewBox="0 0 100 100"><circle cx="50" cy="50" r="39" fill="none" stroke="#F2DDB4" stroke-width="12"/></svg>
 ${pizza.replace('<svg ', '<svg class="pizza" ')}
 ${lanche.replace('<svg ', '<svg class="lanche" ')}
@@ -64,6 +68,8 @@ ${lanche.replace('<svg ', '<svg class="lanche" ')}
     const avalia = async (expr) => { const r = await cmd('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.text); return r.result.value; };
     await cmd('Page.enable'); await cmd('Runtime.enable'); ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.consoleAPICalled') console.log('[página]', m.params.args.map((a) => a.value).join(' ')); });
     await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 900, deviceScaleFactor: 1, mobile: false });
+    // com "reduzir movimento", a seção do desenho fica parada no estado final (a pizza e o lanche completos)
+    await cmd('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 
     // 1. os desenhos, tirados da página do produto (a seção "O nosso diferencial" desenha quando chega perto)
     await cmd('Page.navigate', { url: URL_PRODUTO });
@@ -73,7 +79,7 @@ ${lanche.replace('<svg ', '<svg class="lanche" ')}
     for (let i = 0; i < 40 && !artes; i++) {
       await espera(500);
       const pronto = await avalia("(() => { const p = document.getElementById('pzSvg'), l = document.getElementById('lcSvg'); return !!(p && l && p.childElementCount && l.childElementCount); })()");
-      if (pronto) { await espera(2500); artes = await avalia("({ pizza: document.getElementById('pzSvg').outerHTML, lanche: document.getElementById('lcSvg').outerHTML, titulo: document.getElementById('h1').innerHTML.replace(/<\\/?span[^>]*>/g, '') })"); }
+      if (pronto) { await espera(2500); artes = await avalia("({ pizza: document.getElementById('pzSvg').outerHTML, lanche: document.getElementById('lcSvg').outerHTML, titulo: document.getElementById('h1').innerHTML })"); }
     }
     if (!artes) throw new Error('os desenhos não apareceram na página do produto (o servidor está rodando em ' + URL_PRODUTO + '?)');
     // só a tag de fora perde id, classe e estilo da página (os ids de dentro servem aos degradês do desenho)
@@ -91,8 +97,8 @@ ${lanche.replace('<svg ', '<svg class="lanche" ')}
         if (document.styleSheets.length && [...document.styleSheets].every((s) => { try { return s.cssRules.length > 0; } catch (e) { return true; } })) break;
         await new Promise((ok) => setTimeout(ok, 200));
       }
-      const pedidas = ['800 74px Outfit', '600 20px Outfit', 'italic 800 74px Fraunces', '500 25px "Plus Jakarta Sans"'];
-      const txt = 'Seu delivery cara da sua casa Cardápio 20 templates';
+      const pedidas = ['800 74px Outfit', '600 20px Outfit', '500 25px "Plus Jakarta Sans"'];
+      const txt = 'Seu forno. Sua marca. Seu lucro. Delivery próprio';
       for (let i = 0; i < 75; i++) { // até 15 s: o Chrome sem janela às vezes demora a baixar
         pedidas.forEach((f) => document.fonts.load(f, txt).catch(() => {}));
         if (pedidas.every((f) => document.fonts.check(f, txt))) break;
@@ -102,7 +108,7 @@ ${lanche.replace('<svg ', '<svg class="lanche" ')}
       await new Promise((ok) => setTimeout(ok, 500));
       return pedidas.every((f) => document.fonts.check(f, txt));
     })()`);
-    if (!fontes) throw new Error('as fontes (Outfit, Fraunces e Plus Jakarta Sans) não carregaram: confira a internet');
+    if (!fontes) throw new Error('as fontes (Outfit e Plus Jakarta Sans) não carregaram');
     const foto = await cmd('Page.captureScreenshot', { format: 'jpeg', quality: 90, clip: { x: 0, y: 0, width: 1200, height: 630, scale: 1 } });
     fs.writeFileSync(SAIDA, Buffer.from(foto.data, 'base64'));
     console.log(path.relative(RAIZ, SAIDA) + ' gerada (' + Math.round(fs.statSync(SAIDA).size / 1024) + ' KB). Rode node build.js para publicar.');
