@@ -116,6 +116,18 @@ instâncias no mesmo banco e 16 mudanças simultâneas no mesmo pedido.
 
 **Objetivo:** a mensagem sair sozinha, sem o toque da equipe, e o painel saber quando a mensagem do cliente chegou no WhatsApp.
 
+**Construído em 06/12/2026 (Frente 4, `whatsapp.js`), testado só com a Graph API simulada.** Configuração por loja na
+gestão (Configurações → Automação), e não por variável de ambiente: modo desligado / simulado / ligado, token, ID do
+número, App Secret (cifrados no banco da loja), versão da API, etapas e nomes dos templates (com ou sem botão).
+Envio nas etapas confirmado, saiu, pronto e cancelado, só para pedidos do site/WhatsApp, uma vez por pedido e etapa,
+uma nova tentativa; falhando, o cartão volta a mostrar o botão manual. Rota curta `/p/<token>`; webhook
+`/api/whatsapp/webhook` (verificação, `X-Hub-Signature-256`, statuses e messages → selo "WhatsApp ✓"). No quadro,
+"<cliente> avisado ✓" no lugar do botão. `WHATSAPP_API_URL` troca a URL base (testes). Teste: `testes/automacao-api.js`.
+**Para ligar de verdade, a loja precisa do que está na lista abaixo** (também aparece na própria tela da gestão): colar
+o token, o ID do número e o App Secret, cadastrar o webhook com o token de verificação mostrado na tela, ter os 4
+templates aprovados com os nomes da tela e trocar o modo para "Ligado". Conferir no primeiro pedido real (ainda não
+testado contra a Meta).
+
 ### O que a pizzaria precisa providenciar
 
 - Conta no Meta Business (Gerenciador de Negócios) e um app em developers.facebook.com com o produto WhatsApp.
@@ -167,6 +179,27 @@ Variável vazia não é aceita pela Meta: mandar "em breve" quando não houver p
 - [Registro de números e coexistência (Meta)](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/registration/)
 - [Envio de mensagens pela Cloud API](https://scriptagc.wasmer.app/https_developers_facebook_com/docs/whatsapp/cloud-api/guides/send-messages)
 - Coexistência, visão de provedores: [360dialog](https://docs.360dialog.com/partner/waba-management/whatsapp-coexistence), [seven.io](https://help.seven.io/en/whatsapp/whatsapp-coexistence), [TalkAll](https://talkall.com.br/en/novidades/whatsapp-coexistence)
+
+## Pagamento online e impressão automática (construídos em 06/12/2026, Frente 4)
+
+**Pagamento online (`pagamentos.js`, `src/pagar.js`):** na conta Mercado Pago **da própria loja** (o Forni não
+intermedia). Gestão → Configurações → Automação: Access Token e assinatura secreta do webhook (cifrados), Pix e/ou
+cartão, prazo para pagar e o que fazer quando vence (segue como "pagar na entrega" ou cancela). No checkout aparece
+"Pagar agora"; o pedido vai pelo WhatsApp como sempre e o acompanhamento mostra Pix (QR e copia-e-cola) ou cartão
+(Checkout Pro, volta por `/p/<token>`). Webhook `/api/pagamentos/mp/webhook` no endereço da loja: confere o
+`x-signature`, busca o pagamento na API com o token da loja, confere o valor; pago vira "Pago online" no quadro,
+valor diferente e pagamento depois de cancelado viram alerta no cartão. Transações em `pagamentos_online`. O que é
+comum com a cobrança do SaaS ficou em `mercadopago.js` (comportamento da cobrança igual).
+**Falta / para ligar de verdade:** cada loja cria a aplicação no Mercado Pago, cola o Access Token de produção e a
+assinatura secreta, cadastra o webhook mostrado na tela (evento Pagamentos) e confere o primeiro pagamento real (só
+testado com a API simulada). Conferir com credencial real: o email do pagador do Pix (sem conta do cliente vai
+`pedido-<código>@<domínio da loja>`) e o `expiration_date_to` da preferência. Devolução (estorno) é feita pelo
+lojista no Mercado Pago; o sistema só registra.
+
+**Impressão automática (`src/gestao/automacao.js`):** preferência deste computador; imprime a comanda quando o pedido
+passa a "em preparo" (e, se marcado, quando chega), uma vez por pedido (ids guardados, trava entre abas), ignora
+pedidos de mesa. Guia na tela e atalho `.bat` para abrir o Chrome com `--kiosk-printing` (imprime sem diálogo na
+impressora padrão), com perfil próprio. Testar com a impressora de bobina de verdade.
 
 ## SaaS (construído em 28/11/2026; veja SAAS.md)
 
