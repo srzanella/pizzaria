@@ -755,6 +755,8 @@ module.exports = function criaLoja(L) {
     }
     html = blocoJson(html, 'pp-empresa', { id: L.empresa.id, slug: L.empresa.slug, nome: (mp && mp.marca.nome) || L.empresa.nome, tipo: L.empresa.tipo, produto: L.produto || '', legado: !!L.legado });
     if (mp) { html = blocoJson(html, 'pp-marca', mp.marca); if (mp.logos) html = blocoJson(html, 'pp-logos', mp.logos); }
+    // app na tela inicial: manifesto da loja e a cor da barra do navegador (só no site do cliente)
+    if (!semTema && !html.includes('rel="manifest"')) html = html.replace('</head>', () => '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="' + coresDaLoja().principal + '"></head>');
     // selo do topo da pizza já com o texto da empresa (ou fora, se vazio): o app escondia depois e a página pulava
     if (mp && !semTema && mp.marca.selo !== undefined) html = html.replace(/<span class="selo-huum">[\s\S]*?<\/span>/, () => (mp.marca.selo ? '<span class="selo-huum">' + String(mp.marca.selo).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</span>' : '<span class="selo-huum" hidden></span>'));
     // app do entregador (pp-loja): o arquivo gerado traz o logo e o nome da empresa padrão; aqui vão os desta empresa
@@ -768,6 +770,47 @@ module.exports = function criaLoja(L) {
       .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m, a, atual, b) => {
         try { return a + jsonNaPagina(Object.assign(JSON.parse(atual), { nome: (mp && mp.marca.nome) || cfg.nome || 'Pizzaria', whatsapp: cfg.whatsapp || '', endereco: cfg.endereco || '' })) + b; } catch (e) { return m; }
       });
+  }
+  /* ---------------- app na tela inicial (PWA): manifesto e ícone com a marca da loja ---------------- */
+  // o service worker continua o do aviso no celular (/sw.js, push.js); aqui só o manifesto e o ícone
+  function coresDaLoja() {
+    const ef = siteEfetivo(), v = marca.valores;
+    // visual original da hamburgueria (forno-tradicional não muda nada na página): as cores são as da própria pagina.html
+    const c = ef && ef.tema === 'forno-tradicional' && L.empresa.tipo === 'hamburgueria' ? { fundo: '#FBF5EC', principal: '#2B1B12' } : (ef && (L.temas.tema(ef.tema) || {}).cores) || {};
+    const hex = (x) => (/^#[0-9a-f]{6}$/i.test(x || '') ? x : '');
+    const fundo = hex(c.fundo) || '#FBF4E6';
+    const escuro = ((n) => (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 90)(parseInt(fundo.slice(1), 16));
+    // template escuro: a "principal" dele é clara (cor de texto); a barra do navegador fica com o fundo
+    return { principal: hex(ef && ef.ajustes && ef.ajustes.corPrincipal) || (escuro ? fundo : '') || hex(c.principal) || hex(v.cor) || '#0F4D23', fundo };
+  }
+  const nomeDaLoja = () => { const mp = marcaParaPagina(siteEfetivo()); return String((mp && mp.marca.nome) || (dadosSite().config || {}).nome || L.empresa.nome || 'Loja'); };
+  function enviaManifesto(req, res) {
+    const nome = nomeDaLoja(), cor = coresDaLoja();
+    // nome curto (embaixo do ícone): as últimas palavras que cabem em 12 letras ("Pizzaria Bella Napoli" → "Bella Napoli")
+    let curto = nome;
+    if (nome.length > 12) { curto = ''; for (const w of nome.split(/\s+/).filter((x) => x.length > 2).reverse()) { const t = curto ? w + ' ' + curto : w; if (t.length > 12) break; curto = t; } curto = curto || nome.slice(0, 12); }
+    const corpo = Buffer.from(JSON.stringify({
+      name: nome, short_name: curto, description: 'Peça na ' + nome + ' pelo site, sem baixar nada.', lang: 'pt-BR', dir: 'ltr',
+      id: '/', start_url: '/?origem=app', scope: '/', display: 'standalone', orientation: 'portrait',
+      background_color: cor.fundo, theme_color: cor.principal,
+      icons: [{ src: '/icone.svg?v=' + marca.versao, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }, { src: '/icone.svg?v=' + marca.versao + '&m=1', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }]
+    }));
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Content-Length': corpo.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : corpo);
+  }
+  // ícone quadrado: o logo quadrado da loja (embutido no SVG, que não pode buscar nada de fora) sobre o fundo da marca;
+  // sem logo, o selo com as iniciais (o mesmo do site). Com ?m=1 (maskable), uma margem maior para o recorte do celular.
+  async function enviaIcone(req, res, url) {
+    const v = marca.valores, cor = coresDaLoja(), nome = nomeDaLoja(), m = url.searchParams.get('m') === '1';
+    const pad = m ? 96 : 40, lado = 512 - pad * 2;
+    let dentro = '';
+    const id = (String(v.logoQ || '').match(/^\/fotos\/([a-f0-9]{24})$/) || [])[1];
+    const f = id ? await um('SELECT tipo, dados FROM fotos WHERE id = $1', [id]).catch(() => null) : null;
+    if (f && /^image\/(png|jpeg|webp)$/.test(f.tipo)) dentro = '<image href="data:' + f.tipo + ';base64,' + f.dados.toString('base64') + '" x="' + pad + '" y="' + pad + '" width="' + lado + '" height="' + lado + '" preserveAspectRatio="xMidYMid meet"/>';
+    else dentro = '<image href="' + logoPadrao(nome, cor.principal, false).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" x="' + pad + '" y="' + pad + '" width="' + lado + '" height="' + lado + '"/>';
+    const corpo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="' + (m ? 0 : 112) + '" fill="' + cor.fundo + '"/>' + dentro + '</svg>');
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Content-Length': corpo.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : corpo);
   }
   // "Sabores mais pedidos" do montador da pizza: os sabores mais pedidos pelo site nos últimos 90 dias (meio a meio
   // conta meia pizza para cada sabor). Refeito no máximo a cada hora, sem segurar a página (a página seguinte já leva).
@@ -976,6 +1019,8 @@ module.exports = function criaLoja(L) {
       return fs.createReadStream(APK).pipe(res);
     }
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
+    if (p === '/manifest.webmanifest' && (m === 'GET' || m === 'HEAD')) return enviaManifesto(req, res); // "adicionar à tela inicial"
+    if (p === '/icone.svg' && (m === 'GET' || m === 'HEAD')) return enviaIcone(req, res, url);
     if (p === '/sw.js' || p.startsWith('/api/push/')) return push.rota(req, res, url); // aviso no celular (push.js)
     if ((m === 'GET' || m === 'HEAD') && p.startsWith('/fotos/')) return cardapio.foto(req, res, p.slice(7));
     if (!p.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
