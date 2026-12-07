@@ -1,0 +1,22 @@
+/* Site de RESTAURANTE: o que muda em relação ao da hamburgueria (src/lanches/pagina.html, que continua valendo). Entra
+   logo depois do CSS da página; o CSS do template (o servidor põe depois) continua valendo por cima. */
+.cat-desc{grid-column:1/-1;margin:-6px 0 2px;color:var(--texto-2);font-size:14.5px}
+.combo-card .preco small.desde{font-family:var(--f-corpo);font-size:12px;font-weight:800;align-self:center;margin:0 4px 0 0;text-transform:uppercase;letter-spacing:.04em}
+.palco-lanche svg image{filter:drop-shadow(0 10px 14px rgba(70,40,10,.18))}
+
+/* montador: cada grupo diz quantas dá para escolher e quantas já foram */
+.mt-sec h3 .mt-cont{margin-left:auto;font-family:var(--f-corpo);font-size:13px;font-weight:800;min-width:44px;text-align:center;padding:3px 10px;border-radius:999px;background:var(--linha);color:var(--texto-2);font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;transition:background .2s,color .2s}
+.mt-sec h3 .mt-cont.ok{background:var(--verde);color:#fff}
+.mt-regra{font-size:13.5px;color:var(--texto-2);margin-top:-4px}
+.mt-regra b{color:var(--verde)}
+.mt-grupo,.mt-sec[data-sec="var"]{scroll-margin-top:14px}
+.mt-sec .op .bolinha{margin-right:2px}
+.ad .ad-add.ad-on{background:var(--verde-claro);color:var(--verde);box-shadow:inset 0 0 0 2px var(--verde)}
+.mont-extras span.sem-ic{padding:6px 12px}
+.mont-rodape .btn.falta{filter:saturate(.55);opacity:.88}
+@media (max-width:860px){
+  .mt-sec h3{font-size:17.5px}
+  .ad{padding:8px 10px 8px 14px}
+  .ad-add{min-height:42px;padding:0 14px}
+  .op{min-height:52px}
+}
