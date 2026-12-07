@@ -382,3 +382,24 @@ Cada fase é testada no navegador, no computador e no celular, antes da próxima
    - "Chega de dividir a pizza com o aplicativo." (título de anúncio ou de seção, não slogan: só fala de pizza)
 6. **Prazo:** contato no mesmo dia da contratação; com fotos, sabores e nomes dos pratos em mãos, **loja no ar em 2
    dias**.
+
+## 8. Depois do comparativo (06/12)
+
+Decisões do dono em `PLANO-MELHORIAS.md`; o que mudou na página:
+
+- **Slogan escolhido: "Seu forno. Sua marca. Seu lucro."** (não colide com Brendi nem Mesaê). É a frase padrão
+  (`FRASE_PADRAO` em `vitrine.js`), uma frase por linha, com o destaque numa etiqueta tomate em Outfit. A Fraunces
+  itálica saiu da primeira dobra (e do pré-carregamento); continua só nos títulos de baixo.
+- **Primeira dobra longe da receita da Mesaê:** no lugar dos checks, o contrato em números (2 dias, 0 de fidelidade,
+  10h–23h); o celular ao vivo fica num palco escuro, o forno; "planos a partir de" com o preço do portal.
+- **Preços publicados** (Casa 89,90; Casa Cheia 149,90; Rede 149,90 por loja; Salão 59,90/89,90/129,90; Rodízio
+  49,90): valores iniciais em `saas.js` e `recursos.js`; a página lê planos e adicionais do portal.
+- **Calculadora:** 12% padrão, atalhos sem nome de aplicativo (12%, 23%, 10,9%), ticket médio, cupons bancados,
+  ponto de empate em pedidos e cenários de 10/20/30% com o ganho líquido do plano recomendado.
+- **FAQ:** comissão, fidelidade, suporte (10h–23h todo dia), "tem app?", restaurante e dados dos clientes.
+- **Termos de uso e Política de privacidade** em `/termos` e `/privacidade` (`src/produto/termos.html`,
+  `privacidade.html`, casca `legal.html`), marcadas como minuta para revisão jurídica, com os campos [CNPJ],
+  [endereço], [razão social], [cidade/UF], encarregado e hospedagem para o dono completar. Link "Privacidade" ao
+  lado do selo no rodapé dos sites das lojas (`<!--forni:privacidade-->`).
+- **Vitrine:** pizzaria no template Clássico · Napoli e hamburgueria no Urbano · Grafite, com logo próprio; a vitrine
+  tira as etiquetas "exemplo" e os bairros de exemplo do cardápio modelo.
