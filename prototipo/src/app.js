@@ -154,8 +154,9 @@
   const precoSabor = (s, tam) => (s ? (tam === 'broto' ? s.b : s.g) : null);
   const saborDisp = (s, tam) => s && s.ativo !== false && !s.esgotado && precoSabor(s, tam) != null;
   const nomeTam = (t) => (D.config.tamanhos.find((x) => x.id === t) || { nome: t }).nome;
-  // etiqueta "exemplo" (item ou preço de exemplo do cardápio modelo): só com a loja em modo teste; o cliente final não vê
-  const tagExemplo = (txt) => (D.config.modoTeste ? ' <span class="tag tag-ex">' + (txt || 'exemplo') + '</span>' : '');
+  // etiqueta "exemplo" (item ou preço de exemplo do cardápio modelo): só para a equipe lançando pedido com a loja em
+  // modo teste; o cliente final nunca vê (nem com a loja ainda em teste)
+  const tagExemplo = (txt) => (D.config.modoTeste && BALCAO ? ' <span class="tag tag-ex">' + (txt || 'exemplo') + '</span>' : '');
 
   function precoPizza(p) {
     const vals = p.sabores.map((id) => precoSabor(sabor(id), p.tamanho)).filter((v) => v != null);
@@ -863,6 +864,25 @@
     if (passo === 'sabores') return sabsAtuais().every((id) => id && saborDisp(sabor(id), M.tamanho));
     return true;
   };
+  // da borda em diante tudo é opcional (a observação só não é quando o sabor pede): dá para pôr no pedido direto
+  const pedeObsAgora = () => sabsAtuais().map(sabor).some((s) => s && s.pedeObs);
+  const podeFechar = () => {
+    const ps = passosMont(), p = ps[M.passo];
+    if (p !== 'borda' && p !== 'obs') return false;
+    return montValido('tamanho') && montValido('sabores') && (p === 'obs' || !pedeObsAgora());
+  };
+  // "Sabores mais pedidos": o ranking vem do servidor (loja.js, pelos pedidos da loja, ou a lista manual da loja);
+  // sem nada, os clássicos que o cardápio tiver
+  const CLASSICOS = ['calabresa', 'mussarela', 'portuguesa', 'frango com catupiry', 'frango com requeijao', 'quatro queijos', 'marguerita', 'margherita', 'pepperoni', 'baiana'];
+  function maisPedidos() {
+    const ok = (s) => s && s.ativo !== false && !s.esgotado;
+    let ids = (Array.isArray(D.maisPedidos) ? D.maisPedidos : []).filter((id) => ok(sabor(id)));
+    if (ids.length < 3) {
+      const ativos = D.sabores.filter(ok);
+      ids = CLASSICOS.map((n) => ativos.find((s) => norm(s.nome).replace(/[^a-z ]/g, '').trim() === n || s.id === n.replace(/ /g, '-'))).filter(Boolean).map((s) => s.id).filter((id, i, a) => a.indexOf(id) === i);
+    }
+    return ids.slice(0, 6);
+  }
   function precoMont() {
     if (!M.tamanho || !sabsAtuais().some(Boolean)) return 0;
     return precoPizza({ tamanho: M.tamanho, sabores: sabsAtuais().filter(Boolean), borda: M.borda, massa: M.massa || D.massas[0].id });
@@ -907,7 +927,7 @@
   function renderPassos() {
     const ps = passosMont();
     $('#passos').innerHTML = htmlStepper(ps.map((p) => NOME_PASSO[p]), M.passo, 'passo');
-    const ultimo = M.passo === ps.length - 1;
+    const ultimo = M.passo === ps.length - 1 || podeFechar();
     $('#montAvancar').innerHTML = ultimo ? (M.edit != null ? 'Salvar<span class="so-pc"> alteração</span>' : 'Adicionar<span class="so-pc"> ao pedido</span>') + ' <span class="seta" aria-hidden="true">+</span>' : 'Continuar <span class="seta" aria-hidden="true">→</span>';
     $('#montVoltar').hidden = M.passo === 0;
   }
@@ -939,8 +959,8 @@
       const metades = M.modo === 'meio' ? '<div class="metades">' + [0, 1].map((i) => { const s = sabor(M.sabores[i]); return '<button type="button" class="metade" data-metade="' + i + '" aria-pressed="' + (M.ativa === i) + '"><small>Metade ' + (i + 1) + '</small><span class="' + (s ? '' : 'vazio') + '">' + (s ? esc(s.nome) : 'Escolha abaixo') + '</span></button>'; }).join('') + '</div>' : '';
       h = '<div class="etapa"><h3>Escolha o sabor</h3>' +
         (max > 1 ? '<div class="opcoes duas fixa"><button type="button" class="op" data-modo="inteira" aria-pressed="' + (M.modo === 'inteira') + '"><span class="bolinha"></span><span class="nome">Inteira</span></button><button type="button" class="op" data-modo="meio" aria-pressed="' + (M.modo === 'meio') + '"><span class="bolinha"></span><span><span class="nome">Meio a meio</span><br><span class="sub">cobra o mais caro</span></span></button></div>' : '') +
-        metades +
-        '<div class="filtro-sab"><label class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Buscar sabor</span><input id="montBusca" type="search" placeholder="Buscar: calabresa, chocolate, bacon…" value="' + esc(M.busca) + '"></label>' +
+        metades + htmlMaisPedidos() +
+        '<div class="filtro-sab">' + htmlContaSabores() + '<label class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Buscar sabor</span><input id="montBusca" type="search" placeholder="Buscar: calabresa, chocolate, bacon…" value="' + esc(M.busca) + '"></label>' +
         '<div class="cats" role="group" aria-label="Categorias">' + ['todas'].concat(D.categorias.map((c) => c.id)).map((c) => '<button type="button" class="chip" data-mcat="' + c + '" aria-pressed="' + (M.cat === c) + '">' + (c === 'todas' ? 'Todas' : esc(cat(c).nome)) + '</button>').join('') + '</div></div>' +
         '<div class="lista-sabores" id="listaSabores"></div></div>';
     } else if (p === 'massa') {
@@ -952,10 +972,27 @@
       h = '<div class="etapa"><h3>Alguma observação?</h3><p class="ajuda">' + (pede ? '<b style="color:var(--tomate)">Este sabor precisa de observação:</b> escreva os ingredientes ou o sabor escolhido.' : 'Ex.: sem cebola, bem assada, cortar em 12. Opcional.') + '</p><label class="sr" for="montObs">Observação da pizza</label><textarea id="montObs" maxlength="240" placeholder="Escreva aqui">' + esc(M.obs) + '</textarea></div>';
     }
     box.innerHTML = h;
-    if (p === 'sabores') { renderListaSabores(); poeIndicador($('.cats', box), false); }
+    if (p === 'sabores') { renderListaSabores(); poeIndicador($('.cats', box), false); if ($('.mais-pedidos', box)) observaThumbs($('.mais-pedidos', box)); }
+    // borda: a observação vira um atalho opcional (o botão principal já põe a pizza no pedido)
+    if (p === 'borda' && ps.includes('obs') && podeFechar()) box.firstElementChild.insertAdjacentHTML('beforeend', '<button type="button" class="link-acao mont-obs" data-ir-obs>+ Escrever uma observação (opcional)' + (M.obs.trim() ? ': ' + esc(M.obs.trim().slice(0, 40)) : '') + '</button>');
     renderPassos();
     // transição com direção (avançar entra pela direita, voltar pela esquerda), no ritmo da família do template
     if (anima && anim) G.from(box.firstElementChild, { x: (anim > 0 ? 28 : -28) * MV.forca, opacity: 0, duration: dur(0.36), ease: MV.gsap.saida });
+  }
+  // "Mais pedidos" no topo da etapa de sabores (um toque escolhe, como na lista)
+  function htmlMaisPedidos() {
+    const ids = maisPedidos().filter((id) => saborDisp(sabor(id), M.tamanho));
+    if (ids.length < 2) return '';
+    const sel = sabsAtuais();
+    return '<div class="mais-pedidos"><b class="mp-tit">Mais pedidos</b><div class="mp-lista">' + ids.map((id) => {
+      const s = sabor(id);
+      return '<button type="button" class="mp-sab" data-sab="' + esc(id) + '" aria-pressed="' + sel.includes(id) + '">' + thumbSabor(s) + '<span class="mp-n">' + esc(s.nome) + '</span><span class="mp-p">' + brl(precoSabor(s, M.tamanho)) + '</span></button>';
+    }).join('') + '</div></div>';
+  }
+  // contador fixo (preso no topo junto com a busca ao rolar a lista): "Sabores 1/2" e o ✓ quando completa
+  function htmlContaSabores() {
+    const total = M.modo === 'meio' ? 2 : 1, n = sabsAtuais().filter(Boolean).length;
+    return '<div class="sab-conta' + (n >= total ? ' completo' : '') + '" id="sabConta" aria-live="polite">' + (total > 1 ? 'Sabores escolhidos' : 'Sabor escolhido') + ' <b>' + n + '/' + total + '</b>' + (n >= total ? ' <span aria-hidden="true">✓</span>' : '') + '</div>';
   }
   function renderListaSabores() {
     const lista = $('#listaSabores');
@@ -992,7 +1029,7 @@
       M.obs = ($('#montObs') || {}).value || '';
       if (pede && !M.obs.trim()) { toast('Escreva a observação pedida pelo sabor.'); return; }
     }
-    if (M.passo < ps.length - 1) { irPasso(M.passo + 1); reageForninho('passo'); return; }
+    if (M.passo < ps.length - 1 && !podeFechar()) { irPasso(M.passo + 1); reageForninho('passo'); return; }
     if (MESA && !MESA.podeAdicionar()) { toast(MESA.avisoSoVer()); return; }
     const linha = { tipo: 'pizza', tamanho: M.tamanho, sabores: sabsAtuais().slice(), borda: M.borda, massa: M.massa || D.massas[0].id, obs: M.obs.trim(), qtd: 1 };
     if (M.edit != null) { concluirPizza(linha); return; } // edição: salva e volta ao pedido, sem cena nem voo
@@ -1071,6 +1108,12 @@
     const s = sabor(id);
     if (!s) return;
     reageForninho('sabor');
+    // completou os sabores agora (1 na inteira, 2 no meio a meio)? segue sozinho para o próximo passo
+    const faltava = !montValido('sabores');
+    setTimeout(() => {
+      if (!faltava || M.edit != null || M.pronto || passosMont()[M.passo] !== 'sabores' || !montValido('sabores')) return;
+      irPasso(M.passo + 1); reageForninho('passo');
+    }, REDUZ ? 150 : 650);
     if (M.modo === 'meio') {
       const i = M.ativa;
       M.sabores[i] = id;
@@ -1087,7 +1130,9 @@
   // atualiza só o estado dos botões (lista e metades), sem recriar a lista de 86 sabores
   function marcaSabores() {
     const sel = sabsAtuais();
-    $$('#listaSabores [data-sab]').forEach((b) => b.setAttribute('aria-pressed', String(sel.includes(b.dataset.sab))));
+    $$('#etapa [data-sab]').forEach((b) => b.setAttribute('aria-pressed', String(sel.includes(b.dataset.sab))));
+    const conta = $('#sabConta');
+    if (conta) conta.outerHTML = htmlContaSabores();
     $$('#etapa [data-metade]').forEach((b) => {
       const i = +b.dataset.metade, sb = sabor(M.sabores[i]), nome = b.querySelector('span');
       b.setAttribute('aria-pressed', String(M.ativa === i));
@@ -1230,6 +1275,8 @@
       .to('#assarMsgA', { y: -14, opacity: 0, duration: 0.18, ease: 'power2.in' }, 2.18)
       .fromTo('#assarMsgB', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: 'back.out(2)' }, 2.38)
       .to(veu, { clipPath: 'circle(0px at ' + fx + 'px ' + fy + 'px)', duration: 0.5, ease: 'power2.in' }, 3.4);
+    // a cena inteira em ~1,1 s (era ~3,9 s): o mesmo desenho, em ritmo acelerado; continua dando para pular
+    m.timeScale(m.duration() / 1.1);
     const pular = () => m.progress(1);
     veu.onclick = pular;
     veu.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); pular(); } };
@@ -1260,6 +1307,7 @@
       if (t.dataset.mont === 'finalizar') { resetMont(); fecharMontador(true); abrirGaveta(0); return; }
       if (t.dataset.mont === 'compartilhar') { compartilharPizza(M.ultima, t); return; }
       if (t.dataset.denovo !== undefined) { pedirUltimoDeNovo(t); return; }
+      if (t.dataset.irObs !== undefined) { irPasso(passosMont().indexOf('obs')); return; }
       if (t.dataset.tam) {
         const tinhaTamanho = !!M.tamanho;
         M.tamanho = t.dataset.tam;

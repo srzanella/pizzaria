@@ -764,15 +764,35 @@ module.exports = function criaLoja(L) {
     if (!cardapio || (!cardapio.versao() && !Object.keys(ajustesLoja.valores).length)) return html; // cardápio: nada por cima do arquivo
     const d = semTema ? dadosSiteCompleto() : dadosSite(), cfg = d.config || {};
     return html
-      .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(d) + b)
+      .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(semTema ? d : comMaisPedidos(d)) + b)
       .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m, a, atual, b) => {
         try { return a + jsonNaPagina(Object.assign(JSON.parse(atual), { nome: (mp && mp.marca.nome) || cfg.nome || 'Pizzaria', whatsapp: cfg.whatsapp || '', endereco: cfg.endereco || '' })) + b; } catch (e) { return m; }
       });
   }
+  // "Sabores mais pedidos" do montador da pizza: os sabores mais pedidos pelo site nos últimos 90 dias (meio a meio
+  // conta meia pizza para cada sabor). Refeito no máximo a cada hora, sem segurar a página (a página seguinte já leva).
+  // Sem histórico (menos de 10 pizzas), vale a lista manual da loja (config.maisPedidos) e, sem ela, o site usa os
+  // clássicos do cardápio (src/app.js).
+  const maisPed = { em: 0, versao: 0, lista: [], buscando: false };
+  function atualizaMaisPedidos() {
+    if (maisPed.buscando || Date.now() - maisPed.em < 3600e3 || L.empresa.tipo === 'hamburgueria') return;
+    maisPed.buscando = true;
+    todos(`SELECT s AS id, SUM(COALESCE(NULLIF(i->>'qtd', '')::numeric, 1) / GREATEST(jsonb_array_length(i->'sabores'), 1)) AS n
+      FROM pedidos, jsonb_array_elements(CASE WHEN jsonb_typeof(dados->'itens') = 'array' THEN dados->'itens' ELSE '[]'::jsonb END) i,
+        jsonb_array_elements_text(CASE WHEN jsonb_typeof(i->'sabores') = 'array' THEN i->'sabores' ELSE '[]'::jsonb END) s
+      WHERE NOT demo AND status <> 'cancelado' AND criado_em > now() - interval '90 days' AND i->>'tipo' = 'pizza'
+      GROUP BY s ORDER BY n DESC LIMIT 8`).then((r) => {
+      const total = r.reduce((t, x) => t + +x.n, 0);
+      const lista = total >= 10 ? r.map((x) => x.id) : [];
+      if (JSON.stringify(lista) !== JSON.stringify(maisPed.lista)) { maisPed.lista = lista; maisPed.versao++; }
+    }).catch((e) => console.error('mais pedidos (' + L.slug + '):', e.message)).finally(() => { maisPed.em = Date.now(); maisPed.buscando = false; });
+  }
+  const comMaisPedidos = (d) => (d.tipo === 'hamburgueria' ? d : Object.assign({}, d, { maisPedidos: maisPed.lista.length ? maisPed.lista : ((d.config || {}).maisPedidos || []) }));
   const cachePaginas = new Map();
   function enviaPagina(req, res, arq) {
     const st = fs.statSync(arq);
-    const chave = st.mtimeMs + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao + '|' + marca.versao + '|' + site.versao + '|' + (L.versaoEmpresa ? L.versaoEmpresa() : 0);
+    if (arq !== PAGINA_GESTAO) atualizaMaisPedidos();
+    const chave = st.mtimeMs + '|' + maisPed.versao + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao + '|' + marca.versao + '|' + site.versao + '|' + (L.versaoEmpresa ? L.versaoEmpresa() : 0);
     let c = cachePaginas.get(arq);
     if (!c || c.chave !== chave) { const buf = Buffer.from(comCardapio(fs.readFileSync(arq, 'utf8'), undefined, arq === PAGINA_GESTAO)); c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }) }; cachePaginas.set(arq, c); }
     const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
