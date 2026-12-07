@@ -47,7 +47,7 @@ function req(host, metodo, caminho, corpo, extra) {
 }
 
 /* ======================= APIs simuladas ======================= */
-const SIM = { mp: [], zap: [], pagamentos: new Map(), n: 1000, zapFalha: false, autoAprova: false };
+const SIM = { mp: [], zap: [], pagamentos: new Map(), n: 1e6 + Math.floor(Math.random() * 9e8), zapFalha: false, autoAprova: false };
 function lerJson(rq) { return new Promise((ok2) => { const p = []; rq.on('data', (d) => p.push(d)); rq.on('end', () => { try { ok2(JSON.parse(Buffer.concat(p).toString() || '{}')); } catch (e) { ok2({}); } }); }); }
 const responde = (rs, st, j) => { rs.writeHead(st, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(j)); };
 function sobeMp() {
@@ -95,8 +95,9 @@ async function aprovaEAvisa(id, url) {
   const pg = SIM.pagamentos.get(id);
   if (!pg) return;
   Object.assign(pg, { status: 'approved', status_detail: 'accredited', date_approved: new Date().toISOString() });
+  // *.localhost nem sempre resolve no Node: vai direto ao servidor local com o Host da loja
   const u = new URL(url), reqId = crypto.randomUUID();
-  const r = await fetch(url + (u.search ? '&' : '?') + 'data.id=' + id + '&type=payment', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-signature': MP.assina(SEGREDO_MP, id, reqId), 'x-request-id': reqId }, body: JSON.stringify({ type: 'payment', data: { id } }) });
+  const r = await req(u.hostname, 'POST', u.pathname + (u.search ? u.search + '&' : '?') + 'data.id=' + id + '&type=payment', { type: 'payment', data: { id } }, { 'x-signature': MP.assina(SEGREDO_MP, id, reqId), 'x-request-id': reqId });
   console.log('simulado: Pix', id, 'aprovado →', url, r.status);
 }
 function novoPagamento(o) { const id = String(++SIM.n); SIM.pagamentos.set(id, Object.assign({ id: +id, status: 'approved', status_detail: 'accredited', payment_method_id: 'pix', payment_type_id: 'bank_transfer', date_approved: new Date().toISOString() }, o)); return id; }
@@ -150,6 +151,7 @@ const dadosDe = async (L, id) => (await L.db.query('SELECT status, dados FROM pe
 /* ======================= pagamento online ======================= */
 async function testaPagamentos(L, completo) {
   console.log('\nPagamento online · ' + L.host + ' (' + L.tipo + ')');
+  await L.db.query("DELETE FROM config WHERE chave = 'mercadoPago'"); // começa do zero a cada rodada
   let r = await req(L.host, 'GET', '/api/pagar/info');
   ok(r.status === 200 && r.json.online === false, 'desligado: o site não oferece pagar agora', r.json);
   r = await req(L.host, 'PATCH', '/api/ajustes/pagamentos', { ativo: true, token: 'abc' }, L.A);

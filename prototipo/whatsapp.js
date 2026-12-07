@@ -176,7 +176,8 @@ module.exports = function criaWhatsapp(ctx) {
         if (estado === 'falhou') console.error(rotulo(), 'pedido', p.codigo, etapa, 'não foi:', falha);
       }
     }
-    await pool.query('UPDATE whatsapp_avisos SET estado = $2, wamid = $3, erro = $4, tentativas = $5, atualizado_em = now() WHERE id = $1', [novo.id, estado, wamid, falha, tentativas]);
+    const grava = (w) => pool.query('UPDATE whatsapp_avisos SET estado = $2, wamid = $3, erro = $4, tentativas = $5, atualizado_em = now() WHERE id = $1', [novo.id, estado, w, falha, tentativas]);
+    await grava(wamid).catch((e) => { console.error(rotulo(), 'id da mensagem repetido (' + e.message + ')'); return grava(null); }); // nunca deixa o aviso em "enviando"
     await marcaPedido(p.id, poeAviso(etapa, { estado, em: new Date().toISOString(), modo, erro: falha || undefined }));
     return { estado, wamid };
   }

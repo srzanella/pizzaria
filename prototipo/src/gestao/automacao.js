@@ -181,6 +181,8 @@ async function cfgAutomacao() {
   c.innerHTML = abasCfgAuto() + '<div class="ajustes auto-ajustes">' + (adm ? htmlMp(mp) + htmlZap(zap) : '<section class="card"><p class="nota">Pagamento online e aviso automático no WhatsApp: só administradores configuram.</p></section>') + htmlImpressao() + '</div>';
   ligaImpressao();
   if (adm) { ligaMp(); ligaZap(); }
+  const aba = $('.cfg-abas [aria-current]');
+  if (aba && aba.scrollIntoView) aba.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 function htmlMp(v) {
   const estado = !v.ativo ? 'Desligado: o cliente só paga na entrega ou na retirada.' : (v.teste ? 'Ligado com credencial de TESTE (pagamentos de mentira).' : 'Ligado: o checkout mostra "Pagar agora" (Pix ou cartão).');
