@@ -264,6 +264,7 @@ function marcaVivo() {
   const v = $('#vivo'); if (!v) return; v.classList.toggle('off', !E.aoVivo); v.lastChild.textContent = E.aoVivo ? 'ao vivo' : 'reconectando…';
 }
 function recebe(p, novo) {
+  if (recebeAgendado(p, novo)) return; // agendado de outro dia: faixa "Agendados" (extras.js)
   if (p.dia === E.hoje) E.vivo.set(p.id, p);
   invalidaAnalises();
   if (p.mesa) aoSalao({ mesa: p.mesa.id, tipo: 'pedido', pedido: p }); // mapa de mesas e fila do rodízio
@@ -314,7 +315,7 @@ const PROXIMO = (p) => ({ novo: 'preparo', preparo: 'forno', forno: p.modo === '
 const rotuloAcao = (p, st) => (p.modo === 'mesa' ? { preparo: 'Confirmar', forno: ehLanches() ? 'Pôr na chapa' : 'Pôr no forno', pronto: 'Pronto p/ servir', concluido: 'Servido' } : { preparo: 'Confirmar', forno: 'Pôr no forno', saiu: 'Saiu p/ entrega', pronto: 'Pronto p/ retirar', concluido: p.modo === 'entrega' ? 'Entregue' : 'Retirado' })[st] || NOME_STATUS[st];
 const nomeStatus = (p, st) => { st = st || p.status; return p.modo === 'mesa' && st === 'pronto' ? 'Pronto p/ servir' : p.modo === 'mesa' && st === 'concluido' ? 'Servido' : NOME_STATUS[st] || st; };
 // a cobrança do rodízio (linha da conta, já concluída) não é pedido da cozinha; a bebida (setor bar) não vai para a TV
-const naCozinha = (p) => !p.cobrancaRodizio;
+const naCozinha = (p) => !p.cobrancaRodizio && !emEspera(p); // agendado antes da hora fica na faixa "Agendados" (extras.js)
 const daCozinha = (p) => naCozinha(p) && p.setor !== 'bar';
 const rotuloMesa = (p) => (p.mesa ? 'Mesa ' + p.mesa.numero + (p.apelido ? ' · ' + p.apelido : '') : '');
 const quemPediu = (p) => (p.modo === 'mesa' && p.mesa ? rotuloMesa(p) : primeiroNome(p.cliente && p.cliente.nome));
@@ -344,7 +345,7 @@ function mensagemStatus(p, st) {
     forno: nome + ', seu pedido ' + p.codigo + ' está no forno! 🔥' + prev + '\nAcompanhe: ' + link,
     saiu: nome + ', seu pedido ' + p.codigo + ' saiu para entrega! 🛵' + (p.entregador ? ' Quem leva é o ' + p.entregador + '.' : '') + prev + '\nAcompanhe: ' + link,
     pronto: nome + ', seu pedido ' + p.codigo + ' está pronto para retirada 🍕\nEstamos em ' + ((D.config || {}).endereco || 'nosso balcão') + '.',
-    concluido: 'Obrigado pela preferência, ' + nome + '! Bom apetite 🍕\nSe puder, conta pra gente o que achou.',
+    concluido: 'Obrigado pela preferência, ' + nome + '! Bom apetite 🍕\nSe puder, conta pra gente o que achou: ' + link,
     cancelado: nome + ', seu pedido ' + p.codigo + ' foi cancelado' + (p.motivo ? ' (' + p.motivo + ')' : '') + '. Qualquer dúvida é só chamar por aqui.'
   })[st || p.status];
 }
@@ -376,6 +377,7 @@ function htmlConferencia(p) {
 }
 function htmlComanda(p) {
   let h = '<div class="cmd"><b class="cmd-loja">' + esc(nomeLoja()) + '</b><div class="cmd-cod">' + esc(p.codigo) + '</div><div>' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + '</div>';
+  if (p.agendadoPara) h += '<div class="cmd-modo">AGENDADO: ' + esc(quandoAg(p).toUpperCase()) + '</div>';
   h += '<div class="cmd-modo">' + (p.modo === 'entrega' ? 'ENTREGA' + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') : p.modo === 'mesa' && p.mesa ? 'MESA ' + esc(p.mesa.numero) + (p.apelido ? ' · ' + esc(p.apelido) : '') + (p.setor === 'bar' ? ' · BAR' : '') : 'RETIRADA') + '</div><hr>';
   (p.itens || []).forEach((i) => { h += '<div class="cmd-item"><b>' + i.qtd + 'x ' + esc(nomeItem(i)) + '</b>' + (i.detalhe ? '<div>' + esc(i.detalhe) + '</div>' : '') + (i.obs ? '<div>Obs.: ' + esc(i.obs) + '</div>' : '') + '</div>'; });
   h += '<hr><div class="cmd-v"><span>Subtotal</span><span>' + brl(p.subtotal) + '</span></div>' + (p.desconto ? '<div class="cmd-v"><span>Desconto</span><span>−' + brl(p.desconto) + '</span></div>' : '') + (p.modo === 'entrega' ? '<div class="cmd-v"><span>Entrega</span><span>' + (p.freteGratis ? 'grátis' : brl(p.taxa)) + '</span></div>' : '');
@@ -420,7 +422,7 @@ function desenhaPedido(p) {
   const opcoes = Object.keys(NOME_STATUS).filter((s) => !(s === 'saiu' && p.modo !== 'entrega') && !(s === 'pronto' && p.modo === 'entrega'));
   const chave = chaveCliente(p.cliente.nome, p.cliente.fone);
   g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">' + esc(p.codigo) + '</span><span class="st st-' + p.status + '">' + esc(nomeStatus(p)) + '</span>' + (p.demo ? '<span class="st demo">demonstração</span>' : '') + (mesa ? '<span class="tag mesa">' + esc(rotuloMesa(p)) + '</span>' + (p.setor === 'bar' ? '<span class="tag bar">bar</span>' : '') : '') + '</div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
-    '<div class="gav-corpo"><p class="gav-sub">' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + ' · ' + (p.modo === 'entrega' ? 'Entrega' + (p.km != null ? ' (' + num(p.km, 1) + ' km)' : '') : mesa ? 'No salão' : 'Retirada no balcão') + '</p>' +
+    '<div class="gav-corpo">' + (p.agendadoPara ? '<p class="gav-sub"><span class="tag ag">🕒 Agendado para ' + esc(quandoAg(p)) + '</span> · vai para a cozinha às ' + hhmm(p.liberaEm || p.agendadoPara) + '</p>' : '') + '<p class="gav-sub">' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + ' · ' + (p.modo === 'entrega' ? 'Entrega' + (p.km != null ? ' (' + num(p.km, 1) + ' km)' : '') : mesa ? 'No salão' : 'Retirada no balcão') + '</p>' +
     '<div class="gav-acoes">' + (prox ? '<button type="button" class="btn prim" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button>' : '') +
     (zap ? '<a class="btn zap" href="' + esc(zap) + '" target="_blank" rel="noopener">' + icone('zap') + 'Avisar: ' + esc(NOME_STATUS[p.status].toLowerCase()) + '</a>' : '') +
     '<button type="button" class="btn" data-acao="comanda" data-id="' + p.id + '">' + icone('imprimir') + 'Comanda</button></div>' +
@@ -479,7 +481,7 @@ PAGINAS.aovivo = async () => {
     '<div class="barra-dir"><button type="button" class="btn sm" id="tSom" aria-pressed="' + E.som + '">' + (E.som ? 'Som ligado' : 'Som desligado') + '</button>' +
     (notifPossivel ? '<button type="button" class="btn sm" id="tNotif" aria-pressed="' + (E.notif && Notification.permission === 'granted') + '">' + (E.notif && Notification.permission === 'granted' ? 'Notificações ligadas' : 'Ativar notificações') + '</button>' : '') +
     '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
-    '<div class="kanban" id="kanban"></div>';
+    '<div id="faixaAgenda"></div><div class="kanban" id="kanban"></div>';
   c.querySelector('.seg-ctrl').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b) return; filtroVivo.modo = b.dataset.modo; pref.set('filtroModo', filtroVivo.modo); $$('.seg-ctrl [data-modo]', c).forEach((x) => x.setAttribute('aria-pressed', x === b)); desenhaQuadro(); });
   $('#buscaVivo').addEventListener('input', (e) => { filtroVivo.busca = e.target.value; desenhaQuadro(); });
   $('#tSom').addEventListener('click', (e) => { E.som = !E.som; pref.set('som', E.som); liberaAudio(); if (E.som) bip(); e.target.setAttribute('aria-pressed', E.som); e.target.textContent = E.som ? 'Som ligado' : 'Som desligado'; });
@@ -500,7 +502,7 @@ function htmlCartao(p) {
   const atraso = aberto ? (min >= 50 ? ' atrasado' : min >= 35 ? ' atencao' : '') : '';
   const modo = p.modo === 'entrega' ? '<span class="chip-modo">' + icone('moto') + 'Entrega' + (p.endereco && p.endereco.bairro ? ' · ' + esc(p.endereco.bairro) : '') + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') + '</span>' : '<span class="chip-modo">' + icone('loja') + 'Retirada</span>';
   return '<article class="k-cartao st-' + p.status + atraso + '" data-id="' + p.id + '">' +
-    '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
+    '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + tagAgenda(p) + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
     (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') +
     '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
     '<div class="k-cli"><b>' + esc(p.cliente.nome) + '</b>' + modo + '</div><p class="k-itens">' + esc(resumoItens(p)) + '</p>' + (p.obs ? '<p class="obs">Obs.: ' + esc(p.obs) + '</p>' : '') +
@@ -567,6 +569,7 @@ function htmlHojeVendas(idAnel, vendas, extraSub) {
 function desenhaQuadro() {
   const box = $('#kanban');
   if (!box) return;
+  faixaAgendados();
   const q = semAcento(filtroVivo.busca.trim());
   const todos = Array.from(E.vivo.values()).sort((a, b) => a.id - b.id);
   const lista = todos.filter((p) => naCozinha(p) && (filtroVivo.modo === 'todos' || p.modo === filtroVivo.modo) && (!q || semAcento([p.codigo, p.cliente.nome, p.endereco && p.endereco.bairro, p.mesa ? 'mesa ' + p.mesa.numero : '', p.apelido].join(' ')).includes(q)));
@@ -681,7 +684,7 @@ function htmlCartaoTV(p) {
   const min = minutosDesde(p.criadoEm);
   const itens = (p.itens || []).slice(0, 5).map((i) => '<li><b>' + i.qtd + 'x</b> ' + esc(nomeItem(i)) + (i.detalhe ? '<small>' + esc(i.detalhe) + '</small>' : '') + (i.obs ? '<small class="tv-obs-i">' + esc(i.obs) + '</small>' : '') + '</li>').join('') + ((p.itens || []).length > 5 ? '<li class="tv-mais">+ ' + ((p.itens || []).length - 5) + ' itens</li>' : '');
   return '<article class="tv-card tvs-' + p.status + ' ' + tomTempo(min) + '" data-id="' + p.id + '">' +
-    '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b><span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
+    '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b>' + tagAgenda(p) + '<span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
     '<p class="tv-cli">' + (p.modo === 'mesa' ? '<b class="tv-mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</b>' + (p.apelido ? ' <span>' + esc(p.apelido) + '</span>' : '') + (p.mesa && p.mesa.primeiro ? ' <span class="tv-primeiro">1º pedido</span>' : '') : esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>') + (p.status === 'forno' ? '<em class="tv-st">' + (ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">' + (p.modo === 'mesa' ? 'servir' : 'pronto') + '</em>' : '') + '</p>' +
     '<ul class="tv-itens">' + itens + '</ul>' + (p.obs ? '<p class="tv-obs">' + esc(p.obs) + '</p>' : '') + '</article>';
 }
@@ -703,6 +706,7 @@ function desenhaTV(soTempo) {
     return '<section class="tv-col tv-' + c.id + '" aria-label="' + esc(c.titulo) + '"><header><h2>' + esc(c.titulo) + '</h2><span class="tv-n' + (ps.length ? ' tem' : '') + '" data-col="' + c.id + '">' + ps.length + '</span></header>' +
       '<div class="tv-cartoes">' + (ps.length ? ps.map(htmlCartaoTV).join('') : vazio({ arte: c.vazio[0], titulo: c.vazio[1], texto: c.vazio[2], classe: 'tv-vazio' })) + '</div><p class="tv-oculto" hidden></p></section>';
   }).join('');
+  tvAgendados(box); // a fila dos agendados (extras.js)
   if (window.PPEfeitos) $$('.tv-n[data-col]', box).forEach((el) => { const k = el.dataset.col, ant = (QUADRO.colsTV || {})[k]; if (ant != null && ant !== qtds[k]) PPEfeitos.pulo(el, 1.4); });
   QUADRO.colsTV = qtds;
   if (antes) $$('.tv-card', box).forEach((c) => {
