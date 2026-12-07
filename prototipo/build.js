@@ -66,6 +66,7 @@ const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--
   '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>' +
   '\n<script type="application/json" id="pp-logos">' + logos + '</script>' +
   '\n<script type="application/json" id="pp-data">' + json + '</script>' +
+  '\n<script>\n' + ler('tamanhos.js') + '\n</script>' + // tamanhos e regra do meio a meio (a mesma conta do servidor, precos.js)
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' + // efeitos compartilhados (voo até a sacola, festa, imagem para compartilhar)
   '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' + // aparência do site (template, seções e textos): antes do app
   '\n<script>\n' + troca(ler('pizzaiolo.js')) + '\n</script>' +
@@ -118,6 +119,7 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '<style>[hidden]{display:none!important}img{max-width:100%}</style>' + cssLanches() + '</head><body>' + g('gestao.html') +
   '\n' + blocoLogos(logosURL) + '\n' + FORNI.blocos.json +
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
+  '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
   '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
@@ -148,6 +150,7 @@ if (fs.existsSync(path.join(src, 'garcom', 'garcom.js'))) {
   const garcom = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#0B3A1A"><title>Garçom</title>' +
     '<style>[hidden]{display:none!important}img{max-width:100%}' + cssBase + gc('garcom.css') + '</style></head><body>' + gc('garcom.html') +
     '\n' + blocoLogos(logosURL) +
+    '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
     '\n<script>\n' + gc('garcom.js') + '\n</script>\n</body></html>\n';
   fs.writeFileSync(path.join(dist, 'garcom.html'), garcom);
   console.log('dist/garcom.html gerado:', (garcom.length / 1024).toFixed(0) + ' KB');
