@@ -862,6 +862,7 @@
     atualizaPassos(v, mudou || !antes);
     desenhaPrevisao(v, mudou);
     desenhaAvisar();
+    if (window.PagarPP) PagarPP.desenha(box, v, A.token); // Pix ou cartão na conta da loja (pagar.js)
     document.title = tit + ' · Pedido ' + v.codigo;
     if (mudou) {
       const anuncio = $('.ac-anuncio', box);
@@ -889,6 +890,7 @@
       '<h2 class="ac-tit" id="acompTit">Buscando seu pedido…</h2><p class="ac-sub"></p>' +
       '<div class="ac-cena"></div>' +
       '<div class="ac-prev" hidden><div class="ac-anel" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="ac-anel-fundo" cx="24" cy="24" r="20"/><circle class="ac-anel-vai" cx="24" cy="24" r="20" pathLength="100"/></svg><span class="ac-anel-num"></span></div><div class="ac-prev-txt"><b class="ac-prev-tit"></b><span class="ac-prev-sub"></span></div></div>' +
+      '<div class="ac-pagar" hidden></div>' + // pagar agora (pagar.js), só no pedido pago pelo site
       '<div class="ac-passos-box"></div>' +
       '<details class="ac-itens" hidden></details>' +
       '<div class="ac-botoes"><a class="btn btn-verde ac-falar" href="#" target="_blank" rel="noopener">Falar com a ' + LOJA_TXT + '</a><button type="button" class="btn btn-ghost ac-avisar" data-ac="avisar" aria-pressed="false" hidden></button></div>' +
