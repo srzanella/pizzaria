@@ -793,7 +793,8 @@
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
-    return Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    const T = Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    return window.ExtrasPP && !BALCAO && !MESA ? ExtrasPP.totais(T) : T; // saldo de fidelidade (extras.js)
   }
   const gavetaAberta = () => $('#gaveta').classList.contains('aberto');
   function abrirGaveta(passo) {
@@ -846,6 +847,7 @@
         if (v < totais().total) return P('O valor em mãos precisa ser maior que o total (' + brl(totais().total) + ').', '#ckTroco');
       }
     }
+    if (tudo && window.ExtrasPP) { const ex = ExtrasPP.erroConfirmar(podePedir()); if (ex !== undefined) return ex ? P(ex, '.ex-quando') : null; } // agendamento (extras.js)
     if (tudo && !podePedir()) return P('Estamos fechados agora. ' + statusAgora().texto + '.');
     return null;
   }
@@ -906,7 +908,7 @@
       else rod += '<div class="botoes">' + (CK.passo > 0 ? '<button class="btn btn-ghost" type="button" data-ck="voltar">Voltar</button>' : '<button class="btn btn-ghost" type="button" data-ck="fechar">Pedir mais</button>') +
         '<button class="btn" type="button" data-ck="avancar">' + (CK.passo === 0 ? 'Continuar' : 'Revisar pedido') + ' <span class="seta" aria-hidden="true">→</span></button></div>';
       // fechado é mostrado com calma no corpo; outros problemas (item que esgotou agora) ficam aqui
-      if (pr && (podePedir() || MESA)) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
+      if (pr && (podePedir() || MESA || (window.ExtrasPP && ExtrasPP.podeAgendarFechado()))) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
     }
     $('#gavRodape').innerHTML = rod;
     // o total conta até o valor novo (pôs uma bebida, a taxa chegou)
@@ -1037,7 +1039,7 @@
   }
   function htmlConfirmar(T) {
     if (MESA) return htmlConfirmarMesa(T);
-    const c = D.config, aberto = podePedir();
+    const c = D.config, aberto = podePedir() || !!(window.ExtrasPP && !BALCAO && ExtrasPP.podeAgendarFechado()); // fechado, mas dá para agendar
     const primeiro = String(CK.nome || '').trim().split(/\s+/)[0];
     let h = BALCAO ? '<div class="info-box"><b>Lançamento da equipe</b>Confira o resumo e toque em <b>Lançar no painel</b>: o pedido entra direto na cozinha.</div>'
       : '<div class="conf-ola"><span class="saco">' + SACO_SVG + '</span><div><b>Tudo certo' + (primeiro ? ', ' + esc(primeiro) : '') + '!</b><span>Confira e mande pelo WhatsApp: a gente confirma por lá.</span></div></div>';
@@ -1049,6 +1051,7 @@
     const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
     h += '<div class="info-box conf-bloco"><div class="cab"><span>Pagamento</span><button class="link-acao" type="button" data-ckir="1">Alterar</button></div><p>' + esc(NOME_PAG[CK.pag] || '') + (CK.pag === 'dinheiro' ? (CK.semTroco ? ' · sem troco' : v ? ' · troco para ' + brl(v) + ' (levamos ' + brl(v - T.total) + ')' : '') : '') + '</p></div>';
     h += '<div class="resumo-linhas"><div><span>Subtotal</span><span class="num">' + brl(T.sub) + '</span></div>' + T.aplic.map((a) => '<div class="desc"><span>' + esc(a.nome) + '</span><span class="num">' + (a.brinde ? 'brinde' : a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</span></div>').join('') + (CK.modo === 'entrega' ? '<div><span>Entrega</span><span class="num">' + (T.freteGratis ? 'grátis' : brl(T.taxa)) + '</span></div>' : '') + '<div style="font-weight:800;font-size:18px"><span>Total</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    if (window.ExtrasPP && !BALCAO) h += ExtrasPP.htmlCheckout(T); // quando (agora ou agendado) e saldo de fidelidade
     h += '<label class="campo-rot">Observação para a loja <small>(opcional)</small><textarea id="ckObsGeral" maxlength="300" placeholder="Ex.: interfone quebrado, chamar no portão">' + esc(CK.obsGeral) + '</textarea></label>';
     if (!aberto) h += '<div class="conf-fechado" role="status"><b>Estamos fechados agora</b>' + esc(statusAgora().texto) + '. Seu pedido fica guardado aqui: é só voltar quando abrirmos.</div>';
     else if (!BALCAO) h += '<ol class="conf-passos"><li><i>1</i><span>Toque em <b>Concluir no WhatsApp</b>: a conversa abre com o pedido escrito.</span></li><li><i>2</i><span>Toque em <b>enviar</b> por lá. A gente responde confirmando o pedido.</span></li>' + (window.PedidosPP && PedidosPP.servidor ? '<li><i>3</i><span>Acompanhe o preparo por aqui, ao vivo.</span></li>' : '') + '</ol>';
@@ -1116,6 +1119,7 @@
     L.push('🍔 *NOVO PEDIDO — via site*');
     L.push('_' + nomeLoja() + ' · mensagem gerada pelo sistema de pedidos_');
     L.push('Pedido ' + (codigo || '(gerado ao enviar)') + ' · ' + (CK.modo === 'retirada' ? 'Retirada' : 'Entrega' + (CK.km != null ? ' · ' + CK.km.toFixed(1).replace('.', ',') + ' km' : '')));
+    if (window.ExtrasPP) ExtrasPP.linhaAgenda(L);
     L.push('');
     L.push('*Itens*');
     CART.forEach((l) => {
@@ -1802,6 +1806,7 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: false, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, desenhoPedido, anima, toast });
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if (gavetaAberta() && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);

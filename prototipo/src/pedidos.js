@@ -872,6 +872,7 @@
     }
     const pil = $('#ppPilula');
     if (pil && pil.dataset.token === A.token) desenhaPilula(pil, v);
+    if (window.ExtrasPP) ExtrasPP.noAcompanhamento(box, A.token, v); // horário agendado e avaliação do pedido concluído
   }
   async function acompanhar(token) {
     await pronto;
@@ -1036,6 +1037,7 @@
     iniciar(ctx) { C = ctx; pilula(); },
     token: tokenAleatorio,
     registrar(dados) {
+      if (window.ExtrasPP) Object.assign(dados, ExtrasPP.camposPedido(dados)); // horário agendado e saldo de fidelidade
       const corpo = JSON.stringify(dados);
       const envia = () => fetch('/api/pedidos', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: corpo });
       envia().then((r) => { if (r.status >= 500) throw new Error('servidor'); }).catch(() => setTimeout(() => envia().catch(() => {}), 4000));

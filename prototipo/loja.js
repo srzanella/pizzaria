@@ -173,7 +173,8 @@ module.exports = function criaLoja(L) {
     CREATE INDEX IF NOT EXISTS pedidos_entregador ON pedidos (entregador_id, status) WHERE entregador_id IS NOT NULL;
   ` + require('./equipe.js').ESQUEMA    // usuários da equipe
     + require('./cardapio.js').ESQUEMA  // cardápio publicado pela gestão (versões) e fotos dos sabores
-    + require('./salao.js').ESQUEMA;    // módulos Salão e Rodízio: mesas e contas das mesas
+    + require('./salao.js').ESQUEMA     // módulos Salão e Rodízio: mesas e contas das mesas
+    + require('./agenda.js').ESQUEMA + require('./avaliacoes.js').ESQUEMA + require('./fidelidade.js').ESQUEMA; // pedido agendado, avaliações e fidelidade
   // esquema e importação com trava: várias instâncias subindo juntas não brigam
   async function preparaBanco() {
     const c = await pool.connect();
@@ -550,7 +551,7 @@ module.exports = function criaLoja(L) {
     const historico = [{ status: 'novo', em: agora.toISOString(), por }].concat(interno ? [{ status: 'preparo', em: agora.toISOString(), por }] : []);
     const p = Object.assign({}, v, { status: inicial, historico, origem, pago: false, entregador: '', obsInterna: '', motivo: '', previsao: null });
     const l = await um('INSERT INTO pedidos (token, codigo, dia, criado_em, atualizado_em, canal, status, modo, total, cliente_chave, dados, conta_id) VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11) ON CONFLICT (token) DO NOTHING RETURNING *',
-      [v.token, v.codigo, diaOperacional(agora), agora.toISOString(), v.canal, inicial, v.modo, v.total, chaveCliente(v.cliente.nome, v.cliente.fone), dadosDoPedido(p), contaId || null]);
+      [v.token, v.codigo, diaOperacional(v.agendadoPara ? new Date(v.agendadoPara) : agora), /* agendado: entra no dia do horário marcado */ agora.toISOString(), v.canal, inicial, v.modo, v.total, chaveCliente(v.cliente.nome, v.cliente.fone), dadosDoPedido(p), contaId || null]);
     if (l) return { pedido: linhaParaPedido(l), novo: true };
     return { pedido: linhaParaPedido(await um('SELECT * FROM pedidos WHERE token = $1', [v.token])), novo: false }; // o cliente tocou duas vezes: mesmo pedido
   }
@@ -561,6 +562,7 @@ module.exports = function criaLoja(L) {
       itens: (p.itens || []).map((i) => ({ qtd: i.qtd, tipo: i.tipo, nome: i.nome, detalhe: i.detalhe, sabores: i.sabores, tamanho: i.tamanho, borda: i.borda })),
       total: p.total, nome: String((p.cliente && p.cliente.nome) || '').split(/\s+/)[0],
       previsao: p.previsao || null,
+      agendadoPara: p.agendadoPara || null,
       entregador: p.status === 'saiu' ? p.entregador || '' : '',
       motivo: p.status === 'cancelado' ? p.motivo || '' : '',
       // rastreamento: só com o pedido na rua e um entregador do app; o destino é o endereço do próprio cliente
@@ -706,6 +708,7 @@ module.exports = function criaLoja(L) {
     publica(salvo.id, 'atualizado');
     push.aoMudar(salvo); // aviso no celular: volta na hora; o envio é depois e um erro só vai para o log (push.js)
     zap.aoMudar(salvo); // aviso automático no WhatsApp (Cloud API), quando a loja ligou (whatsapp.js)
+    await fidelidade.aoMudar(salvo); // concluído: crédito ou selo; cancelado: estorno e devolução do saldo usado (fidelidade.js; erros só no log)
     return salvo;
   }
 
@@ -905,6 +908,10 @@ module.exports = function criaLoja(L) {
   const enderecos = L.enderecos; // base do IBGE: uma só, no banco de controle
   const equipe = require('./equipe.js')(Object.assign({ dirDados: L.dirDados }, ctx));
   const salao = require('./salao.js')(ctx); // módulos Salão e Rodízio (mesas, contas, garçom, tablet)
+  // pedido agendado, avaliações e fidelidade: cada um com as suas rotas (/api/agenda, /api/avaliacoes, /api/fidelidade)
+  const agenda = require('./agenda.js')(ctx);
+  const avaliacoes = require('./avaliacoes.js')(ctx);
+  const fidelidade = require('./fidelidade.js')(Object.assign({ contaDe: contasCli.contaDe }, ctx));
   cardapio = require('./cardapio.js')(Object.assign({}, ctx, {
     dadosArquivo,
     aoMudar: () => { cachePrecos = { dados: null, p: null }; garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message)); }
@@ -975,6 +982,7 @@ module.exports = function criaLoja(L) {
     // (senão, depois de publicar, quem está com o site aberto voltava ao WhatsApp e ao modo teste do cardápio modelo)
     if (m === 'GET' && p === '/api/cardapio/publico') { const d = Object.assign({}, dadosSite()); delete d.usuarios; return jsonZ(req, res, 200, { dados: d }); }
     if (p === '/api/cardapio' || p.startsWith('/api/cardapio/')) return cardapio.rota(req, res, url);
+    for (const x of [agenda, avaliacoes, fidelidade]) if (x.atende(p)) return x.rota(req, res, url);
 
     // saúde: responde 503 se o banco não estiver acessível (usado pelo Docker e por balanceadores)
     if (m === 'GET' && p === '/api/status') {
@@ -989,6 +997,8 @@ module.exports = function criaLoja(L) {
       if (!s &&!(await limite('pedido:' + ipDe(req), 30, 600))) throw erro(429, 'muitos pedidos seguidos; tente em alguns minutos');
       const corpo = await lerCorpo(req);
       const v = validaPedido(corpo, !!s);
+      await agenda.valida(v, corpo, !!s); // horário agendado (agenda.js): só um que esteja na lista de horários livres
+      const fid = s ? null : fidelidade.preparaUso(v, corpo); // o saldo usado sai do total só depois da conferência
       // onde fica a pizzaria: o servidor acha pela base do IBGE (garanteLojaGeo); o que o site manda só vale
       // enquanto não houver nenhum (antes de importar a base). Um cliente não muda o local da loja.
       let lojaGeo = await lerConfig('lojaGeo', null);
@@ -1005,11 +1015,15 @@ module.exports = function criaLoja(L) {
           console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', v.codigo, 'conferido:', c.motivos.join(' · '), c.pagaMenos ? '→ vale ' + v.total.toFixed(2) : '');
         }
       }
+      if (fid) await fidelidade.aplicaUso(v, fid, req); // o desconto do saldo, pelo saldo de verdade
       const host = hostDe(req);
       const origem = siteUrl() || (/^[A-Za-z0-9.:[\]-]{1,100}$/.test(host) ? (seguro(req) ? 'https' : 'http') + '://' + host : '');
       // cliente com conta: o pedido fica na conta (lançamento da equipe nunca vai para a conta de quem está no navegador)
       const conta = s ? null : await contasCli.contaDe(req);
-      const { pedido, novo } = await criaPedido(v, s ? s.nome : 'cliente', !!s, origem, conta && conta.id);
+      let criado;
+      try { criado = await criaPedido(v, s ? s.nome : 'cliente', !!s, origem, conta && conta.id); }
+      catch (e) { if (v.fidelidade) await fidelidade.desfazUso(v.token); throw e; }
+      const { pedido, novo } = criado;
       if (novo) {
         console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', pedido.codigo, pedido.canal, pedido.modo, conta ? '(conta)' : '');
         publica(pedido.id, 'novo');

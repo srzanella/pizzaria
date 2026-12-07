@@ -140,6 +140,7 @@
     conta: () => {
       const c = K.conta || {};
       return '<div class="ct-perfil"><span class="ct-av" aria-hidden="true">' + esc(inicial(c.nome)) + '</span><div><h2 id="contaTit">Olá, ' + esc(primeiro(c.nome) || 'cliente') + '</h2><small>' + esc(c.email) + (c.google ? ' · Google' : '') + '</small></div></div>' +
+        (window.ExtrasPP ? ExtrasPP.htmlSaldoConta() : '') + // saldo de fidelidade (extras.js)
         '<div class="ct-abas" role="tablist" aria-label="Minha conta">' + [['pedidos', 'Pedidos'], ['enderecos', 'Endereços'], ['dados', 'Meus dados']].map(([id, n]) => '<button type="button" role="tab" id="ctTab-' + id + '" aria-controls="ctAba" data-aba="' + id + '" aria-selected="' + (K.aba === id) + '" tabindex="' + (K.aba === id ? '0' : '-1') + '">' + n + '</button>').join('') + '</div>' +
         '<div class="ct-aba" id="ctAba" role="tabpanel" aria-labelledby="ctTab-' + K.aba + '" tabindex="0"></div>';
     }
