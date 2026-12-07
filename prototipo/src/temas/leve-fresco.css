@@ -35,7 +35,7 @@ h1,h2,h3,h4{font-family:var(--f-display);font-variation-settings:normal;letter-s
 .chip:hover{border-color:var(--vivo)}
 .chip[aria-pressed="true"]{background:var(--principal);border-color:var(--principal);color:#fff}
 .tag{border-radius:8px;letter-spacing:.04em}
-.tag-novo{background:var(--vivo);color:#fff}
+.tag-novo{background:var(--principal);color:#fff} /* texto branco: o verde escuro, pelo contraste */
 .tag-ex{background:#FEF3C7;color:#92400E}
 .tag-esg,.linha-esg{background:#FEE2E2;color:#991B1B}
 
@@ -70,10 +70,10 @@ h1,h2,h3,h4{font-family:var(--f-display);font-variation-settings:normal;letter-s
 .palco .tabua{background:radial-gradient(circle at 50% 45%,#F0FDF4 0,#DCFCE7 62%,#BBF7D0 100%);box-shadow:none}
 .palco .tabua::after{background:none;box-shadow:inset 0 0 0 10px rgba(255,255,255,.7);inset:0}
 .palco .rotulo{background:#fff;color:var(--texto);border-radius:14px;box-shadow:var(--sombra)}
-.palco .rotulo small{color:var(--vivo)}
+.palco .rotulo small{color:var(--principal)}
 .palco-lanche .tabua{inset:10% 6% 6%;background:radial-gradient(circle at 50% 46%,#F0FDF4 0,#DCFCE7 64%,rgba(220,252,231,0) 72%)}
 .palco-lanche .rotulo{background:#fff;color:var(--texto);border-radius:14px}
-.palco-lanche .rotulo small{color:var(--vivo)}
+.palco-lanche .rotulo small{color:var(--principal)}
 
 /* ---------- faixa de nomes: discreta, reta ---------- */
 .faixa{transform:none;margin:0;background:var(--principal-claro);color:var(--principal);border-block:1px solid #DCFCE7;padding-block:14px}
