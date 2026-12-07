@@ -138,16 +138,17 @@ module.exports = function criaVitrine(V) {
   const origemProduto = () => (local ? 'http://conheca.localhost' + porta : 'https://conheca.' + V.dominioBase);
 
   /* ======================= configuração (banco de controle, chave "vitrine") ======================= */
-  let cfg = Object.assign({}, PADRAO), cfgVersao = 0, planos = [], testeDias = 14;
+  let cfg = Object.assign({}, PADRAO), cfgVersao = 0, planos = [], testeDias = 14, adicionais = [];
   async function carrega() {
-    const [l, pl, cob] = await Promise.all([
+    const [l, pl, cob, ads] = await Promise.all([
       um("SELECT valor FROM config WHERE chave = 'vitrine'"),
       todos('SELECT id, codigo, nome, descricao, preco, por_loja, recursos, ordem FROM planos WHERE ativo ORDER BY ordem, id'),
-      um("SELECT valor FROM config WHERE chave = 'cobranca'")
+      um("SELECT valor FROM config WHERE chave = 'cobranca'"),
+      todos('SELECT codigo, nome, descricao, preco, faixas, requer FROM adicionais WHERE ativo ORDER BY ordem, codigo').catch(() => [])
     ]);
     const novo = Object.assign({}, PADRAO, l ? l.valor : {});
     const td = cob && cob.valor && Number.isFinite(+cob.valor.testeDias) ? +cob.valor.testeDias : 14;
-    if (JSON.stringify(novo) !== JSON.stringify(cfg) || JSON.stringify(pl) !== JSON.stringify(planos) || td !== testeDias) { cfg = novo; planos = pl; testeDias = td; cfgVersao++; }
+    if (JSON.stringify(novo) !== JSON.stringify(cfg) || JSON.stringify(pl) !== JSON.stringify(planos) || td !== testeDias || JSON.stringify(ads) !== JSON.stringify(adicionais)) { cfg = novo; planos = pl; testeDias = td; adicionais = ads; cfgVersao++; }
   }
   const recarrega = () => carrega().catch((e) => console.error('vitrine (configuração):', e.message));
   setTimeout(recarrega, 1500).unref();
@@ -623,6 +624,7 @@ module.exports = function criaVitrine(V) {
       vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')) },
       catalogo: { familias: cat.familias || [], temas: (cat.temas || []).map((t) => ({ id: t.id, familia: t.familia, nome: t.nome, descricao: t.descricao, cores: t.cores, escuro: !!t.escuro })) },
       planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome, descricao: p.descricao, preco: +p.preco || 0, porLoja: !!p.por_loja, recursos: p.recursos || {}, destaque: p.codigo === dq })),
+      adicionais: adicionais.map((a) => ({ codigo: a.codigo, nome: a.nome, descricao: a.descricao, preco: +a.preco || 0, requer: a.requer || '', faixas: (Array.isArray(a.faixas) ? a.faixas : []).map((f) => ({ mesas: +f.mesas || 0, preco: +f.preco || 0 })) })),
       origem: origemProduto()
     };
   }
@@ -635,7 +637,8 @@ module.exports = function criaVitrine(V) {
         .concat(r.appEntregador ? ['App do entregador com mapa ao vivo'] : [])
         .concat(r.dominioProprio ? ['Domínio próprio (www.sualoja.com.br)'] : [])
         .concat(r.grupo ? ['Painel do grupo e uma fatura só'] : [])
-        .concat(+r.maxEntregadores > 0 ? ['Até ' + r.maxEntregadores + ' entregadores'] : []);
+        .concat(+r.maxEntregadores > 0 ? ['Até ' + r.maxEntregadores + ' entregadores'] : [])
+        .concat(['Suporte de gente pelo WhatsApp, todo dia das 10h às 23h']);
       const preco = p.preco > 0 ? '<span class="plano-preco"><b>' + escHtml(brl(p.preco)) + '</b><small>/mês' + (p.porLoja ? ' por loja' : '') + '</small></span>' : '<span class="plano-preco"><b>Sob consulta</b></span>';
       // o botão leva ao formulário do fim da página com o plano já escolhido (produto.js)
       return '<article class="plano revela' + (p.destaque ? ' destaque' : '') + '" style="--i:' + i + '">' + (p.destaque ? '<span class="plano-tag">Recomendado</span>' : '') +
@@ -643,12 +646,29 @@ module.exports = function criaVitrine(V) {
         '<ul>' + itens.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul><a class="btn btn-plano" data-plano="' + escHtml(p.nome) + '" data-mede="plano-' + escHtml(p.codigo) + '" href="#contato">' + (teste > 0 ? 'Testar o ' : 'Quero o ') + escHtml(p.nome) + '</a></article>';
     }).join('');
   }
+  // os adicionais (Salão, Rodízio): somam ao plano; o Salão tem faixas por número de mesas
+  function htmlAdicionais(lista) {
+    const com = lista.filter((a) => a.preco > 0 || a.faixas.some((f) => f.preco > 0));
+    if (!com.length) return '';
+    const nomeDe = (c) => (lista.find((a) => a.codigo === c) || {}).nome || c;
+    return '<div class="adicionais revela"><h3>Adicionais <small>somam à mensalidade do plano, sem fidelidade</small></h3><div class="adicionais-grade">' + com.map((a) => {
+      const precos = a.faixas.length
+        ? '<ul class="ad-faixas">' + a.faixas.map((f, i) => '<li><span>' + escHtml(f.mesas > 0 ? (i > 0 && a.faixas[i - 1].mesas > 0 ? 'De ' + (a.faixas[i - 1].mesas + 1) + ' a ' + f.mesas + ' mesas' : 'Até ' + f.mesas + ' mesas') : 'Mais de ' + ((a.faixas[i - 1] || {}).mesas || 0) + ' mesas') + '</span><b>' + escHtml(brl(f.preco)) + '<small>/mês</small></b></li>').join('') + '</ul>'
+        : '<p class="ad-preco"><b>' + escHtml(brl(a.preco)) + '</b><small>/mês</small></p>';
+      return '<article class="adicional"><h4>' + escHtml(a.nome) + (a.requer ? ' <small>com o ' + escHtml(nomeDe(a.requer)) + '</small>' : '') + '</h4>' + (a.descricao ? '<p>' + escHtml(a.descricao) + '</p>' : '') + precos + '</article>';
+    }).join('') + '</div></div>';
+  }
+  // a partir de quanto (primeira dobra): o menor plano com preço
+  const aPartir = (lista) => { const v = lista.filter((p) => p.preco > 0).map((p) => p.preco); return v.length ? Math.min(...v) : 0; };
   function faqDe(teste) {
     let l = [];
     try { l = JSON.parse(fs.readFileSync(path.join(V.dist, 'produto', 'faq.json'), 'utf8')); } catch (e) { l = []; }
     return l.map((x) => ({ p: x.p, r: String(x.r).replace(/\s*\[\[teste:([^\]]*)\]\]/g, (m0, t) => (teste > 0 ? ' ' + t.replace('{n}', teste) : '')) }));
   }
   const destaque = (t) => escHtml(t).replace(/\*([^*]{1,80})\*/g, '<em>$1</em>');
+  // o título da primeira dobra: uma frase por linha ("Seu forno. Sua marca. Seu lucro.")
+  const destaqueH1 = (t) => { const fr = String(t).match(/[^.!?]+[.!?]+\*?|[^.!?]+$/g) || [t]; return fr.length > 1 && fr.length <= 4 && fr.every((f) => (f.match(/\*/g) || []).length % 2 === 0) ? fr.map((f) => '<span class="lin">' + destaque(f.trim()) + '</span>').join(' ') : destaque(t); };
+  const FRASE_PADRAO = 'Seu forno. Sua marca. *Seu lucro.*';
   let cacheProduto = null;
   function enviaProduto(req, res) {
     const arq = path.join(V.dist, 'produto.html');
@@ -658,8 +678,8 @@ module.exports = function criaVitrine(V) {
     const chave = st.mtimeMs + '|' + crypto.createHash('sha1').update(JSON.stringify(d)).digest('hex');
     if (!cacheProduto || cacheProduto.chave !== chave) {
       const nome = d.nome || d.neutro;
-      const titulo = (d.nome ? d.nome + ' · ' : '') + 'Site de pedidos e gestão para pizzarias e hamburguerias';
-      const descricao = 'Site de pedidos com o cardápio desenhado, 20 templates, pedido pronto no WhatsApp, gestão ao vivo e app do entregador. Para pizzarias e hamburguerias, sem comissão por pedido.';
+      const titulo = (d.nome ? d.nome + ' · ' : '') + 'Seu forno. Sua marca. Seu lucro. Delivery próprio sem comissão';
+      const descricao = 'Site de pedidos com a sua marca, 20 templates, pedido pronto no WhatsApp, gestão ao vivo e app do entregador. Para pizzarias, hamburguerias e restaurantes: mensalidade fixa, sem comissão e sem fidelidade.';
       const canon = d.origem + '/';
       const faq = faqDe(d.teste);
       const ogImg = (fs.readdirSync(path.join(V.dist, 'produto')).find((f) => /^og\.[a-f0-9]{10}\.(jpg|png)$/.test(f)) || '');
@@ -667,13 +687,13 @@ module.exports = function criaVitrine(V) {
       if (faq.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.p, acceptedAnswer: { '@type': 'Answer', text: x.r } })) });
       const head = '<title>' + escHtml(titulo) + '</title><meta name="description" content="' + escHtml(descricao) + '"><link rel="canonical" href="' + escHtml(canon) + '">' +
         '<meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="' + escHtml(nome) + '"><meta property="og:title" content="' + escHtml(titulo) + '"><meta property="og:description" content="' + escHtml(descricao) + '"><meta property="og:url" content="' + escHtml(canon) + '">' +
-        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="' + escHtml('Logo da Forni, pizza meio a meio e lanche desenhados no anel da marca, selo 0% de comissão e a frase: ' + String(d.frase || 'Seu delivery com a cara da sua casa.').replace(/\*/g, '')) + '">' : '') +
+        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="' + escHtml('Logo da Forni, pizza meio a meio e lanche desenhados no anel da marca, selo 0% de comissão e a frase: ' + String(d.frase || FRASE_PADRAO).replace(/\*/g, '')) + '">' : '') +
         '<meta name="twitter:card" content="' + (ogImg ? 'summary_large_image' : 'summary') + '"><meta name="twitter:title" content="' + escHtml(titulo) + '"><meta name="twitter:description" content="' + escHtml(descricao) + '">' +
         '<script type="application/ld+json">' + jsonNaPagina(ld.length > 1 ? ld : ld[0]) + '</script>';
       const blocos = {
         head,
         marca: escHtml(nome),
-        h1: destaque(d.frase || 'Seu delivery com *a cara da sua casa.*'),
+        h1: destaqueH1(d.frase || FRASE_PADRAO),
         teste: d.teste > 0 ? escHtml(d.teste + ' dias de teste grátis · sem comissão por pedido') : 'Sem comissão por pedido',
         // o botão principal (topo e primeira dobra): o teste grátis do portal, quando houver
         testar: d.teste > 0 ? escHtml('Testar ' + d.teste + ' dias grátis') : 'Quero para a minha loja',
@@ -681,6 +701,8 @@ module.exports = function criaVitrine(V) {
         testep: d.teste > 0 ? escHtml('Comece com ' + d.teste + ' dias de teste grátis. ') : '',
         passoteste: d.teste > 0 ? '<li><b>' + escHtml(d.teste + ' dias grátis') + '</b><span>para testar com a loja no ar antes de pagar</span></li>' : '',
         planos: htmlPlanos(d.planos, d.teste),
+        adicionais: htmlAdicionais(d.adicionais),
+        apartir: aPartir(d.planos) > 0 ? 'Planos a partir de <b>' + escHtml(brl(aPartir(d.planos))) + '</b>/mês' : 'Mensalidade fixa',
         faq: faq.map((x, i) => '<details class="faq-item revela" style="--i:' + (i % 4) + '"><summary><span>' + escHtml(x.p) + '</span><i aria-hidden="true"></i></summary><div class="faq-r"><p>' + escHtml(x.r) + '</p></div></details>').join(''),
         ano: String(new Date().getFullYear()),
         dados: jsonNaPagina(d)
@@ -724,6 +746,9 @@ module.exports = function criaVitrine(V) {
     const plano = planos.some((p) => p.nome === b.plano) ? b.plano : '';
     const detalhe = {};
     if (b.conta && Number.isFinite(+b.conta.vendas) && Number.isFinite(+b.conta.taxa)) detalhe.conta = { vendas: Math.round(Math.min(1e8, Math.max(0, +b.conta.vendas))), taxa: Math.round(Math.min(100, Math.max(0, +b.conta.taxa)) * 10) / 10 };
+    // calculadora nova: ticket médio e cupons bancados pela loja (opcionais)
+    if (detalhe.conta && Number.isFinite(+b.conta.ticket) && +b.conta.ticket > 0) detalhe.conta.ticket = Math.round(Math.min(1e4, +b.conta.ticket));
+    if (detalhe.conta && Number.isFinite(+b.conta.cupons) && +b.conta.cupons > 0) detalhe.conta.cupons = Math.round(Math.min(1e7, +b.conta.cupons));
     const utm = limpa(b.utm, 200);
     if (utm) detalhe.origem = utm;
     const ip = V.ipDe(req);
@@ -827,15 +852,37 @@ module.exports = function criaVitrine(V) {
     throw erro(405, 'use GET, PATCH ou DELETE');
   }
 
+  // Termos de uso e Política de privacidade (gerados no build em dist/produto/<nome>.html; aqui entram o WhatsApp
+  // comercial, o endereço da página e o ano)
+  const cacheLegal = new Map();
+  function enviaLegal(req, res, nome) {
+    const arq = path.join(V.dist, 'produto', nome + '.html');
+    let st;
+    try { st = fs.statSync(arq); } catch (e) { return V.paginaSimples(res, 503, 'Página em preparo', 'Esta página ainda não foi gerada (node build.js).'); }
+    const w = zap(cfg.whatsapp) || zap(ZAP_PADRAO) || '';
+    const chave = st.mtimeMs + '|' + w + '|' + origemProduto();
+    let c = cacheLegal.get(nome);
+    if (!c || c.chave !== chave) {
+      const d = w.replace(/^55/, '');
+      const fone = d.length > 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d;
+      const blocos = { zap: escHtml(fone || 'pelo WhatsApp comercial'), zapurl: escHtml(w ? 'https://wa.me/' + w : origemProduto() + '/#contato'), origem: escHtml(origemProduto()), ano: String(new Date().getFullYear()) };
+      const buf = Buffer.from(fs.readFileSync(arq, 'utf8').replace(/<!--pp:([a-z0-9]+)-->/g, (m0, k) => (k in blocos ? blocos[k] : '')));
+      c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }), etag: '"l' + crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 20) + '"' };
+      cacheLegal.set(nome, c);
+    }
+    return envia(req, res, c, { 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' });
+  }
+
   async function rotaProduto(req, res, url) {
     const p = url.pathname, m = req.method;
     if (p === '/api/produto/interesse') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeInteresse(req, res); }
     if (p === '/api/produto/evento') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeEvento(req, res); }
     if (m !== 'GET' && m !== 'HEAD') throw erro(405, 'só leitura');
     if (p === '/' || p === '/index.html') return enviaProduto(req, res);
+    if (p === '/termos' || p === '/privacidade') return enviaLegal(req, res, p.slice(1));
     if (p.startsWith('/_produto/')) return enviaPeca(req, res, p.slice(10));
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origemProduto() + '/sitemap.xml\n'); }
-    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + escHtml(origemProduto() + '/') + '</loc><changefreq>weekly</changefreq></url></urlset>\n'); }
+    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + escHtml(origemProduto() + '/') + '</loc><changefreq>weekly</changefreq></url>' + ['termos', 'privacidade'].map((n) => '<url><loc>' + escHtml(origemProduto() + '/' + n) + '</loc><changefreq>monthly</changefreq></url>').join('') + '</urlset>\n'); }
     if (p === '/favicon.ico') { const u = V.forni && V.forni.url('favicon.ico'); res.writeHead(u ? 302 : 204, Object.assign({ 'Cache-Control': 'public, max-age=86400' }, u ? { Location: u } : {})); return res.end(); }
     return V.paginaSimples(res, 404, 'Página não encontrada', 'Volte para o começo: ' + origemProduto().replace(/^https?:\/\//, ''));
   }
