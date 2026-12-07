@@ -738,6 +738,7 @@ module.exports = function criaLoja(L) {
   const urlSeloForni = () => (L.produtoOrigem ? L.produtoOrigem() : '') + '/?utm_source=selo&amp;utm_medium=site-da-loja&amp;utm_content=' + encodeURIComponent(L.slug || '');
   function comCardapioBase(html, siteOverride, semTema) {
     if (html.includes('%%FORNI_URL%%')) html = html.replace(/%%FORNI_URL%%/g, () => urlSeloForni());
+    if (html.includes('%%FORNI_PRIV%%')) html = html.replace(/%%FORNI_PRIV%%/g, () => (L.produtoOrigem ? L.produtoOrigem() : '') + '/privacidade');
     const ef = siteEfetivo(siteOverride);
     const mp = marcaParaPagina(ef);
     if (ef && !semTema) { // template: CSS e fontes por cima do estilo da página, a configuração no pp-site e o SEO (a gestão tem visual próprio: semTema)

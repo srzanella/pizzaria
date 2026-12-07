@@ -55,6 +55,8 @@ function prepara(src) {
     // rodapé do site das lojas: discreto, na cor do texto do rodapé (serve nos 20 templates). O servidor troca
     // %%FORNI_URL%% pelo endereço da página do produto (loja.js)
     selo: '<a class="forni-selo" href="%%FORNI_URL%%" target="_blank" rel="noopener"><span>Feito com</span>' + logos.mono + '</a>',
+    // ao lado do selo: a Política de privacidade do Forni (o servidor troca %%FORNI_PRIV%%, loja.js)
+    privacidade: '<a class="forni-selo forni-priv" href="%%FORNI_PRIV%%" target="_blank" rel="noopener">Privacidade</a>',
     // para as páginas montadas por script (portal, painel do grupo, gestão): as logos num bloco JSON
     json: '<script type="application/json" id="forni-marca">' + json(logos) + '</script>'
   };
