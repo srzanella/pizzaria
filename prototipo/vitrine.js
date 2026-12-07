@@ -198,6 +198,11 @@ module.exports = function criaVitrine(V) {
       try {
         const d = JSON.parse(atual);
         d.config = Object.assign({}, d.config, { modoTeste: true, statusManual: 'aberto' });
+        // o modo teste mostraria as etiquetas "exemplo" / "preço exemplo" do cardápio modelo: na vitrine, nada disso
+        const semExemplo = (v) => { if (Array.isArray(v)) v.forEach(semExemplo); else if (v && typeof v === 'object') { delete v.exemplo; Object.values(v).forEach(semExemplo); } };
+        semExemplo(d);
+        if (d.entrega && Array.isArray(d.entrega.bairros)) { const reais = d.entrega.bairros.filter((x) => !/exemplo/i.test((x && x.nome) || '')); const NOMES = ['Centro', 'Jardim América', 'Vila Nova', 'Alto da Boa Vista', 'Parque das Flores'];
+          d.entrega.bairros = reais.length ? reais : d.entrega.bairros.map((x, i) => Object.assign({}, x, { nome: NOMES[i % NOMES.length] })); }
         return a + jsonNaPagina(d) + b;
       } catch (e) { return m0; }
     });
