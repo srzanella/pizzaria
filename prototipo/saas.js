@@ -209,9 +209,9 @@ const ESQUEMA = `
 ` + require('./enderecos.js').ESQUEMA; // base do IBGE: uma só para todas as empresas
 
 const PLANOS_INICIAIS = [
-  { codigo: 'casa', nome: 'Casa', descricao: 'Site de pedidos, gestão e entregadores pela página.', preco: 0, por_loja: false, ordem: 1, recursos: { appEntregador: false, dominioProprio: false, maxEntregadores: 3 } },
-  { codigo: 'casa-cheia', nome: 'Casa Cheia', descricao: 'Tudo do Casa, app do entregador com mapa ao vivo e domínio próprio.', preco: 0, por_loja: false, ordem: 2, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 20 } },
-  { codigo: 'rede', nome: 'Rede', descricao: 'Para grupos de lojas: tudo do Casa Cheia, painel do grupo e uma fatura só (preço por loja).', preco: 0, por_loja: true, ordem: 3, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 50, grupo: true } }
+  { codigo: 'casa', nome: 'Casa', descricao: 'Site de pedidos, gestão e entregadores pela página.', preco: 89.9, por_loja: false, ordem: 1, recursos: { appEntregador: false, dominioProprio: false, maxEntregadores: 3 } },
+  { codigo: 'casa-cheia', nome: 'Casa Cheia', descricao: 'Tudo do Casa, app do entregador com mapa ao vivo e domínio próprio.', preco: 149.9, por_loja: false, ordem: 2, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 20 } },
+  { codigo: 'rede', nome: 'Rede', descricao: 'Para grupos de lojas: tudo do Casa Cheia, painel do grupo e uma fatura só (preço por loja).', preco: 149.9, por_loja: true, ordem: 3, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 50, grupo: true } }
 ];
 const COBRANCA_PADRAO = { diasAviso: 3, diasSuspensao: 10, testeDias: 14, diaVencimento: 10 };
 const RESERVADOS = new Set(['admin', 'grupo', 'www', 'api', 'app', 'mail', 'smtp', 'ftp', 'static', 'cdn', 'suporte', 'ajuda', 'blog', 'status', 'painel', 'gestao', 'entregador', 'motoboy', 'conheca']);
