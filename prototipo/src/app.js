@@ -151,16 +151,15 @@
   const borda = (id) => D.bordas.find((b) => b.id === id) || D.bordas[0];
   const massa = (id) => D.massas.find((m) => m.id === id) || D.massas[0];
   const cat = (id) => D.categorias.find((c) => c.id === id);
-  const precoSabor = (s, tam) => (s ? (tam === 'broto' ? s.b : s.g) : null);
+  // tamanhos, preço por tamanho e regra do meio a meio: src/tamanhos.js (PPPizza), a mesma conta do servidor
+  const precoSabor = PPPizza.precoSabor;
   const saborDisp = (s, tam) => s && s.ativo !== false && !s.esgotado && precoSabor(s, tam) != null;
-  const nomeTam = (t) => (D.config.tamanhos.find((x) => x.id === t) || { nome: t }).nome;
+  const nomeTam = (t) => (PPPizza.tamanho(D, t) || { nome: t }).nome;
   // etiqueta "exemplo" (item ou preço de exemplo do cardápio modelo): só com a loja em modo teste; o cliente final não vê
   const tagExemplo = (txt) => (D.config.modoTeste ? ' <span class="tag tag-ex">' + (txt || 'exemplo') + '</span>' : '');
 
   function precoPizza(p) {
-    const vals = p.sabores.map((id) => precoSabor(sabor(id), p.tamanho)).filter((v) => v != null);
-    if (!vals.length) return 0;
-    return Math.max(...vals) + (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0);
+    return PPPizza.precoPizza(D, p, sabor, (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0));
   }
   function precoLinha(l) {
     return l.tipo === 'pizza' ? precoPizza(l) : (adicional(l.itemId) || {}).preco || 0;
@@ -262,7 +261,7 @@
     // tamanho: a massa estica a partir do tamanho anterior, com a mola da família (largura e altura em tempos
     // um pouco diferentes: parece massa de verdade sendo aberta)
     if (de.tamanho !== para.tamanho) {
-      const k = (de.tamanho === 'broto' ? 0.8 : 1) / (para.tamanho === 'broto' ? 0.8 : 1);
+      const k = PPPizza.escala(D, de.tamanho) / PPPizza.escala(D, para.tamanho);
       const c = { x: k, y: k };
       const poe = () => atr(corpo, 'transform', 'scale(' + c.x.toFixed(4) + ' ' + c.y.toFixed(4) + ')');
       poe();
@@ -643,7 +642,7 @@
       { s: ['brasil'], r: 'Brasil', sub: 'Copa 2026' }
     ].filter((x) => legado && ok(x.s) && (!x.b || D.bordas.some((bb) => bb.id === x.b && bb.ativo !== false)));
     if (casa.length >= 3) return casa;
-    const ativos = D.sabores.filter((x) => x.ativo !== false && (x.g != null || x.b != null)).sort((x, y) => (y.novo ? 1 : 0) - (x.novo ? 1 : 0));
+    const ativos = D.sabores.filter((x) => x.ativo !== false && PPPizza.tamanhos(D).some((t) => precoSabor(x, t.id) != null)).sort((x, y) => (y.novo ? 1 : 0) - (x.novo ? 1 : 0));
     const seq = ativos.slice(0, 4).map((x) => ({ s: [x.id], r: x.nome, sub: 'inteira' }));
     if (ativos.length >= 6) seq.splice(1, 0, { s: [ativos[4].id, ativos[5].id], r: ativos[4].nome + ' + ' + ativos[5].nome, sub: 'meio a meio' });
     return seq.length ? seq : [{ s: [null], r: '', sub: '' }];
@@ -929,16 +928,16 @@
     if (p === 'tamanho') {
       // quem já pediu neste aparelho começa com o atalho do último pedido (só com o pedido vazio e fora da edição)
       const ult = M.edit == null && !CART.length && !BALCAO ? ultimoPedido() : null;
-      h = '<div class="etapa">' + (ult ? htmlDeNovo(ult) : '') + '<h3>Qual o tamanho?</h3><div class="opcoes duas">' + D.config.tamanhos.map((t) => {
+      h = '<div class="etapa">' + (ult ? htmlDeNovo(ult) : '') + '<h3>Qual o tamanho?</h3><div class="opcoes duas">' + PPPizza.tamanhos(D).map((t) => {
         const precos = D.sabores.filter((s) => saborDisp(s, t.id)).map((s) => precoSabor(s, t.id));
         const desde = precos.length ? Math.min(...precos) : 0;
         return '<button type="button" class="op" data-tam="' + t.id + '" aria-pressed="' + (M.tamanho === t.id) + '"><span class="ico-tam">' + miniSVG({ sabores: ['mussarela'], tamanho: t.id, borda: 'sem' }) + '</span><span><span class="nome">' + esc(t.nome) + '</span><br><span class="sub">' + esc(t.desc) + '</span><br><span class="sub">a partir de <b style="color:var(--tomate)">' + brl(desde) + '</b></span></span></button>';
       }).join('') + '</div></div>';
     } else if (p === 'sabores') {
-      const max = (D.config.maxSabores || {})[M.tamanho] || 1;
+      const max = PPPizza.maxSabores(D, M.tamanho);
       const metades = M.modo === 'meio' ? '<div class="metades">' + [0, 1].map((i) => { const s = sabor(M.sabores[i]); return '<button type="button" class="metade" data-metade="' + i + '" aria-pressed="' + (M.ativa === i) + '"><small>Metade ' + (i + 1) + '</small><span class="' + (s ? '' : 'vazio') + '">' + (s ? esc(s.nome) : 'Escolha abaixo') + '</span></button>'; }).join('') + '</div>' : '';
       h = '<div class="etapa"><h3>Escolha o sabor</h3>' +
-        (max > 1 ? '<div class="opcoes duas fixa"><button type="button" class="op" data-modo="inteira" aria-pressed="' + (M.modo === 'inteira') + '"><span class="bolinha"></span><span class="nome">Inteira</span></button><button type="button" class="op" data-modo="meio" aria-pressed="' + (M.modo === 'meio') + '"><span class="bolinha"></span><span><span class="nome">Meio a meio</span><br><span class="sub">cobra o mais caro</span></span></button></div>' : '') +
+        (max > 1 ? '<div class="opcoes duas fixa"><button type="button" class="op" data-modo="inteira" aria-pressed="' + (M.modo === 'inteira') + '"><span class="bolinha"></span><span class="nome">Inteira</span></button><button type="button" class="op" data-modo="meio" aria-pressed="' + (M.modo === 'meio') + '"><span class="bolinha"></span><span><span class="nome">Meio a meio</span><br><span class="sub">' + esc(PPPizza.infoRegra(D).curto) + '</span></span></button></div>' : '') +
         metades +
         '<div class="filtro-sab"><label class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Buscar sabor</span><input id="montBusca" type="search" placeholder="Buscar: calabresa, chocolate, bacon…" value="' + esc(M.busca) + '"></label>' +
         '<div class="cats" role="group" aria-label="Categorias">' + ['todas'].concat(D.categorias.map((c) => c.id)).map((c) => '<button type="button" class="chip" data-mcat="' + c + '" aria-pressed="' + (M.cat === c) + '">' + (c === 'todas' ? 'Todas' : esc(cat(c).nome)) + '</button>').join('') + '</div></div>' +
@@ -967,7 +966,7 @@
     lista.innerHTML = itens.map((s) => {
       const pr = precoSabor(s, M.tamanho);
       const disp = saborDisp(s, M.tamanho);
-      const motivo = s.esgotado ? '<span class="tag tag-esg">esgotado hoje</span>' : pr == null ? '<span class="tag tag-esg">só ' + (M.tamanho === 'broto' ? 'grande' : 'broto') + '</span>' : '';
+      const motivo = s.esgotado ? '<span class="tag tag-esg">esgotado hoje</span>' : pr == null ? '<span class="tag tag-esg">só ' + esc(PPPizza.tamanhos(D).filter((t) => precoSabor(s, t.id) != null).map((t) => t.nome.toLowerCase()).join(' ou ') || 'fora do cardápio') + '</span>' : '';
       return '<button type="button" class="sab" data-sab="' + esc(s.id) + '" aria-pressed="' + sel.includes(s.id) + '"' + (disp ? '' : ' disabled') + '>' + thumbSabor(s) + '<span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + motivo + '</span><span class="i">' + esc(s.ing || cat(s.cat).nome) + '</span></span><span class="p">' + (pr != null ? brl(pr) : '') + '</span></button>';
     }).join('');
     observaThumbs(lista);
@@ -1263,7 +1262,7 @@
       if (t.dataset.tam) {
         const tinhaTamanho = !!M.tamanho;
         M.tamanho = t.dataset.tam;
-        const max = (D.config.maxSabores || {})[M.tamanho] || 1;
+        const max = PPPizza.maxSabores(D, M.tamanho);
         if (max < 2) M.modo = 'inteira';
         let tirou = false;
         M.sabores = M.sabores.map((id) => { if (id && !saborDisp(sabor(id), M.tamanho)) { tirou = true; return null; } return id; });
@@ -1411,7 +1410,7 @@
       const itens = D.sabores.filter((s) => s.cat === c.id && s.ativo !== false && (!q || norm(s.nome + ' ' + s.ing).includes(q)));
       if (!itens.length) return;
       h += '<h3 class="cat-titulo">' + esc(c.nome) + '<small>' + itens.length + ' sabores</small></h3>';
-      h += itens.map((s) => '<button type="button" class="item" data-item="' + esc(s.id) + '"' + (s.esgotado ? ' disabled' : '') + '><span class="thumb">' + thumbSabor(s) + '</span><span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + (s.esgotado ? ' <span class="tag tag-esg">esgotado hoje</span>' : '') + '</span><span class="i">' + esc(s.ing || 'Consulte os ingredientes no WhatsApp') + '</span><span class="ps num">' + (s.b != null ? '<span>Broto <b>' + brl(s.b) + '</b></span>' : '') + (s.g != null ? '<span>Grande <b>' + brl(s.g) + '</b></span>' : '') + '</span></span></button>').join('');
+      h += itens.map((s) => '<button type="button" class="item" data-item="' + esc(s.id) + '"' + (s.esgotado ? ' disabled' : '') + '><span class="thumb">' + thumbSabor(s) + '</span><span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + (s.esgotado ? ' <span class="tag tag-esg">esgotado hoje</span>' : '') + '</span><span class="i">' + esc(s.ing || 'Consulte os ingredientes no WhatsApp') + '</span><span class="ps num">' + PPPizza.tamanhos(D).map((t) => { const v = precoSabor(s, t.id); return v != null ? '<span>' + esc(t.nome) + ' <b>' + brl(v) + '</b></span>' : ''; }).join('') + '</span></span></button>').join('');
     });
     $('#grade').innerHTML = h || '<p class="vazio-busca">Nenhum sabor com "' + esc(cardBusca) + '". Tente outro ingrediente.</p>';
     observaThumbs($('#grade'));
@@ -1454,7 +1453,7 @@
       const b = e.target.closest('[data-item]');
       if (!b || b.disabled) return;
       const s = sabor(b.dataset.item);
-      if (!M.tamanho || precoSabor(s, M.tamanho) == null) M.tamanho = s.g != null ? 'grande' : 'broto';
+      if (!M.tamanho || precoSabor(s, M.tamanho) == null) { const ts = PPPizza.tamanhos(D).filter((t) => precoSabor(s, t.id) != null); M.tamanho = ((ts.find((t) => t.id === 'grande') || ts[ts.length - 1]) || {}).id || null; }
       if (M.modo === 'meio') { M.sabores[M.ativa] = s.id; if (!M.sabores[M.ativa ? 0 : 1]) M.ativa = M.ativa ? 0 : 1; }
       else M.sabores[0] = s.id;
       M.passo = 1; M.cat = 'todas'; M.busca = ''; M.pronto = false;
@@ -2283,8 +2282,8 @@
     (itens || []).forEach((i) => {
       if (!i) return;
       if (i.tipo === 'pizza') {
-        const tam = D.config.tamanhos.some((t) => t.id === i.tamanho) ? i.tamanho : null;
-        const max = tam ? (D.config.maxSabores || {})[tam] || 1 : 1;
+        const tam = PPPizza.tamanho(D, i.tamanho) ? i.tamanho : null;
+        const max = tam ? PPPizza.maxSabores(D, tam) : 1;
         const sabs = (i.sabores || []).filter(Boolean).slice(0, max);
         if (!tam || !sabs.length || !sabs.every((id) => saborDisp(sabor(id), tam))) { faltou.push(i.detalhe ? i.detalhe.split(' · ')[0] : i.nome); return; }
         // borda que saiu do cardápio: a pizza volta sem ela (e o cliente fica sabendo)
@@ -2747,14 +2746,26 @@
     io.observe(svg);
     MAPA.io = io;
   }
+  // textos padrão da página que falam da regra do meio a meio e dos tamanhos: seguem a configuração da loja (texto que
+  // a loja escreveu no template fica como está)
+  function renderTextosPizza() {
+    const pM = $('#montar .sec-head > p'), pC = $('#cardapio .sec-head > p');
+    if (pM && PPPizza.regra(D) !== 'maior' && /^Meio a meio cobra pelo sabor mais caro\./.test(pM.textContent.trim())) pM.textContent = pM.textContent.trim().replace(/^Meio a meio cobra pelo sabor mais caro\./, 'No meio a meio, ' + PPPizza.infoRegra(D).texto + '.');
+    const ts = PPPizza.tamanhos(D);
+    if (pC && ts.map((t) => t.id).join() !== 'broto,grande' && /Preços de broto \(25 cm\) e grande\.$/.test(pC.textContent.trim())) {
+      const nomes = ts.map((t) => t.nome.toLowerCase() + (t.cm ? ' (' + t.cm + ' cm)' : ''));
+      pC.textContent = pC.textContent.trim().replace(/Preços de broto \(25 cm\) e grande\.$/, 'Preços de ' + (nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0]) + '.');
+    }
+  }
   function renderFAQ() {
+    renderTextosPizza();
     const fx = D.entrega.faixas.slice().sort((a, b) => a.ateKm - b.ateKm);
     let ant = 0;
     const faixasTxt = fx.map((f) => { const t = (ant ? 'de ' + ant + ' a ' : 'até ') + f.ateKm + ' km: ' + brl(f.taxa); ant = f.ateKm; return t; }).join('; ');
     const dias = D.horarios.filter((h) => h.aberto).map((h) => DIAS[h.dia].toLowerCase() + ' das ' + h.abre + ' às ' + h.fecha).join(', ');
-    const max = Math.max(...Object.values(D.config.maxSabores || { g: 1 }));
+    const max = Math.min(2, PPPizza.maxGeral(D)); // o montador do site faz inteira ou meio a meio
     const itens = [
-      ['Como funciona o meio a meio?', 'Você escolhe até ' + max + ' sabores por pizza, nos tamanhos que permitem. O preço é o do sabor mais caro.'],
+      ['Como funciona o meio a meio?', 'Você escolhe até ' + max + ' sabores por pizza, nos tamanhos que permitem. No meio a meio, ' + PPPizza.infoRegra(D).texto + '.'],
       ['Quanto custa a entrega?', 'A taxa depende da distância de rota até a pizzaria: ' + faixasTxt + '. Acima de ' + maxKm() + ' km não entregamos. Retirada no balcão não tem taxa.'],
       ['Quais formas de pagamento vocês aceitam?', 'Pix, cartão de crédito ou débito (maquininha na entrega ou no balcão) e dinheiro. Se for dinheiro, informe com quanto vai pagar para levarmos o troco certo.'],
       ['Tem pedido mínimo?', 'Sim, ' + brl(D.config.pedidoMinimo) + ' em produtos, sem contar a entrega.'],

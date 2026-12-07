@@ -409,7 +409,7 @@
     const mini = !!opts.mini;
     const id = 'pz' + (++uidSvg);
     svg.innerHTML = '';
-    const escala = cfg.tamanho === 'broto' ? 0.8 : 1;
+    const escala = PPPizza.escala(D, cfg.tamanho); // src/tamanhos.js: maior tamanho da loja = 1, menor = 0,8
     const rP = rngDe('massa' + (cfg.sabores || []).join('+'));
     const fC = ondas(rP, 6);
     if (!mini) {
@@ -545,7 +545,7 @@
       });
     });
     const fat = sv('g', { class: 'fatias' }, raiz);
-    const nF = (D.config.fatias || {})[cfg.tamanho] || 8;
+    const nF = PPPizza.fatias(D, cfg.tamanho);
     if (sabs.length) {
       for (let k = 0; k < nF; k++) {
         const a = (k / nF) * Math.PI * 2 + (meio ? Math.PI / 2 : 0);

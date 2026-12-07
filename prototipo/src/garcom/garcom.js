@@ -873,10 +873,11 @@
       for (const x of combos) prods.push({ k: 'combo', id: x.id, nome: x.nome, sub: x.desc || '', preco: brl(x.preco), cat: 'combos', esg: !!x.esgotado });
       for (const x of (D.itens || []).filter(ativo)) prods.push({ k: 'item', id: x.id, nome: x.nome, sub: x.desc || '', preco: brl(x.preco), valor: x.preco, cat: 'i:' + (x.grupo || x.tipo || 'Outros'), esg: !!x.esgotado });
     } else {
-      const tams = (D.config && D.config.tamanhos) || [{ id: 'grande', nome: 'Grande' }];
+      const tams = PPPizza.tamanhos(D);
+      const ini = (t) => { const n = t.nome || t.id; return tams.filter((x) => (x.nome || x.id).charAt(0) === n.charAt(0)).length > 1 ? n.slice(0, 3) : n.charAt(0); }; // M, G, F (Gra, Gig)
       for (const c of D.categorias || []) if ((D.sabores || []).some((s) => ativo(s) && s.cat === c.id)) cats.push({ id: 's:' + c.id, nome: c.nome });
       for (const s of (D.sabores || []).filter(ativo)) {
-        const pr = tams.map((t) => { const v = t.id === 'broto' ? s.b : s.g; return v != null ? (t.nome || t.id).charAt(0) + ' ' + num2(v) : ''; }).filter(Boolean).join(' · ');
+        const pr = tams.map((t) => { const v = PPPizza.precoSabor(s, t.id); return v != null ? ini(t) + ' ' + num2(v) : ''; }).filter(Boolean).join(' · ');
         if (!pr) continue;
         prods.push({ k: 'sabor', id: s.id, nome: s.nome, sub: s.ing || '', preco: pr, cat: (D.categorias || []).some((c) => c.id === s.cat) ? 's:' + s.cat : 's:outros', esg: !!s.esgotado });
       }
@@ -886,13 +887,11 @@
     for (const p of prods) if (p.cat.startsWith('i:') && !cats.some((c) => c.id === p.cat)) cats.push({ id: p.cat, nome: p.cat.slice(2) });
     return { cats, prods };
   }
-  // preço de uma linha (prévia, igual à conta do site: pizza = sabor mais caro + borda + massa)
+  // preço de uma linha (prévia, igual à conta do site: pizza = sabores pela regra do meio a meio da loja + borda + massa)
   function precoUnit(D, l) {
     if (l.tipo === 'pizza') {
-      const vals = l.sabores.map((id) => { const s = (D.sabores || []).find((x) => x.id === id); return s ? (l.tamanho === 'broto' ? s.b : s.g) : null; }).filter((v) => v != null);
-      if (!vals.length) return 0;
       const b = (D.bordas || []).find((x) => x.id === l.borda) || {}, m = (D.massas || []).find((x) => x.id === l.massa) || {};
-      return Math.max(...vals) + (b.preco || 0) + (m.preco || 0);
+      return PPPizza.precoPizza(D, l, (id) => (D.sabores || []).find((x) => x.id === id), (b.preco || 0) + (m.preco || 0));
     }
     if (l.tipo === 'lanche') return ((D.lanches || []).find((x) => x.id === l.lancheId) || {}).preco || 0;
     if (l.tipo === 'combo') return ((D.combos || []).find((x) => x.id === l.comboId) || {}).preco || 0;
@@ -934,9 +933,9 @@
     const mudouCarrinho = () => { car.token = novoToken(); car.codigo = novoCodigo(); }; // carrinho diferente = pedido novo
     const L = { vista: 'lista', cat: (cats[0] || {}).id, busca: '', pizza: null, combo: null, erro: '', enviando: false };
     const mesa = E.mesaConta || mesaPorId(c.mesaId) || {};
-    const tams = ((D.config && D.config.tamanhos) || [{ id: 'grande', nome: 'Grande' }]);
-    const maxSab = (t) => Math.max(1, ((D.config && D.config.maxSabores) || {})[t] || 1);
-    const precoTam = (s, t) => (s ? (t === 'broto' ? s.b : s.g) : null);
+    const tams = PPPizza.tamanhos(D); // src/tamanhos.js: tamanhos da loja, máximo de sabores e preço por tamanho
+    const maxSab = (t) => PPPizza.maxSabores(D, t);
+    const precoTam = PPPizza.precoSabor;
     const sabor = (id) => (D.sabores || []).find((x) => x.id === id);
     const totalCar = () => car.itens.reduce((t, l) => t + precoUnit(D, l) * l.qtd, 0);
     const qtdNoCar = (k, id) => car.itens.filter((l) => (k === 'sabor' ? l.tipo === 'pizza' && l.sabores.includes(id) : k === 'item' ? l.itemId === id : k === 'lanche' ? l.tipo === 'lanche' && l.lancheId === id : l.comboId === id)).reduce((t, l) => t + l.qtd, 0);
@@ -973,7 +972,7 @@
       const preco = precoUnit(D, P);
       return topoFolha('Pizza') + '<div class="folha-corpo">' +
         '<div class="grupo"><p class="gc-rot">Tamanho</p><div class="opcoes">' + tams.map((t) => { const ok = P.sabores.every((id) => precoTam(sabor(id), t.id) != null); return '<button data-tam="' + esc(t.id) + '" aria-pressed="' + (P.tamanho === t.id) + '"' + (ok ? '' : ' disabled') + '>' + esc(t.nome) + (t.desc ? '<small>' + esc(t.desc) + '</small>' : '') + '</button>'; }).join('') + '</div></div>' +
-        '<div class="grupo"><p class="gc-rot">Sabores (até ' + max + ')</p><div class="sabores-esc">' + P.sabores.map((id, i) => '<div class="sabor-esc"><span>' + esc((sabor(id) || {}).nome || id) + ' · ' + num2(precoTam(sabor(id), P.tamanho)) + '</span>' + (P.sabores.length > 1 ? '<button data-tira-sab="' + i + '" aria-label="Tirar sabor">×</button>' : '') + '</div>').join('') + '</div>' +
+        '<div class="grupo"><p class="gc-rot">Sabores (até ' + max + (max > 1 ? ' · meio a meio: ' + esc(PPPizza.infoRegra(D).curto) : '') + ')</p><div class="sabores-esc">' + P.sabores.map((id, i) => '<div class="sabor-esc"><span>' + esc((sabor(id) || {}).nome || id) + ' · ' + num2(precoTam(sabor(id), P.tamanho)) + '</span>' + (P.sabores.length > 1 ? '<button data-tira-sab="' + i + '" aria-label="Tirar sabor">×</button>' : '') + '</div>').join('') + '</div>' +
         (P.sabores.length < max ? (P.escolhendo ? '<label class="busca-g"><span aria-hidden="true">🔍</span><input type="search" placeholder="Outro sabor" value="' + esc(P.busca || '') + '" data-busca-sab aria-label="Buscar outro sabor"></label><div class="prods" data-lista-sab>' + outrosSabores() + '</div>'
           : '<button class="btn bloco" data-escolher>+ Outro sabor (meio a meio)</button>') : '') + '</div>' +
         ((D.bordas || []).length > 1 ? '<div class="grupo"><p class="gc-rot">Borda</p><div class="opcoes">' + D.bordas.filter((b) => ativo(b) && !b.esgotado).map((b) => '<button data-borda="' + esc(b.id) + '" aria-pressed="' + (P.borda === b.id) + '">' + esc(b.nome) + (b.preco ? '<small>+ ' + num2(b.preco) + '</small>' : '') + '</button>').join('') + '</div></div>' : '') +

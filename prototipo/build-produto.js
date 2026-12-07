@@ -31,7 +31,7 @@ module.exports = function buildProduto({ src, dist, ler, crypto, forni }) {
     adicionais: modeloLanche.adicionais || [],
     extras: EXTRAS
   };
-  const arte = '(function(){"use strict";\n' + ler('produto/arte.js')
+  const arte = ler('tamanhos.js') + '\n(function(){"use strict";\n' + ler('produto/arte.js') // tamanhos.js: escala e fatias do desenho
     .replace('/*@@dados-pizza@@*/', () => json(pizza))
     .replace('/*@@dados-lanche@@*/', () => json(lanche))
     .replace('/*@@desenho@@*/', () => ler('desenho.js'))
