@@ -28,8 +28,17 @@ const RESERVAS = [
   ...[[400, SANS, 104.2], [500, SANS, 105.19], [600, SANS_B, 99.63], [700, SANS_B, 100.51], [800, SANS_B, 101.35]].map(([p, l, a]) => reserva('Jakarta Reserva', p, l, a, 104, 22)),
   // Fraunces 800-900: Georgia Bold (ou a Noto Serif do Android) fica ~4% mais larga; a Times, ~15% mais estreita
   reserva('Fraunces Reserva', '700 900', SERIF_B, 96.2, 98, 26),
-  reserva('Fraunces Reserva Times', '700 900', SERIF_T, 115, 98, 26)
+  reserva('Fraunces Reserva Times', '700 900', SERIF_T, 115, 98, 26),
+  // em corpo grande a Fraunces fica mais estreita (eixo de tamanho óptico): o título do topo no computador (72-96 px)
+  // tem reservas próprias, senão a reserva quebra uma linha a mais e o topo encolhe quando a fonte chega
+  reserva('Fraunces Reserva Media', '700 900', SERIF_B, 90.4, 98, 26),
+  reserva('Fraunces Reserva Times Media', '700 900', SERIF_T, 109, 98, 26),
+  reserva('Fraunces Reserva Grande', '700 900', SERIF_B, 82, 98, 26),
+  reserva('Fraunces Reserva Times Grande', '700 900', SERIF_T, 99, 98, 26)
 ].join('');
+// só com a Fraunces da loja (o bloco sai junto com o pré-carregamento quando o template traz fontes próprias)
+const TITULO = (t) => 'html .hero h1{font-family:"Fraunces","Fraunces Reserva ' + t + '","Fraunces Reserva Times ' + t + '",Georgia,serif}';
+const RESERVA_TITULO = '<style>@media (min-width:861px){' + TITULO('Media') + '}@media (min-width:1200px){' + TITULO('Grande') + '}</style>';
 
 function prepara(src, dist) {
   const saida = dist && path.join(dist, 'loja');
@@ -42,7 +51,7 @@ function prepara(src, dist) {
   const fonte = (arq) => grava(arq, 'woff2', fs.readFileSync(path.join(src, 'produto', 'fontes', arq + '.woff2')));
   const F = { fraunces: fonte('fraunces'), jakarta: fonte('jakarta') };
   const face = (familia, url, extra) => '@font-face{font-family:"' + familia + '";src:url(' + url + ') format("woff2");' + extra + 'font-display:swap;unicode-range:' + LATINO + '}';
-  const fontes = '<!--fontes-loja-->' + [F.fraunces, F.jakarta].map((u) => '<link rel="preload" as="font" type="font/woff2" href="' + u + '" crossorigin>').join('') + '<!--/fontes-loja-->' +
+  const fontes = '<!--fontes-loja-->' + [F.fraunces, F.jakarta].map((u) => '<link rel="preload" as="font" type="font/woff2" href="' + u + '" crossorigin>').join('') + RESERVA_TITULO + '<!--/fontes-loja-->' +
     '<style id="pp-fontes">' + face('Fraunces', F.fraunces, 'font-weight:800 900;') + face('Plus Jakarta Sans', F.jakarta, 'font-weight:400 800;') + RESERVAS + '</style>';
   const vendor = (f) => path.join(src, 'vendor', f);
   const local = fs.existsSync(vendor('gsap.min.js')) && fs.existsSync(vendor('ScrollTrigger.min.js'));
