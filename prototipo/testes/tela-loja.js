@@ -6,7 +6,8 @@
 // uso: node testes/tela-loja.js <endereço> [perfil] [saída.png] [passos.js]
 //   perfil: celular (375×812, toque; padrão) ou pc (1366×900)
 //   passos.js: arquivo com uma lista JSON de passos [{ js: "...", espera: ms, foto: "arquivo.png", alto: true }]
-//              "js" roda na página (pode devolver um valor, que sai no terminal); "alto" fotografa a página até 3.200 px (ou até o número dado)
+//              "js" roda na página (pode devolver um valor, que sai no terminal; "arquivo": o mesmo, lido de um
+//              arquivo, ex.: testes/acessibilidade-loja.js); "alto" fotografa a página até 3.200 px (ou até o número dado)
 //   ESPERA=ms (padrão 2500) depois do load antes da primeira foto
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http');
@@ -63,6 +64,7 @@ const SONDA = `(() => {
   if (FOTO) await foto(FOTO);
   const passos = PASSOS ? JSON.parse(fs.readFileSync(PASSOS, 'utf8')) : [];
   for (const p of passos) {
+    if (p.arquivo) p.js = fs.readFileSync(path.resolve(__dirname, '..', p.arquivo), 'utf8');
     if (p.js) { try { const v = await avalia(p.js); if (v !== undefined) console.log('→ ' + (typeof v === 'string' ? v : JSON.stringify(v))); } catch (e) { console.log('✗ ' + e.message.split('\n')[0]); } }
     if (p.espera) await espera(p.espera);
     if (p.foto) await foto(p.foto, p.alto);
