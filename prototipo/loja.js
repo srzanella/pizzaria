@@ -34,7 +34,7 @@ const FUSO = 'America/Sao_Paulo';
 const CORTE_HORAS = 5; // pedido feito até as 5h da manhã entra no fechamento do dia anterior
 const SESSAO_HORAS = 14;
 const STATUS = ['novo', 'preparo', 'forno', 'saiu', 'pronto', 'concluido', 'cancelado'];
-const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro'];
+const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro', 'online']; // online: pago pelo site, na conta Mercado Pago da loja (pagamentos.js)
 const CANAIS = ['site', 'balcao', 'telefone', 'whatsapp'];
 
 module.exports = function criaLoja(L) {
@@ -565,7 +565,8 @@ module.exports = function criaLoja(L) {
       motivo: p.status === 'cancelado' ? p.motivo || '' : '',
       // rastreamento: só com o pedido na rua e um entregador do app; o destino é o endereço do próprio cliente
       rastreio: p.status === 'saiu' && !!p.entregadorId,
-      destino: p.status === 'saiu' && p.entregadorId && p.geo ? p.geo : null
+      destino: p.status === 'saiu' && p.entregadorId && p.geo ? p.geo : null,
+      pagamento: pagamentos.visao(p) // só no pedido pago pelo site: aguardando / pago / vencido
     };
   }
   function aplicaMudancas(p, b, s, ent) {
@@ -672,6 +673,7 @@ module.exports = function criaLoja(L) {
   // a cada 25 s (chamado pelo server.js): mantém as conexões abertas e encerra as do painel cuja sessão expirou e as de
   // aparelhos despareados
   async function ping() {
+    pagamentos.vence().catch((e) => console.error('[' + L.slug + '] pagamento online:', e.message)); // prazo dos pedidos não pagos
     const tokens = Array.from(painel, (r) => r.sessao);
     let validas = new Set(tokens);
     if (tokens.length) {
@@ -703,6 +705,7 @@ module.exports = function criaLoja(L) {
     });
     publica(salvo.id, 'atualizado');
     push.aoMudar(salvo); // aviso no celular: volta na hora; o envio é depois e um erro só vai para o log (push.js)
+    zap.aoMudar(salvo); // aviso automático no WhatsApp (Cloud API), quando a loja ligou (whatsapp.js)
     return salvo;
   }
 
@@ -896,6 +899,9 @@ module.exports = function criaLoja(L) {
   const frota = require('./entregadores.js')(ctx);
   // aviso no celular (Web Push) do acompanhamento: /sw.js, /api/push/* e o envio a cada mudança de etapa (push.js)
   const push = require('./push.js')(Object.assign({ segredo: L.segredo, pasta: path.dirname(PAGINA_GESTAO), nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
+  // pagamento online na conta Mercado Pago da loja e aviso automático pelo WhatsApp (Cloud API da Meta)
+  const pagamentos = require('./pagamentos.js')(Object.assign({ segredo: L.segredo, nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
+  const zap = require('./whatsapp.js')(Object.assign({ segredo: L.segredo }, ctx));
   const enderecos = L.enderecos; // base do IBGE: uma só, no banco de controle
   const equipe = require('./equipe.js')(Object.assign({ dirDados: L.dirDados }, ctx));
   const salao = require('./salao.js')(ctx); // módulos Salão e Rodízio (mesas, contas, garçom, tablet)
@@ -954,6 +960,8 @@ module.exports = function criaLoja(L) {
     }
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
     if (p === '/sw.js' || p.startsWith('/api/push/')) return push.rota(req, res, url); // aviso no celular (push.js)
+    if (p.startsWith('/p/') || p.startsWith('/api/whatsapp/') || p.startsWith('/api/ajustes/whatsapp')) return zap.rota(req, res, url); // link curto e WhatsApp (whatsapp.js)
+    if (p.startsWith('/api/pagar/') || p.startsWith('/api/pagamentos') || p.startsWith('/api/ajustes/pagamentos')) return pagamentos.rota(req, res, url); // pagamento online (pagamentos.js)
     if ((m === 'GET' || m === 'HEAD') && p.startsWith('/fotos/')) return cardapio.foto(req, res, p.slice(7));
     if (!p.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
     if (p === '/api/conta' || p.startsWith('/api/conta/') || p === '/api/contas' || p.startsWith('/api/contas/')) return contasCli.rota(req, res, url);

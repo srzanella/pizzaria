@@ -71,6 +71,7 @@ const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--
   '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' + // aparência do site (template, seções e textos): antes do app
   '\n<script>\n' + troca(ler('pizzaiolo.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('pedidos.js')) + '\n</script>' +
+  '\n<script>\n' + ler('pagar.js') + '\n</script>' + // pagar agora (Mercado Pago da loja) no acompanhamento
   '\n<script>\n' + troca(ler('mapa-local.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('conta.js')) + '\n</script>' +
   '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
@@ -121,7 +122,7 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
   '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 

@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { geraHash, confere: confereSenha, problemaSenha, senhaProvisoria } = require('./equipe.js');
 const REC = require('./recursos.js');
+const MP = require('./mercadopago.js'); // chamadas e assinatura do webhook, iguais às do pagamento online das lojas
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor JSONB NOT NULL);
@@ -613,14 +614,9 @@ module.exports = function criaSaas(X) {
     const c = await lerConfig('mercadopago', null);
     if (!c || !c.ativo || !c.token) return null;
     const token = decifra(c.token);
-    return token ? { token, segredo: c.segredo ? decifra(c.segredo) : '', api: process.env.MP_API_URL || 'https://api.mercadopago.com' } : null;
+    return token ? { token, segredo: c.segredo ? decifra(c.segredo) : '', api: MP.api() } : null;
   }
-  async function mpChama(cfg, met, caminho, corpo, idem) {
-    const r = await fetch(cfg.api + caminho, { method: met, headers: Object.assign({ Authorization: 'Bearer ' + cfg.token, 'Content-Type': 'application/json' }, idem ? { 'X-Idempotency-Key': idem } : {}), body: corpo ? JSON.stringify(corpo) : undefined, signal: AbortSignal.timeout(15000) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('Mercado Pago ' + r.status + ': ' + (j.message || j.error || 'erro'));
-    return j;
-  }
+  const mpChama = MP.chama;
   // link de pagamento (Checkout Pro: o cliente escolhe Pix, boleto ou cartão); a fatura volta pelo webhook
   async function linkPagamento(f) {
     if (f.mp_link || f.situacao !== 'aberta') return f.mp_link || null;
@@ -778,16 +774,9 @@ module.exports = function criaSaas(X) {
     const cfg = await mpConfig();
     let corpo = {};
     try { corpo = await lerCorpo(req, 64 * 1024); } catch (e) { /* MP às vezes manda sem corpo */ }
-    const dataId = String(url.searchParams.get('data.id') || (corpo.data && corpo.data.id) || url.searchParams.get('id') || '');
-    const tipo = String(url.searchParams.get('type') || corpo.type || url.searchParams.get('topic') || '');
+    const { dataId, tipo } = MP.avisoDe(url, corpo);
     if (!cfg) return json(res, 200, { ignorado: 'mercado pago desligado' });
-    if (cfg.segredo) {
-      const sig = String(req.headers['x-signature'] || ''), reqId = String(req.headers['x-request-id'] || '');
-      const ts = (sig.match(/ts=([^,]+)/) || [])[1], v1 = (sig.match(/v1=([a-f0-9]+)/) || [])[1];
-      const manifesto = 'id:' + dataId.toLowerCase() + ';request-id:' + reqId + ';ts:' + ts + ';';
-      const esperado = crypto.createHmac('sha256', cfg.segredo).update(manifesto).digest('hex');
-      if (!ts || !v1 || v1.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(esperado))) { console.error('webhook MP: assinatura inválida'); return json(res, 401, { erro: 'assinatura inválida' }); }
-    }
+    if (cfg.segredo && !MP.confereAssinatura(cfg.segredo, req.headers, dataId)) { console.error('webhook MP: assinatura inválida'); return json(res, 401, { erro: 'assinatura inválida' }); }
     if (!/payment/.test(tipo) || !/^\d{1,30}$/.test(dataId)) return json(res, 200, { ignorado: tipo || 'sem tipo' });
     const p = await mpChama(cfg, 'GET', '/v1/payments/' + dataId);
     const m = String(p.external_reference || '').match(/^fatura:(\d+)$/);
@@ -1156,7 +1145,7 @@ module.exports = function criaSaas(X) {
         if (b.mercadoPago) {
           const atual = await lerConfig('mercadopago', {}) || {};
           const mp = { ativo: !!b.mercadoPago.ativo, token: atual.token || null, segredo: atual.segredo || null, atualizadoEm: new Date().toISOString(), atualizadoPor: op.nome };
-          if (b.mercadoPago.token) { if (!/^(APP_USR|TEST)-[\w-]{20,200}$/.test(b.mercadoPago.token)) throw erro(400, 'Esse não parece um Access Token do Mercado Pago (começa com APP_USR- ou TEST-).'); mp.token = cifra(b.mercadoPago.token); }
+          if (b.mercadoPago.token) { if (!MP.TOKEN.test(b.mercadoPago.token)) throw erro(400, 'Esse não parece um Access Token do Mercado Pago (começa com APP_USR- ou TEST-).'); mp.token = cifra(b.mercadoPago.token); }
           if (b.mercadoPago.segredo !== undefined) mp.segredo = b.mercadoPago.segredo ? cifra(String(b.mercadoPago.segredo).slice(0, 200)) : null;
           if (mp.ativo && !mp.token) throw erro(400, 'Cole o Access Token para ligar o Mercado Pago.');
           await gravaConfig('mercadopago', mp);

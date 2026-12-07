@@ -1637,7 +1637,7 @@
      faixas de entrega, loja fechada, modo teste, promoções e descontos, esgotado, combos, borda e massa, observações. */
   const CK = Object.assign({ passo: 0, modo: null, nome: '', fone: '', cep: '', rua: '', bairro: '', cidade: '', numero: '', compl: '', ref: '', km: null, taxa: null, geo: null, geoPrec: null, geoSalvo: false, fora: false, viaBairro: false, bairroSel: '', calcErro: '', calculando: false, pag: null, trocoPara: '', semTroco: false, cupom: '', obsGeral: '', enviado: null, semNumero: false, endManual: false, buscandoCep: false, cepErro: '', auto: false }, store.get('cliente', {}), { passo: 0, enviado: null, calculando: false, buscandoCep: false, cepErro: '', km: null, taxa: null, fora: false, viaBairro: false, bairroSel: '', auto: false });
   if (!['entrega', 'retirada'].includes(CK.modo)) CK.modo = 'entrega';
-  if (!['pix', 'credito', 'debito', 'dinheiro'].includes(CK.pag)) CK.pag = null;
+  if (!['pix', 'credito', 'debito', 'dinheiro', 'online'].includes(CK.pag)) CK.pag = null;
   // na mesa: sem entrega nem pagamento (a conta é paga no caixa); só o apelido e a observação
   if (MESA) Object.assign(CK, { modo: 'retirada', pag: null, cupom: '', obsGeral: '', apelido: '', envioMesa: null });
   // o que este aparelho lembra para a próxima vez (nunca no lançamento da equipe nem na mesa)
@@ -1696,7 +1696,7 @@
     return null;
   }
   function erroPagamento() {
-    if (!CK.pag) return 'Escolha a forma de pagamento.';
+    if (!CK.pag || (CK.pag === 'online' && !pagsCK().some((x) => x[0] === 'online'))) return 'Escolha a forma de pagamento.';
     if (CK.pag === 'dinheiro' && !CK.semTroco) {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
       if (!v) return 'Informe com quanto vai pagar, ou marque que não precisa de troco.';
@@ -1889,8 +1889,10 @@
     CK.calculando = false; renderGaveta();
   }
   const PAGS = [['pix', 'Pix', 'A chave vai no WhatsApp', 'pix'], ['credito', 'Cartão de crédito', 'Maquininha na entrega ou no balcão', 'cartao'], ['debito', 'Cartão de débito', 'Maquininha na entrega ou no balcão', 'cartao'], ['dinheiro', 'Dinheiro', 'Levamos o troco', 'dinheiro']];
+  // "Pagar agora" (Pix ou cartão pelo site, na conta Mercado Pago da loja: pagar.js) quando a loja ligou
+  const pagsCK = () => (window.PagarPP && PagarPP.ativo && !BALCAO && !MESA ? [PagarPP.forma().concat('pix')] : []).concat(PAGS);
   function htmlPagamento(T) {
-    let h = '<div class="ck-pags" role="group" aria-labelledby="ckTitPag">' + PAGS.map(([id, n, s, ico]) => '<button type="button" class="op ck-pag" data-pag="' + id + '" aria-pressed="' + (CK.pag === id) + '">' + ICO[ico] + '<span><span class="nome">' + n + '</span><span class="sub">' + s + '</span></span></button>').join('') + '</div>';
+    let h = '<div class="ck-pags" role="group" aria-labelledby="ckTitPag">' + pagsCK().map(([id, n, s, ico]) => '<button type="button" class="op ck-pag" data-pag="' + id + '" aria-pressed="' + (CK.pag === id) + '">' + ICO[ico] + '<span><span class="nome">' + n + '</span><span class="sub">' + s + '</span></span></button>').join('') + '</div>';
     if (CK.pag === 'dinheiro') {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
       h += '<div class="ck-troco"><label class="campo-rot">Vou pagar com (R$)<input class="campo num" id="ckTroco" inputmode="decimal" value="' + esc(CK.trocoPara) + '" placeholder="Ex.: 100"' + (CK.semTroco ? ' disabled' : '') + '></label>' +
@@ -1926,7 +1928,7 @@
   }
 
   /* ---- passo 3: confirmar ---- */
-  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
+  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pagar agora pelo site' };
   const enderecoTexto = () => [CK.rua + ', ' + (CK.semNumero ? 's/n' : CK.numero), CK.compl, CK.bairro].filter(Boolean).join(' · ') + (CK.ref ? ' · Ref.: ' + CK.ref : '');
   function linhaResumo(ico, titulo, sub, ir) {
     return '<div class="ck-res-linha">' + ico + '<div><b>' + esc(titulo) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>' + (ir ? '<button class="link-acao" type="button" data-ck="' + ir + '">Alterar</button>' : '') + '</div>';
@@ -1943,10 +1945,10 @@
     const nome = (CK.nome || '').trim().split(/\s+/)[0];
     const arte = prim ? miniSVG({ sabores: prim.sabores, tamanho: prim.tamanho, borda: prim.borda }) : arteAdicional(adicional((CART[0] || {}).itemId) || {});
     let h = '<div class="ck-ok-topo"><span class="ck-ok-pz" aria-hidden="true">' + arte + '<i></i></span><div><h4>' + (BALCAO ? 'Confira o lançamento' : 'Tudo certo' + (nome ? ', ' + esc(nome) : '') + '!') + '</h4><p>' + (BALCAO ? 'Toque em Lançar no painel: o pedido entra direto na cozinha.' : 'Confira o resumo. Se quiser mudar algo, é só tocar em Alterar.') + '</p></div></div>';
-    let pagSub = CK.pag === 'pix' ? 'A chave vai na conversa do WhatsApp' : CK.pag === 'dinheiro' ? (CK.semTroco ? 'Sem troco' : 'Troco para ' + brl(parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) + ' (levamos ' + brl(Math.max(0, (parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) - T.total)) + ')') : 'Maquininha na ' + (CK.modo === 'retirada' ? 'retirada' : 'entrega');
+    let pagSub = CK.pag === 'online' ? 'Pix ou cartão: o botão de pagar aparece logo depois de enviar' : CK.pag === 'pix' ? 'A chave vai na conversa do WhatsApp' : CK.pag === 'dinheiro' ? (CK.semTroco ? 'Sem troco' : 'Troco para ' + brl(parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) + ' (levamos ' + brl(Math.max(0, (parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) - T.total)) + ')') : 'Maquininha na ' + (CK.modo === 'retirada' ? 'retirada' : 'entrega');
     h += '<div class="ck-resumo">' +
       linhaResumo(CK.modo === 'retirada' ? ICO.sacola : ICO.moto, CK.modo === 'retirada' ? 'Retirada · ' + D.config.tempoRetirada : 'Entrega · ' + D.config.tempoEntrega, CK.modo === 'retirada' ? D.config.endereco : enderecoTexto(), 'ir-dados') +
-      linhaResumo(ICO[(PAGS.find((x) => x[0] === CK.pag) || [])[3] || 'dinheiro'], NOME_PAG[CK.pag] || 'Pagamento', pagSub, 'ir-dados') +
+      linhaResumo(ICO[(pagsCK().find((x) => x[0] === CK.pag) || [])[3] || 'dinheiro'], NOME_PAG[CK.pag] || 'Pagamento', pagSub, 'ir-dados') +
       linhaResumo(ICO.pessoa, CK.nome.trim() || 'Seu nome', foneFmt(CK.fone), 'ir-dados') + '</div>';
     h += '<div class="info-box"><div class="resumo-linhas">' + CART.map((l) => '<div><span>' + l.qtd + 'x ' + (l.tipo === 'pizza' ? 'Pizza ' + esc(nomeTam(l.tamanho)) + ' · ' + esc(descPizza(l)) + (l.obs ? ' · Obs.: ' + esc(l.obs) : '') : esc((adicional(l.itemId) || { nome: 'Item' }).nome)) + '</span><span class="num">' + brl(precoLinha(l) * l.qtd) + '</span></div>').join('') + '</div><button class="link-acao" type="button" data-ck="ir-pedido" style="justify-self:start;margin-top:6px">Alterar itens</button></div>';
     h += '<div class="resumo-linhas"><div><span>Subtotal</span><span class="num">' + brl(T.sub) + '</span></div>' + T.aplic.map((a) => '<div class="desc"><span>' + esc(a.nome) + '</span><span class="num">' + (a.brinde ? 'brinde' : a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</span></div>').join('') + (CK.modo === 'entrega' ? '<div><span>Entrega</span><span class="num">' + (T.freteGratis ? 'grátis' : brl(T.taxa)) + '</span></div>' : '') + '<div style="font-weight:800;font-size:18px"><span>Total</span><span class="num">' + brl(T.total) + '</span></div></div>';
@@ -1962,7 +1964,7 @@
       '<h3 style="font-size:26px">Falta só enviar no WhatsApp</h3>' +
       '<div class="ck-como" role="note">' + ICO.zap + '<p><b>Pedido ' + esc(it.codigo) + ' pronto.</b> Abrimos o WhatsApp com a mensagem escrita: toque em <b>enviar</b> lá e a gente confirma por lá.</p></div>' +
       '<a class="btn btn-verde btn-lg btn-zap" href="' + esc(linkZap(totais(), it.codigo, it.token)) + '" target="_blank" rel="noopener">' + ICO.zap + 'Abrir o WhatsApp de novo</a>' +
-      (it.token ? '<a class="btn btn-ghost" href="#acompanhar/' + esc(it.token) + '">Acompanhar meu pedido</a>' : '') +
+      (it.token ? '<a class="btn ' + (CK.pag === 'online' ? 'btn-verde' : 'btn-ghost') + '" href="#acompanhar/' + esc(it.token) + '">' + (CK.pag === 'online' ? 'Pagar agora (Pix ou cartão)' : 'Acompanhar meu pedido') + '</a>' : '') +
       (prim ? '<button class="btn btn-ghost btn-partilha" type="button" data-ck="compartilhar">' + ICO.partilha + 'Compartilhar minha pizza</button>' : '') +
       '<p style="font-size:14px;color:var(--texto-2)">Não abriu? Copie o pedido e mande para <b>' + esc(foneFmt(D.config.whatsapp)) + '</b>.</p><button class="btn btn-ghost" type="button" data-ck="copiar">Copiar pedido</button><textarea id="msgCopia" readonly hidden style="min-height:120px;font-size:12px">' + esc(it.msg) + '</textarea>' +
       (it.token && window.ContaPP && ContaPP.ativa ? (contaAtual() ? '<p class="conta-salvo">Pedido guardado na sua conta: da próxima vez, é só tocar em <b>Pedir de novo</b>.</p>' : '<button type="button" class="conta-convite" data-ck="entrar"><b>Guarde este pedido na sua conta</b><span>Da próxima vez é só tocar em "Pedir de novo". Sem senha: entre com o celular ou o Google.</span></button>') : '') +
@@ -2051,7 +2053,7 @@
     if (CK.modo === 'entrega') L.push('Entrega: ' + (T.freteGratis ? 'grátis' : brl(T.taxa)));
     L.push('*Total: ' + brl(T.total) + '*');
     L.push('');
-    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' }[CK.pag] || '';
+    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pago pelo site (Pix ou cartão, pelo link do acompanhamento)' }[CK.pag] || '';
     let pag = '*Pagamento:* ' + pagN;
     if (CK.pag === 'dinheiro') {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
