@@ -61,9 +61,11 @@ const FORNI = require('./forni.js').prepara(src);
 
 // o CSS do acompanhamento e da conta (igual nos dois sites) e o do template (o servidor põe no marcador <!--pp-tema-->)
 // ficam logo depois do CSS da página, antes do conteúdo: a primeira pintura já sai com o template
-const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<!--pp-tema-->') +
-  '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>' +
-  '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>' +
+// fontes e GSAP das lojas servidos por nós, com hash no nome (fontes-loja.js; dist/loja → /_loja/ no servidor)
+const LOJA = require('./fontes-loja.js').prepara(src, path.resolve(process.env.DIST_SAIDA || path.join(__dirname, 'dist')));
+const marcaLoja = (s) => s.replace('<!--build:fontes-loja-->', () => LOJA.fontes).replace('<!--build:gsap-preload-->', () => LOJA.preloadGsap);
+const html = FORNI.substitui(marcaLoja(troca(ler('page.html'))), 'page.html').replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<style id="pp-loja-css">' + ler('loja-cliente.css') + '</style>\n<!--pp-tema-->') +
+  '\n' + LOJA.scriptsGsap +
   '\n<script type="application/json" id="pp-logos">' + logos + '</script>' +
   '\n<script type="application/json" id="pp-data">' + json + '</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' + // efeitos compartilhados (voo até a sacola, festa, imagem para compartilhar)
@@ -73,12 +75,15 @@ const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--
   '\n<script>\n' + troca(ler('mapa-local.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('conta.js')) + '\n</script>' +
   '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
+  '\n<script>\n' + ler('loja-cliente.js') + '\n</script>' + // faixa de informações do topo e barra de baixo no celular
   '\n<script>\n' + comDesenho(troca(ler('app.js')), 'app.js') + '\n</script>\n';
 
 // DIST_SAIDA: gera as páginas noutra pasta (ex.: um servidor de teste com PAGINA=<pasta>/index.html), sem mexer no dist/
 const SAIDA_PROPRIA = !!process.env.DIST_SAIDA;
 if (!SAIDA_PROPRIA) {
-  fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace(/<a class="forni-selo"[\s\S]*?<\/a>/, '')); // o protótipo (artifact) não leva o selo
+  // o protótipo (artifact) não leva o selo e não tem o servidor: as fontes vão embutidas (sem o pré-carregamento)
+  const fonteEmbutida = (u) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(path.resolve(process.env.DIST_SAIDA || path.join(__dirname, 'dist')), 'loja', u.slice(7))).toString('base64');
+  fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace(/<a class="forni-selo"[\s\S]*?<\/a>/, '').replace(/<!--fontes-loja-->[\s\S]*?<!--\/fontes-loja-->/, '').replace(/url\((\/_loja\/[a-z0-9.-]+\.woff2)\)/g, (m, u) => 'url(' + fonteEmbutida(u) + ')'));
   console.log('index.html gerado:', (html.length / 1024).toFixed(0) + ' KB');
 }
 

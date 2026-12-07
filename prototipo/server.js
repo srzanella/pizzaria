@@ -257,6 +257,23 @@ function enviaMarca(req, res, nome) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
+/* ---------------- fontes e bibliotecas das lojas (/_loja/<nome>.<hash>.woff2|js): fontes-loja.js ---------------- */
+const cacheLoja = new Map();
+function enviaLoja(req, res, nome) {
+  const mt = nome.match(/^[a-z0-9-]+\.[a-f0-9]{10}\.(woff2|js)$/);
+  if (!mt) return paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.');
+  let c = cacheLoja.get(nome);
+  if (!c) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(DIST, 'loja', nome)); } catch (e) { return paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.'); }
+    c = { buf, gz: mt[1] === 'js' ? require('zlib').gzipSync(buf, { level: 9 }) : null };
+    cacheLoja.set(nome, c);
+  }
+  const gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, Object.assign({ 'Content-Type': mt[1] === 'js' ? 'text/javascript; charset=utf-8' : 'font/woff2', 'Content-Length': gz ? c.gz.length : c.buf.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*', Vary: 'Accept-Encoding' }, gz ? { 'Content-Encoding': 'gzip' } : {}));
+  res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.buf);
+}
+
 /* ---------------- rotas ---------------- */
 const LIBERADAS_SUSPENSA = new Set(['/api/login', '/api/logout', '/api/eu', '/api/assinatura']);
 async function rota(req, res) {
@@ -266,6 +283,7 @@ async function rota(req, res) {
   if (p === '/_saude') { try { await um('SELECT 1'); return json(res, 200, { ok: true }); } catch (e) { return json(res, 503, { ok: false }); } }
   // logos do build (dist/marca): o nome tem o hash do conteúdo, então o cache é de 1 ano
   if (p.startsWith('/_marca/') && (m === 'GET' || m === 'HEAD')) return enviaMarca(req, res, p.slice(8));
+  if (p.startsWith('/_loja/') && (m === 'GET' || m === 'HEAD')) return enviaLoja(req, res, p.slice(7));
   if (p.startsWith('/_forni/') && (m === 'GET' || m === 'HEAD')) { if (!forni.envia(req, res, p.slice(8))) paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.'); return; }
   const dest = saas.destinoDoHost(hostDe(req));
   if (dest.tipo === 'portal') return saas.rotaPortal(req, res, url);

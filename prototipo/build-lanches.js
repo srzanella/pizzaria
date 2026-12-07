@@ -37,16 +37,19 @@ function montaLanches({ src, logos, dados } = {}) {
   if (!dados || dados.tipo !== 'hamburgueria') throw new Error('montaLanches: dados precisa ser um cardápio de hamburgueria (tipo "hamburgueria")');
   const blocoDados =
     '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>' + // acompanhamento e conta (igual nos dois sites)
+    '<style id="pp-loja-css">' + ler('loja-cliente.css') + '</style>' + // faixa do topo e barra de baixo no celular
     '\n<script type="application/json" id="pp-logos">' + jsonSeguro(logos) + '</script>' +
     '\n<script type="application/json" id="pp-data">' + jsonSeguro(dados) + '</script>' +
     '\n<script>\n' + ler('efeitos.js') + '\n</script>' + // efeitos compartilhados (voo até a sacola, festa, imagem para compartilhar)
     '\n<script>\n' + topo.replace(MARCADOR, () => desenho) + '\n</script>\n';
-  return pagina.replace(MARCA_DADOS, () => blocoDados).replace(MARCA_TOPO, () => '<script>window.PPLancheTopo && PPLancheTopo()</script>') +
+  const fontes = require('./fontes-loja.js').prepara(dir, null).fontes; // fontes servidas por nós (build.js grava os arquivos)
+  return pagina.replace('<!--build:fontes-loja-->', () => fontes).replace(MARCA_DADOS, () => blocoDados).replace(MARCA_TOPO, () => '<script>window.PPLancheTopo && PPLancheTopo()</script>') +
     '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' + // aparência do site (template, seções e textos): antes do app
     '\n<script>\n' + ler('pedidos.js') + '\n</script>' +
     '\n<script>\n' + ler('mapa-local.js') + '\n</script>' +
     '\n<script>\n' + ler('conta.js') + '\n</script>' +
     '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
+    '\n<script>\n' + ler('loja-cliente.js') + '\n</script>' + // faixa de informações do topo e barra de baixo no celular
     '\n<script>\n' + app.replace(MARCADOR, () => DESENHO_DO_TOPO) + '\n</script>\n';
 }
 

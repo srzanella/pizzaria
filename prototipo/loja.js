@@ -746,6 +746,8 @@ module.exports = function criaLoja(L) {
       if (i >= 0) html = html.slice(0, i) + L.temas.estilo(ef.tema) + html.slice(i);
       html = blocoJson(html, 'pp-site', ef);
       html = L.temas.seo(html, ef, (mp && mp.marca.nome) || L.empresa.nome, siteUrl());
+      // template com fontes próprias: as da loja (fontes-loja.js) não são usadas, então não pré-carrega
+      if ((L.temas.tema(ef.tema) || {}).fontes) html = html.replace(/<!--fontes-loja-->[\s\S]*?<!--\/fontes-loja-->/, '');
     }
     if (semTema) { // gestão: o título do arquivo traz a empresa padrão; já sai com o nome desta (a gestão completa depois)
       const nm = String((mp && mp.marca.nome) || L.empresa.nome || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -753,6 +755,8 @@ module.exports = function criaLoja(L) {
     }
     html = blocoJson(html, 'pp-empresa', { id: L.empresa.id, slug: L.empresa.slug, nome: (mp && mp.marca.nome) || L.empresa.nome, tipo: L.empresa.tipo, produto: L.produto || '', legado: !!L.legado });
     if (mp) { html = blocoJson(html, 'pp-marca', mp.marca); if (mp.logos) html = blocoJson(html, 'pp-logos', mp.logos); }
+    // selo do topo da pizza já com o texto da empresa (ou fora, se vazio): o app escondia depois e a página pulava
+    if (mp && !semTema && mp.marca.selo !== undefined) html = html.replace(/<span class="selo-huum">[\s\S]*?<\/span>/, () => (mp.marca.selo ? '<span class="selo-huum">' + String(mp.marca.selo).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</span>' : '<span class="selo-huum" hidden></span>'));
     // app do entregador (pp-loja): o arquivo gerado traz o logo e o nome da empresa padrão; aqui vão os desta empresa
     if (mp) html = html.replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m0, a, atual, b) => {
       try { const o = JSON.parse(atual); if (mp.logos) o.logo = mp.logos.h; if (mp.marca.nome) o.nome = mp.marca.nome; return a + jsonNaPagina(o) + b; } catch (er) { return m0; }
