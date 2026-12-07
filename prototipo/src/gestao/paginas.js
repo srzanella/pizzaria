@@ -265,6 +265,7 @@ function marcaVivo() {
 }
 function recebe(p, novo) {
   if (p.dia === E.hoje) E.vivo.set(p.id, p);
+  aoReceberAutomacao(p, novo); // impressão automática e falha do aviso automático (automacao.js)
   invalidaAnalises();
   if (p.mesa) aoSalao({ mesa: p.mesa.id, tipo: 'pedido', pedido: p }); // mapa de mesas e fila do rodízio
   if (novo && p.cobrancaRodizio) novo = false; // a cobrança do rodízio entra na conta, não é pedido da cozinha
@@ -350,7 +351,7 @@ function mensagemStatus(p, st) {
 }
 const linkZapCliente = (p, st) => { const n = foneZap(p.cliente && p.cliente.fone); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(mensagemStatus(p, st)) : null; };
 function ofereceAviso(p) {
-  if (!p || p.status === 'novo' || !linkZapCliente(p)) return;
+  if (!p || p.status === 'novo' || !linkZapCliente(p) || avisoManualDispensado(p)) return; // o aviso automático cuida (automacao.js)
   const t = $('#toastZap');
   const tt = $('#toast'); if (tt) tt.classList.remove('on'); // um aviso por vez no mesmo lugar
   t.innerHTML = '<span>' + esc(p.codigo) + ': ' + esc(NOME_STATUS[p.status].toLowerCase()) + '</span><a class="btn zap sm" href="' + esc(linkZapCliente(p)) + '" target="_blank" rel="noopener">' + icone('zap') + 'Avisar ' + esc(primeiroNome(p.cliente.nome)) + '</a><button type="button" class="link claro" data-acao="fechar-toast">ok</button>';
@@ -359,6 +360,7 @@ function ofereceAviso(p) {
 }
 function pagamentoTexto(p) {
   const pg = p.pagamento || {};
+  if (pg.forma === 'online') return textoPagOnline(p); // pago pelo site (automacao.js)
   let t = NOME_PAG[pg.forma] || 'A combinar';
   if (pg.forma === 'dinheiro') t += pg.semTroco ? ' · sem troco' : pg.trocoPara ? ' · troco p/ ' + brl(pg.trocoPara) + ' (levar ' + brl(Math.max(0, pg.trocoPara - p.total)) + ')' : '';
   return t;
@@ -424,7 +426,7 @@ function desenhaPedido(p) {
     '<div class="gav-acoes">' + (prox ? '<button type="button" class="btn prim" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button>' : '') +
     (zap ? '<a class="btn zap" href="' + esc(zap) + '" target="_blank" rel="noopener">' + icone('zap') + 'Avisar: ' + esc(NOME_STATUS[p.status].toLowerCase()) + '</a>' : '') +
     '<button type="button" class="btn" data-acao="comanda" data-id="' + p.id + '">' + icone('imprimir') + 'Comanda</button></div>' +
-    htmlConferencia(p) +
+    htmlConferencia(p) + htmlAutomacaoPedido(p) +
     (mesa ? '<section class="bloco"><h4>Mesa</h4><p><b>' + esc(rotuloMesa(p)) + '</b>' + (p.mesa && p.mesa.primeiro ? ' · <span class="tag primeiro">1º pedido da mesa</span>' : '') + (p.mesa && p.mesa.juntada ? ' · veio da mesa ' + esc(p.mesa.juntada) : '') + '</p><p>' + (p.cobrancaRodizio ? 'Cobrança do rodízio: entra na conta e não vai para a cozinha.' : p.setor === 'bar' ? 'Bebidas: preparadas no bar, não aparecem na TV da cozinha.' : 'Pedido feito ' + (p.canal === 'garcom' ? 'pelo garçom' : p.canal === 'tablet' ? 'pelo tablet da mesa' : 'pelo QR Code da mesa') + '.') + '</p>' + (p.mesa ? '<p><a class="link" href="#/salao/mapa" data-conta-mesa="' + esc(p.mesa.contaId || '') + '">ver a conta da mesa</a></p>' : '') + '</section>' :
     '<section class="bloco"><h4>Cliente</h4><p><button type="button" class="link forte" data-acao="abrir-cliente" data-chave="' + esc(chave) + '">' + esc(p.cliente.nome) + '</button>' + (p.cliente.fone ? ' · <a href="https://wa.me/' + esc(foneZap(p.cliente.fone) || '') + '" target="_blank" rel="noopener">' + esc(p.cliente.fone) + '</a>' : '') + '</p>' +
     (p.endereco ? '<p>' + esc(enderecoTexto(p)) + (mapa ? ' · <a href="' + esc(mapa) + '" target="_blank" rel="noopener">mapa</a>' : '') + '</p>' + (p.endereco.ref ? '<p>Ref.: ' + esc(p.endereco.ref) + '</p>' : '') : '') + '</section>') +
@@ -478,7 +480,7 @@ PAGINAS.aovivo = async () => {
     '<label class="busca">' + icone('busca') + '<input type="search" id="buscaVivo" placeholder="Buscar código, nome, bairro ou mesa" value="' + esc(filtroVivo.busca) + '"></label>' +
     '<div class="barra-dir"><button type="button" class="btn sm" id="tSom" aria-pressed="' + E.som + '">' + (E.som ? 'Som ligado' : 'Som desligado') + '</button>' +
     (notifPossivel ? '<button type="button" class="btn sm" id="tNotif" aria-pressed="' + (E.notif && Notification.permission === 'granted') + '">' + (E.notif && Notification.permission === 'granted' ? 'Notificações ligadas' : 'Ativar notificações') + '</button>' : '') +
-    '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
+    botaoImpressao() + '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
     '<div class="kanban" id="kanban"></div>';
   c.querySelector('.seg-ctrl').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b) return; filtroVivo.modo = b.dataset.modo; pref.set('filtroModo', filtroVivo.modo); $$('.seg-ctrl [data-modo]', c).forEach((x) => x.setAttribute('aria-pressed', x === b)); desenhaQuadro(); });
   $('#buscaVivo').addEventListener('input', (e) => { filtroVivo.busca = e.target.value; desenhaQuadro(); });
@@ -501,14 +503,14 @@ function htmlCartao(p) {
   const modo = p.modo === 'entrega' ? '<span class="chip-modo">' + icone('moto') + 'Entrega' + (p.endereco && p.endereco.bairro ? ' · ' + esc(p.endereco.bairro) : '') + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') + '</span>' : '<span class="chip-modo">' + icone('loja') + 'Retirada</span>';
   return '<article class="k-cartao st-' + p.status + atraso + '" data-id="' + p.id + '">' +
     '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
-    (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') +
+    (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') + tagsAutomacao(p) +
     '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
     '<div class="k-cli"><b>' + esc(p.cliente.nome) + '</b>' + modo + '</div><p class="k-itens">' + esc(resumoItens(p)) + '</p>' + (p.obs ? '<p class="obs">Obs.: ' + esc(p.obs) + '</p>' : '') +
     (p.modo === 'entrega' && aberto && p.status !== 'novo' ? chipEntregador(p) : '') +
-    '<footer><b>' + brl(p.total) + '</b><span>' + esc(NOME_PAG[(p.pagamento || {}).forma] || 'A combinar') + (p.pago ? ' · <i class="pago">pago</i>' : '') + '</span></footer>' +
+    '<footer><b>' + brl(p.total) + '</b><span>' + pagCartao(p) + '</span></footer>' +
     (aberto ? '<div class="k-acoes">' + (prox ? '<button type="button" class="btn prim sm" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button>' : '') +
       (p.status === 'novo' ? '<button type="button" class="btn sm" data-acao="nao-veio" data-id="' + p.id + '" title="A mensagem do cliente não chegou no WhatsApp">Não veio</button>' : '') +
-      (foneZap(p.cliente.fone) ? '<button type="button" class="btn zap sm quadrado" data-acao="zap" data-id="' + p.id + '" aria-label="Avisar ' + esc(primeiroNome(p.cliente.nome)) + ' no WhatsApp" title="Avisar no WhatsApp">' + icone('zap') + '</button>' : '') + '</div>' : '') + '</article>';
+      (zapAvisado(p) ? seloZap(p) : foneZap(p.cliente.fone) ? '<button type="button" class="btn zap sm quadrado" data-acao="zap" data-id="' + p.id + '" aria-label="Avisar ' + esc(primeiroNome(p.cliente.nome)) + ' no WhatsApp" title="Avisar no WhatsApp">' + icone('zap') + '</button>' : '') + '</div>' : '') + '</article>';
 }
 // pedido da mesa (módulo Salão): o selo da mesa no lugar do cliente, sem endereço, entregador nem WhatsApp
 function htmlCartaoMesa(p) {
