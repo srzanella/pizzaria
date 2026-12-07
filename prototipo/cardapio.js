@@ -42,7 +42,7 @@ const COR = /^(#[0-9A-Fa-f]{3,8})?$/;
 /** Confere a estrutura antes de publicar. Devolve a lista de problemas (vazia = pode publicar). */
 function confere(d) { const a = confereModelo(d); return a.length >= 12 ? a : a.concat(confereSalao(d)).slice(0, 12); }
 // módulo Salão (salao.js): em cada item, onde ele aparece (canal), o preço no salão e o setor que prepara
-const LISTAS_SALAO = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+const LISTAS_SALAO = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens', 'produtos'];
 function confereSalao(d) {
   const erros = [];
   if (!d || typeof d !== 'object') return erros;
@@ -59,7 +59,9 @@ function confereSalao(d) {
 }
 function confereModelo(d) {
   // hamburgueria: outro modelo de cardápio (lanches, adicionais, combos), conferido em cardapio-lanches.js
-  if (d && d.tipo === 'hamburgueria') return require('./cardapio-lanches.js').confere(d);
+  // (restaurante: produtos, grupos de opções e variações, conferidos em cardapio-restaurante.js; o registro é o tipos.js)
+  const outro = require('./tipos.js').confere(d);
+  if (outro) return outro;
   const erros = [];
   const e = (m) => { if (erros.length < 12) erros.push(m); };
   const lista = (v, nome) => { if (!Array.isArray(v)) { e(nome + ': lista ausente'); return []; } return v; };
@@ -221,7 +223,7 @@ module.exports = function criaCardapio(ctx) {
       const b = await lerCorpo(req, 1024);
       const l = await um('SELECT dados FROM cardapio_versoes WHERE versao = $1', [+b.versao || 0]);
       if (!l) throw erro(404, 'versão não encontrada');
-      const tipoDe = (d) => (d && d.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria');
+      const tipoDe = require('./tipos.js').doCardapio;
       if (tipoDe(l.dados) !== tipoDe(dados())) throw erro(409, 'Essa versão é de ' + tipoDe(l.dados) + ' e a loja agora é ' + tipoDe(dados()) + ': não dá para voltar para ela.');
       const v = await publica(Number.isInteger(b.base) ? b.base : -1, limpa(l.dados), s, 'volta à versão ' + b.versao);
       return json(res, 200, { versao: v, dados: dados() });

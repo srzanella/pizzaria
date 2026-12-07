@@ -114,6 +114,7 @@ module.exports = function criaPush(ctx) {
   const rotulo = () => '[' + ((ctx.empresa && ctx.empresa.slug) || 'loja') + '] aviso no celular:';
   const nomeLoja = () => { try { return String((ctx.nomeLoja && ctx.nomeLoja()) || '').trim(); } catch (e) { return ''; } };
   const lanche = () => { try { return ((ctx.dadosSite && ctx.dadosSite().tipo) || (ctx.empresa && ctx.empresa.tipo)) === 'hamburgueria'; } catch (e) { return false; } };
+  const restaurante = () => { try { return ((ctx.dadosSite && ctx.dadosSite().tipo) || (ctx.empresa && ctx.empresa.tipo)) === 'restaurante'; } catch (e) { return false; } };
 
   /* ---------- tabela das inscrições (migração aditiva, com trava: instâncias subindo juntas não brigam) ---------- */
   let tabela = null;
@@ -217,7 +218,7 @@ module.exports = function criaPush(ctx) {
   /* ---------- a mensagem (mínima) e o envio ---------- */
   function frase(p) {
     return ({
-      novo: 'foi recebido', preparo: 'está sendo preparado', forno: lanche() ? 'está na chapa' : 'está no forno', saiu: 'saiu para entrega',
+      novo: 'foi recebido', preparo: 'está sendo preparado', forno: lanche() ? 'está na chapa' : restaurante() ? 'está sendo finalizado' : 'está no forno', saiu: 'saiu para entrega',
       pronto: 'está pronto para retirar', concluido: p.modo === 'retirada' ? 'foi retirado. Bom apetite!' : 'chegou. Bom apetite!', cancelado: 'foi cancelado'
     })[p.status] || 'mudou de etapa';
   }

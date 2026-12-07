@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const { geraHash, confere: confereSenha, problemaSenha, senhaProvisoria } = require('./equipe.js');
 const REC = require('./recursos.js');
+const TIPOS = require('./tipos.js'); // pizzaria, hamburgueria e restaurante
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor JSONB NOT NULL);
@@ -245,6 +246,8 @@ module.exports = function criaSaas(X) {
       await c.query(ESQUEMA);
       for (const p of PLANOS_INICIAIS) await c.query('INSERT INTO planos (codigo, nome, descricao, preco, por_loja, recursos, ordem) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) ON CONFLICT (codigo) DO NOTHING', [p.codigo, p.nome, p.descricao, p.preco, p.por_loja, JSON.stringify(p.recursos), p.ordem]);
       for (const a of REC.ADICIONAIS_INICIAIS) await c.query('INSERT INTO adicionais (codigo, nome, descricao, preco, faixas, requer, tipos, teste_dias, ordem) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9) ON CONFLICT (codigo) DO NOTHING', [a.codigo, a.nome, a.descricao, a.preco, JSON.stringify(a.faixas), a.requer, JSON.stringify(a.tipos), a.testeDias, a.ordem]);
+      // tipo restaurante (06/12/2026): o Salão, que valia para pizzaria e hamburgueria, passa a valer também para ele
+      await c.query(`UPDATE adicionais SET tipos = tipos || '["restaurante"]'::jsonb WHERE codigo = 'salao' AND tipos @> '["hamburgueria"]'::jsonb AND NOT tipos @> '["restaurante"]'::jsonb`);
       if (!(await c.query("SELECT 1 FROM config WHERE chave = 'cobranca'")).rowCount) await c.query("INSERT INTO config (chave, valor) VALUES ('cobranca', $1::jsonb)", [JSON.stringify(COBRANCA_PADRAO)]);
       await semeiaOperador(c);
       // aparência do site: no começo, o operador "admin" é quem edita (a permissão se dá a outros em Operadores)
@@ -447,7 +450,7 @@ module.exports = function criaSaas(X) {
     const slug = String(b.slug || '').trim().toLowerCase();
     if (!SLUG.test(slug) || RESERVADOS.has(slug)) throw erro(400, 'Endereço inválido: use letras minúsculas, números e hífen (ex.: pizzaria-do-joao).');
     if (cache.porSlug.has(slug) || (await um('SELECT 1 FROM empresas WHERE slug = $1', [slug]))) throw erro(409, 'Já existe uma empresa com esse endereço.');
-    const tipo = b.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+    const tipo = TIPOS.valido(b.tipo);
     const modelo = modeloDe(tipo);
     if (!modelo) throw erro(400, 'O site de ' + tipo + ' ainda não está disponível nesta instalação.');
     const plano = b.planoId ? await um('SELECT * FROM planos WHERE id = $1', [+b.planoId]) : null;
@@ -499,7 +502,7 @@ module.exports = function criaSaas(X) {
   const visaoEstado = (x) => ({ codigo: x.codigo, situacao: x.situacao, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, teveTeste: !!x.teve_teste, cobrarDesde: x.cobrar_desde ? String(x.cobrar_desde).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoPor: x.pedido_por, pedidoObs: x.pedido_obs, atualizadoEm: x.atualizado_em });
   const visaoAdicional = (a) => ({ codigo: a.codigo, nome: a.nome, descricao: a.descricao, preco: +a.preco, faixas: (a.faixas || []).map((f) => ({ mesas: +f.mesas || 0, preco: +f.preco || 0 })), requer: a.requer, tipos: a.tipos || [], testeDias: a.teste_dias, ativo: a.ativo });
   const rotuloFaixa = (ad, i) => { const f = ((ad && ad.faixas) || [])[i]; return !f ? '' : +f.mesas > 0 ? 'até ' + f.mesas + ' mesas' : 'mesas sem limite'; };
-  const nomeTipo = (t) => (t === 'hamburgueria' ? 'hamburguerias' : 'pizzarias');
+  const nomeTipo = TIPOS.plural;
 
   /* ======================= módulos adicionais (Salão, Rodízio) ======================= */
   // o lojista pede na gestão: na primeira vez já ganha o teste grátis; depois, fica o pedido para o portal decidir
@@ -856,7 +859,7 @@ module.exports = function criaSaas(X) {
       for (const e of es) for (const x of e._adicionais || []) if (x.pedido_em && (x.situacao === 'pedido' || x.situacao === 'teste' || (x.situacao === 'ativo' && x.faixa_pedida != null))) pedidosAtivacao.push({ empresaId: e.id, empresa: e.nome, codigo: x.codigo, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, nome: (cache.catalogo.get(x.codigo) || {}).nome || x.codigo, situacao: x.situacao, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoObs: x.pedido_obs || '' });
       pedidosAtivacao.sort((a, b) => String(b.pedidoEm).localeCompare(String(a.pedidoEm)));
       return json(res, 200, {
-        empresas: { total: es.length, ativas: es.filter((e) => e.situacao === 'ativa').length, suspensas: es.filter((e) => e.situacao === 'suspensa').length, emTeste: es.filter((e) => e.teste_ate && String(e.teste_ate).slice(0, 10) >= hoje).length, pizzarias: es.filter((e) => e.tipo === 'pizzaria').length, hamburguerias: es.filter((e) => e.tipo === 'hamburgueria').length },
+        empresas: { total: es.length, ativas: es.filter((e) => e.situacao === 'ativa').length, suspensas: es.filter((e) => e.situacao === 'suspensa').length, emTeste: es.filter((e) => e.teste_ate && String(e.teste_ate).slice(0, 10) >= hoje).length, pizzarias: es.filter((e) => e.tipo === 'pizzaria').length, hamburguerias: es.filter((e) => e.tipo === 'hamburgueria').length, restaurantes: es.filter((e) => e.tipo === 'restaurante').length },
         receita: { mensalPrevista: mensal, mensalPlanos, mensalAdicionais, recebidoMes: +mes.recebido, faturadoMes: +mes.faturado },
         atrasadas: abertas.filter((f) => String(f.vencimento).slice(0, 10) < hoje).map((f) => ({ id: f.id, descricao: f.descricao, valor: +f.valor, vencimento: String(f.vencimento).slice(0, 10), dias: difDias(String(f.vencimento).slice(0, 10), hoje), empresa: f.empresa_nome, grupo: f.grupo_nome })),
         mercadoPago: !!(await mpConfig()),
@@ -910,7 +913,8 @@ module.exports = function criaSaas(X) {
       const e = empresa(id(mt[1]));
       if (!e) throw erro(404, 'empresa não encontrada');
       const b = await lerCorpo(req, 1024);
-      const tipo = b.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+      const tipo = TIPOS.valido(b.tipo, null);
+      if (!tipo) throw erro(400, 'Tipo de loja desconhecido.');
       if (tipo === e.tipo) throw erro(400, 'A empresa já é ' + tipo + '.');
       if (e.legado) throw erro(400, 'A empresa nº 1 (a que existia antes do SaaS) não muda de tipo.');
       const modelo = modeloDe(tipo);
@@ -938,7 +942,7 @@ module.exports = function criaSaas(X) {
       if (!op.edita_sites) throw erro(403, 'Você não tem a permissão "Editar sites". Peça a um administrador em Operadores.');
       const e = empresa(id(mt[1]));
       if (!e) throw erro(404, 'empresa não encontrada');
-      const tipo = e.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+      const tipo = TIPOS.valido(e.tipo);
       const loja = await X.lojas.loja(e);
       if (!mt[2] && m === 'GET') {
         const a = loja.siteAtual();
