@@ -4,7 +4,8 @@
 //   - os textos que falam de lanche (lista TEXTOS abaixo: se a página da hamburgueria mudar um deles, o build avisa);
 //   - no marcador @@dados-lanche@@: o CSS do restaurante (src/restaurante/restaurante.css), as ilustrações
 //     (src/restaurante/ilustra.js) e a primeira pintura (src/restaurante/topo.js), sem o desenho do lanche;
-//   - no fim: src/restaurante/restaurante.js no lugar do lanches.js (os outros scripts são os mesmos).
+//   - no fim: src/restaurante/restaurante.js no lugar do lanches.js (os outros scripts são os mesmos: pedidos, pagar,
+//     mapa, extras, conta, mesa e loja-cliente; também o CSS da faixa do topo e da barra do celular e as fontes servidas por nós).
 // O build.js chama montaRestaurante({ src, logos, dados }) e grava dist/restaurante.html.
 // Uso direto, para testar: node build-restaurante.js <arquivo-de-saída.html>  (documento completo, com o modelo)
 const fs = require('fs');
@@ -49,16 +50,21 @@ function montaRestaurante({ src, logos, dados } = {}) {
   const blocoDados =
     '<style id="pp-restaurante-css">' + ler('restaurante/restaurante.css') + '</style>' +
     '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>' +
+    '<style id="pp-loja-css">' + ler('loja-cliente.css') + '</style>' + // faixa do topo e barra de baixo no celular
     '\n<script type="application/json" id="pp-logos">' + jsonSeguro(logos) + '</script>' +
     '\n<script type="application/json" id="pp-data">' + jsonSeguro(dados) + '</script>' +
     '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
     '\n<script>\n' + ler('restaurante/ilustra.js') + '\n' + ler('restaurante/topo.js') + '\n</script>\n';
-  return pagina.replace(MARCA_DADOS, () => blocoDados).replace(MARCA_TOPO, () => '<script>window.PPLancheTopo && PPLancheTopo()</script>') +
+  const fontes = require('./fontes-loja.js').prepara(dir, null).fontes; // fontes servidas por nós (build.js grava os arquivos)
+  return pagina.replace('<!--build:fontes-loja-->', () => fontes).replace(MARCA_DADOS, () => blocoDados).replace(MARCA_TOPO, () => '<script>window.PPLancheTopo && PPLancheTopo()</script>') +
     '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' +
     '\n<script>\n' + ler('pedidos.js') + '\n</script>' +
+    '\n<script>\n' + ler('pagar.js') + '\n</script>' + // pagar agora (Mercado Pago da loja) no acompanhamento
     '\n<script>\n' + ler('mapa-local.js') + '\n</script>' +
+    '\n<script>\n' + ler('extras.js') + '\n</script>' + // pedido agendado, avaliações e fidelidade
     '\n<script>\n' + ler('conta.js') + '\n</script>' +
     '\n<script>\n' + ler('mesa.js') + '\n</script>' +
+    '\n<script>\n' + ler('loja-cliente.js') + '\n</script>' + // faixa de informações do topo e barra de baixo no celular
     '\n<script>\n' + ler('restaurante/restaurante.js') + '\n</script>\n';
 }
 

@@ -743,7 +743,7 @@
   /* ================= checkout em 3 passos: Seu pedido · Entrega e pagamento · Confirmar ================= */
   const CK = Object.assign({ passo: 0, modo: null, nome: '', fone: '', cep: '', rua: '', bairro: '', cidade: '', numero: '', compl: '', ref: '', km: null, taxa: null, geo: null, geoPrec: null, geoSalvo: false, lojaGeo: null, fora: false, viaBairro: false, bairroSel: '', calcErro: '', calculando: false, pag: null, trocoPara: '', semTroco: false, cupom: '', obsGeral: '', enviado: null, semNumero: false, endManual: false, buscandoCep: false, cepErro: '', aviso: '' }, store.get('cliente', {}), { passo: 0, enviado: null, calculando: false, buscandoCep: false, cepErro: '', aviso: '', totalVisto: null });
   if (!['entrega', 'retirada'].includes(CK.modo)) CK.modo = null;
-  if (!['pix', 'credito', 'debito', 'dinheiro'].includes(CK.pag)) CK.pag = null;
+  if (!['pix', 'credito', 'debito', 'dinheiro', 'online'].includes(CK.pag)) CK.pag = null;
   // na mesa: sem entrega nem pagamento (a conta é paga no caixa); só o apelido e a observação
   if (MESA) Object.assign(CK, { modo: 'retirada', pag: null, cupom: '', obsGeral: '', apelido: '', envioMesa: null });
   // o que este aparelho usou da última vez volta preenchido: nome, WhatsApp, endereço, entrega ou retirada e pagamento
@@ -754,7 +754,8 @@
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
-    return Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    const T = Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    return window.ExtrasPP && !BALCAO && !MESA ? ExtrasPP.totais(T) : T; // saldo de fidelidade (extras.js)
   }
   const gavetaAberta = () => $('#gaveta').classList.contains('aberto');
   function abrirGaveta(passo) {
@@ -800,13 +801,14 @@
         if (CK.calculando) return P('Só um instante: calculando a taxa de entrega.');
         if (CK.taxa == null) return P(CK.viaBairro ? 'Escolha a região da entrega.' : 'Calcule a taxa de entrega para continuar.', CK.viaBairro ? '#ckBairroSel' : '[data-ck="calcular"]');
       }
-      if (!CK.pag) return P('Escolha a forma de pagamento.', '.pag-ops');
+      if (!CK.pag || (CK.pag === 'online' && !pagsCK().some((x) => x[0] === 'online'))) return P('Escolha a forma de pagamento.', '.pag-ops');
       if (CK.pag === 'dinheiro' && !CK.semTroco) {
         const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
         if (!v) return P('Informe com quanto vai pagar, ou marque que não precisa de troco.', '#ckTroco');
         if (v < totais().total) return P('O valor em mãos precisa ser maior que o total (' + brl(totais().total) + ').', '#ckTroco');
       }
     }
+    if (tudo && window.ExtrasPP) { const ex = ExtrasPP.erroConfirmar(podePedir()); if (ex !== undefined) return ex ? P(ex, '.ex-quando') : null; } // agendamento (extras.js)
     if (tudo && !podePedir()) return P('Estamos fechados agora. ' + statusAgora().texto + '.');
     return null;
   }
@@ -867,7 +869,7 @@
       else rod += '<div class="botoes">' + (CK.passo > 0 ? '<button class="btn btn-ghost" type="button" data-ck="voltar">Voltar</button>' : '<button class="btn btn-ghost" type="button" data-ck="fechar">Pedir mais</button>') +
         '<button class="btn" type="button" data-ck="avancar">' + (CK.passo === 0 ? 'Continuar' : 'Revisar pedido') + ' <span class="seta" aria-hidden="true">→</span></button></div>';
       // fechado é mostrado com calma no corpo; outros problemas (item que esgotou agora) ficam aqui
-      if (pr && (podePedir() || MESA)) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
+      if (pr && (podePedir() || MESA || (window.ExtrasPP && ExtrasPP.podeAgendarFechado()))) setTimeout(() => { const e = $('#ckErro'); if (e) e.textContent = pr.msg; }, 0);
     }
     $('#gavRodape').innerHTML = rod;
     // o total conta até o valor novo (pôs uma bebida, a taxa chegou)
@@ -919,6 +921,8 @@
     ['debito', 'Débito', 'maquininha na entrega ou no balcão', '<rect x="3" y="6" width="18" height="13" rx="2.2"/><path d="M3 10.5h18M14 15h3"/>'],
     ['dinheiro', 'Dinheiro', 'a gente leva o troco', '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/>']
   ];
+  // "Pagar agora" (Pix ou cartão pelo site, na conta Mercado Pago da loja: pagar.js) quando a loja ligou
+  const pagsCK = () => (window.PagarPP && PagarPP.ativo && !BALCAO && !MESA ? [PagarPP.forma().concat(PAGS[0][3])] : []).concat(PAGS);
   // passo 2: entrega ou retirada, quem recebe, endereço com a taxa e pagamento, numa tela só
   function htmlDados(T) {
     const c = D.config;
@@ -931,7 +935,7 @@
     if (CK.modo === 'retirada') h += '<div class="info-box"><b>Retire em:</b>' + esc(c.endereco || 'no endereço da loja (mandamos no WhatsApp)') + '<span>Pronto em ' + esc(c.tempoRetirada || '') + '.</span></div>';
     if (CK.modo === 'entrega') h += htmlEndereco();
     h += '</div><div class="ck-bloco"><div class="ck-tit">Pagamento <small>na entrega ou na retirada</small></div><div class="pag-ops" role="radiogroup" aria-label="Forma de pagamento">' +
-      PAGS.map(([id, n, s, ico]) => '<button type="button" class="op" role="radio" data-pag="' + id + '" aria-checked="' + (CK.pag === id) + '"><span class="pag-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + ico + '</svg></span><span class="nome">' + n + '</span><span class="sub">' + s + '</span><span class="bolinha"></span></button>').join('') + '</div>';
+      pagsCK().map(([id, n, s, ico]) => '<button type="button" class="op" role="radio" data-pag="' + id + '" aria-checked="' + (CK.pag === id) + '"><span class="pag-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + ico + '</svg></span><span class="nome">' + n + '</span><span class="sub">' + s + '</span><span class="bolinha"></span></button>').join('') + '</div>';
     if (CK.pag === 'dinheiro') {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
       h += '<div class="troco"><label class="campo-rot">Vou pagar com (R$)<input class="campo num" id="ckTroco" inputmode="decimal" value="' + esc(CK.trocoPara) + '" placeholder="Ex.: 100"' + (CK.semTroco ? ' disabled' : '') + '></label>' +
@@ -987,7 +991,7 @@
     salvaCliente(); renderGaveta();
     toast(mudou ? 'Local da entrega ajustado' + (CK.taxa != null ? ' · taxa ' + brl(CK.taxa) : '') : 'Local da entrega confirmado');
   }
-  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
+  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pagar agora pelo site (Pix ou cartão), logo depois de enviar' };
   // passo 3: tudo numa olhada, observação e o que acontece depois (sem alarme: é só conferir e mandar)
   // mesa: o resumo da rodada, o apelido e a observação (o pedido vai direto para a cozinha)
   function htmlConfirmarMesa(T) {
@@ -997,7 +1001,7 @@
   }
   function htmlConfirmar(T) {
     if (MESA) return htmlConfirmarMesa(T);
-    const c = D.config, aberto = podePedir();
+    const c = D.config, aberto = podePedir() || !!(window.ExtrasPP && !BALCAO && ExtrasPP.podeAgendarFechado()); // fechado, mas dá para agendar
     const primeiro = String(CK.nome || '').trim().split(/\s+/)[0];
     let h = BALCAO ? '<div class="info-box"><b>Lançamento da equipe</b>Confira o resumo e toque em <b>Lançar no painel</b>: o pedido entra direto na cozinha.</div>'
       : '<div class="conf-ola"><span class="saco">' + SACO_SVG + '</span><div><b>Tudo certo' + (primeiro ? ', ' + esc(primeiro) : '') + '!</b><span>Confira e mande pelo WhatsApp: a gente confirma por lá.</span></div></div>';
@@ -1009,6 +1013,7 @@
     const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
     h += '<div class="info-box conf-bloco"><div class="cab"><span>Pagamento</span><button class="link-acao" type="button" data-ckir="1">Alterar</button></div><p>' + esc(NOME_PAG[CK.pag] || '') + (CK.pag === 'dinheiro' ? (CK.semTroco ? ' · sem troco' : v ? ' · troco para ' + brl(v) + ' (levamos ' + brl(v - T.total) + ')' : '') : '') + '</p></div>';
     h += '<div class="resumo-linhas"><div><span>Subtotal</span><span class="num">' + brl(T.sub) + '</span></div>' + T.aplic.map((a) => '<div class="desc"><span>' + esc(a.nome) + '</span><span class="num">' + (a.brinde ? 'brinde' : a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</span></div>').join('') + (CK.modo === 'entrega' ? '<div><span>Entrega</span><span class="num">' + (T.freteGratis ? 'grátis' : brl(T.taxa)) + '</span></div>' : '') + '<div style="font-weight:800;font-size:18px"><span>Total</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    if (window.ExtrasPP && !BALCAO) h += ExtrasPP.htmlCheckout(T); // quando (agora ou agendado) e saldo de fidelidade
     h += '<label class="campo-rot">Observação para a loja <small>(opcional)</small><textarea id="ckObsGeral" maxlength="300" placeholder="Ex.: interfone quebrado, chamar no portão">' + esc(CK.obsGeral) + '</textarea></label>';
     if (!aberto) h += '<div class="conf-fechado" role="status"><b>Estamos fechados agora</b>' + esc(statusAgora().texto) + '. Seu pedido fica guardado aqui: é só voltar quando abrirmos.</div>';
     else if (!BALCAO) h += '<ol class="conf-passos"><li><i>1</i><span>Toque em <b>Concluir no WhatsApp</b>: a conversa abre com o pedido escrito.</span></li><li><i>2</i><span>Toque em <b>enviar</b> por lá. A gente responde confirmando o pedido.</span></li>' + (window.PedidosPP && PedidosPP.servidor ? '<li><i>3</i><span>Acompanhe o preparo por aqui, ao vivo.</span></li>' : '') + '</ol>';
@@ -1034,7 +1039,7 @@
     return '<div class="enviado"><div class="saco">' + SACO_SVG + '</div><h3 style="font-size:26px">Agora é só enviar no WhatsApp</h3>' +
       '<div class="enviado-info" role="status"><b>Pedido ' + esc(it.codigo) + ' pronto para enviar</b>Abrimos o WhatsApp com o pedido escrito. Toque em <b>enviar</b> por lá e a gente confirma rapidinho.</div>' +
       '<a class="btn btn-verde btn-lg" href="' + esc(linkZap(totais(), it.codigo, it.token)) + '" target="_blank" rel="noopener">Abrir o WhatsApp de novo</a>' +
-      (it.token ? '<a class="btn btn-ghost" href="#acompanhar/' + esc(it.token) + '">Acompanhar meu pedido</a>' : '') +
+      (it.token ? '<a class="btn ' + (CK.pag === 'online' ? 'btn-verde' : 'btn-ghost') + '" href="#acompanhar/' + esc(it.token) + '">' + (CK.pag === 'online' ? 'Pagar agora (Pix ou cartão)' : 'Acompanhar meu pedido') + '</a>' : '') +
       '<p style="font-size:14px;color:var(--texto-2)">Não abriu? Copie o pedido e mande para <b>' + esc(foneFmt(D.config.whatsapp)) + '</b>.</p><button class="btn btn-ghost" type="button" data-ck="copiar">Copiar pedido</button><textarea id="msgCopia" readonly hidden style="min-height:120px;font-size:12px">' + esc(it.msg) + '</textarea>' +
       (it.token && window.ContaPP && ContaPP.ativa ? (contaAtual() ? '<p class="conta-salvo">Pedido guardado na sua conta: da próxima vez, é só tocar em <b>Pedir de novo</b>.</p>' : '<button type="button" class="conta-convite" data-ck="entrar"><b>Guarde este pedido na sua conta</b><span>Da próxima vez é só tocar em "Pedir de novo". Sem senha: entre com o celular ou o Google.</span></button>') : '') +
       (LOGOS.v ? '<img class="logo-v" src="' + LOGOS.v + '" alt="' + esc(nomeLoja()) + '">' : '') + '</div>';
@@ -1075,6 +1080,7 @@
     L.push('🍽️ *NOVO PEDIDO — via site*');
     L.push('_' + nomeLoja() + ' · mensagem gerada pelo sistema de pedidos_');
     L.push('Pedido ' + (codigo || '(gerado ao enviar)') + ' · ' + (CK.modo === 'retirada' ? 'Retirada' : 'Entrega' + (CK.km != null ? ' · ' + CK.km.toFixed(1).replace('.', ',') + ' km' : '')));
+    if (window.ExtrasPP) ExtrasPP.linhaAgenda(L);
     L.push('');
     L.push('*Itens*');
     CART.forEach((l) => {
@@ -1094,7 +1100,7 @@
     if (CK.modo === 'entrega') L.push('Entrega: ' + (T.freteGratis ? 'grátis' : brl(T.taxa)));
     L.push('*Total: ' + brl(T.total) + '*');
     L.push('');
-    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' }[CK.pag] || '';
+    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pago pelo site (Pix ou cartão, pelo link do acompanhamento)' }[CK.pag] || '';
     let pag = '*Pagamento:* ' + pagN;
     if (CK.pag === 'dinheiro') { const v = parseFloat(String(CK.trocoPara).replace(',', '.')); pag += CK.semTroco ? ' — sem troco' : v ? ' — troco para ' + brl(v) + ' (levar ' + brl(v - T.total) + ')' : ''; }
     L.push(pag);
@@ -1755,6 +1761,7 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: false, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, desenhoPedido, anima, toast });
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if (gavetaAberta() && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);
