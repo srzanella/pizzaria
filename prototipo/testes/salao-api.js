@@ -110,6 +110,12 @@ const codigo = () => '#T' + crypto.randomBytes(2).toString('hex').toUpperCase();
       const beb = card.adicionais.find((x) => x.tipo === 'bebida' && x.ativo !== false && !x.esgotado);
       itens = [{ qtd: 1, tipo: 'pizza', nome: 'Pizza ' + s.nome, tamanho: 'grande', sabores: [s.id], borda: 'sem', valor: 1 }];
       if (beb) itens.push({ qtd: 2, tipo: 'item', nome: beb.nome, itemId: beb.id, valor: 1 });
+    } else if (emp.tipo === 'restaurante') { // produto sem opções obrigatórias + uma bebida (vai para o bar se o setor for bar)
+      const livre = (x) => x.ativo !== false && !x.esgotado && x.preco != null && !(x.variacoes || []).length && !(x.grupos || []).some((g) => ((card.grupos || []).find((y) => y.id === g) || {}).min > 0) && !(x.dias || []).length;
+      const l = card.produtos.find((x) => livre(x) && x.setor !== 'bar');
+      const beb = card.produtos.find((x) => livre(x) && x.setor === 'bar');
+      itens = [{ qtd: 1, tipo: 'produto', nome: l.nome, produtoId: l.id, opcoes: [], valor: 1 }];
+      if (beb) itens.push({ qtd: 2, tipo: 'produto', nome: beb.nome, produtoId: beb.id, opcoes: [], valor: 1 });
     } else {
       const l = card.lanches.find((x) => x.ativo !== false && !x.esgotado);
       const beb = (card.itens || []).find((x) => x.tipo === 'bebida' && x.ativo !== false && !x.esgotado);
