@@ -37,7 +37,7 @@ const crypto = require('crypto');
 const { gerarDemo } = require('./demo.js');
 
 const MODOS_FOTO = ['detalhe', 'cartao', 'desligado'];
-const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, simulador: true, destaque: '' };
+const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, restaurante: null, simulador: true, destaque: '' };
 const ZAP_PADRAO = '17992301855'; // WhatsApp comercial informado em 04/12/2026; o portal → Vitrine troca
 const SITUACOES = ['novo', 'conversando', 'cliente', 'descartado']; // interessados: em que pé está a conversa
 const TIPOS_LOJA = ['pizzaria', 'hamburgueria', 'as duas'];
@@ -126,7 +126,7 @@ function pedidosDeLanche(d) {
 // a vitrine fica sempre aberta: o histórico e os pedidos do simulador saem de um cardápio aberto todo dia
 const todoDiaAberto = (d) => Object.assign({}, d, { horarios: [0, 1, 2, 3, 4, 5, 6].map((dia) => ({ dia, aberto: true, abre: '18:00', fecha: '23:30' })) });
 // a lista serve para o tipo de cozinha? (o gerador de demonstração pode ainda não saber fazer lanche)
-const listaServe = (lista, tipo) => Array.isArray(lista) && lista.length > 0 && lista.some((p) => (p.itens || []).some((i) => (tipo === 'hamburgueria' ? i.tipo === 'lanche' || i.tipo === 'combo' : i.tipo === 'pizza')));
+const listaServe = (lista, tipo) => Array.isArray(lista) && lista.length > 0 && lista.some((p) => (p.itens || []).some((i) => (tipo === 'hamburgueria' ? i.tipo === 'lanche' || i.tipo === 'combo' : tipo === 'restaurante' ? i.tipo === 'produto' : i.tipo === 'pizza')));
 
 module.exports = function criaVitrine(V) {
   // V: { pool, um, todos, erro, json, lerCorpo, cookies, ipDe, seguro, limite, paginaSimples, saas, temas, obtemLoja,
@@ -138,16 +138,17 @@ module.exports = function criaVitrine(V) {
   const origemProduto = () => (local ? 'http://conheca.localhost' + porta : 'https://conheca.' + V.dominioBase);
 
   /* ======================= configuração (banco de controle, chave "vitrine") ======================= */
-  let cfg = Object.assign({}, PADRAO), cfgVersao = 0, planos = [], testeDias = 14;
+  let cfg = Object.assign({}, PADRAO), cfgVersao = 0, planos = [], testeDias = 14, adicionais = [];
   async function carrega() {
-    const [l, pl, cob] = await Promise.all([
+    const [l, pl, cob, ads] = await Promise.all([
       um("SELECT valor FROM config WHERE chave = 'vitrine'"),
       todos('SELECT id, codigo, nome, descricao, preco, por_loja, recursos, ordem FROM planos WHERE ativo ORDER BY ordem, id'),
-      um("SELECT valor FROM config WHERE chave = 'cobranca'")
+      um("SELECT valor FROM config WHERE chave = 'cobranca'"),
+      todos('SELECT codigo, nome, descricao, preco, faixas, requer FROM adicionais WHERE ativo ORDER BY ordem, codigo').catch(() => [])
     ]);
     const novo = Object.assign({}, PADRAO, l ? l.valor : {});
     const td = cob && cob.valor && Number.isFinite(+cob.valor.testeDias) ? +cob.valor.testeDias : 14;
-    if (JSON.stringify(novo) !== JSON.stringify(cfg) || JSON.stringify(pl) !== JSON.stringify(planos) || td !== testeDias) { cfg = novo; planos = pl; testeDias = td; cfgVersao++; }
+    if (JSON.stringify(novo) !== JSON.stringify(cfg) || JSON.stringify(pl) !== JSON.stringify(planos) || td !== testeDias || JSON.stringify(ads) !== JSON.stringify(adicionais)) { cfg = novo; planos = pl; testeDias = td; adicionais = ads; cfgVersao++; }
   }
   const recarrega = () => carrega().catch((e) => console.error('vitrine (configuração):', e.message));
   setTimeout(recarrega, 1500).unref();
@@ -162,8 +163,7 @@ module.exports = function criaVitrine(V) {
   }
   const ehVitrine = (e) => {
     if (!e) return false;
-    const a = vitrineDe('pizzaria'), b = vitrineDe('hamburgueria');
-    return (!!a && a.id === e.id) || (!!b && b.id === e.id);
+    return ['pizzaria', 'hamburgueria', 'restaurante'].some((t) => { const v = vitrineDe(t); return !!v && v.id === e.id; });
   };
 
   /* ======================= quem está olhando (o simulador só cria pedido com alguém vendo) ======================= */
@@ -197,6 +197,11 @@ module.exports = function criaVitrine(V) {
       try {
         const d = JSON.parse(atual);
         d.config = Object.assign({}, d.config, { modoTeste: true, statusManual: 'aberto' });
+        // o modo teste mostraria as etiquetas "exemplo" / "preço exemplo" do cardápio modelo: na vitrine, nada disso
+        const semExemplo = (v) => { if (Array.isArray(v)) v.forEach(semExemplo); else if (v && typeof v === 'object') { delete v.exemplo; Object.values(v).forEach(semExemplo); } };
+        semExemplo(d);
+        if (d.entrega && Array.isArray(d.entrega.bairros)) { const reais = d.entrega.bairros.filter((x) => !/exemplo/i.test((x && x.nome) || '')); const NOMES = ['Centro', 'Jardim América', 'Vila Nova', 'Alto da Boa Vista', 'Parque das Flores'];
+          d.entrega.bairros = reais.length ? reais : d.entrega.bairros.map((x, i) => Object.assign({}, x, { nome: NOMES[i % NOMES.length] })); }
         return a + jsonNaPagina(d) + b;
       } catch (e) { return m0; }
     });
@@ -595,7 +600,7 @@ module.exports = function criaVitrine(V) {
   let simulando = false;
   async function simula() {
     if (simulando || !cfg.simulador) return;
-    const alvos = [vitrineDe('pizzaria'), vitrineDe('hamburgueria')].filter(Boolean);
+    const alvos = [vitrineDe('pizzaria'), vitrineDe('hamburgueria'), vitrineDe('restaurante')].filter(Boolean);
     if (!alvos.length) return;
     simulando = true;
     let c = null, travou = false;
@@ -620,9 +625,10 @@ module.exports = function criaVitrine(V) {
     const cat = V.temas.catalogo(), dq = codigoDestaque();
     return {
       nome: nomeProduto(), neutro: NEUTRO, frase: cfg.frase || '', whatsapp: zap(cfg.whatsapp) || zap(ZAP_PADRAO), email: cfg.email || '', teste: testeDias,
-      vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')) },
+      vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')), restaurante: empresaPublica(vitrineDe('restaurante')) },
       catalogo: { familias: cat.familias || [], temas: (cat.temas || []).map((t) => ({ id: t.id, familia: t.familia, nome: t.nome, descricao: t.descricao, cores: t.cores, escuro: !!t.escuro })) },
       planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome, descricao: p.descricao, preco: +p.preco || 0, porLoja: !!p.por_loja, recursos: p.recursos || {}, destaque: p.codigo === dq })),
+      adicionais: adicionais.map((a) => ({ codigo: a.codigo, nome: a.nome, descricao: a.descricao, preco: +a.preco || 0, requer: a.requer || '', faixas: (Array.isArray(a.faixas) ? a.faixas : []).map((f) => ({ mesas: +f.mesas || 0, preco: +f.preco || 0 })) })),
       origem: origemProduto()
     };
   }
@@ -635,7 +641,8 @@ module.exports = function criaVitrine(V) {
         .concat(r.appEntregador ? ['App do entregador com mapa ao vivo'] : [])
         .concat(r.dominioProprio ? ['Domínio próprio (www.sualoja.com.br)'] : [])
         .concat(r.grupo ? ['Painel do grupo e uma fatura só'] : [])
-        .concat(+r.maxEntregadores > 0 ? ['Até ' + r.maxEntregadores + ' entregadores'] : []);
+        .concat(+r.maxEntregadores > 0 ? ['Até ' + r.maxEntregadores + ' entregadores'] : [])
+        .concat(['Suporte de gente pelo WhatsApp, todo dia das 10h às 23h']);
       const preco = p.preco > 0 ? '<span class="plano-preco"><b>' + escHtml(brl(p.preco)) + '</b><small>/mês' + (p.porLoja ? ' por loja' : '') + '</small></span>' : '<span class="plano-preco"><b>Sob consulta</b></span>';
       // o botão leva ao formulário do fim da página com o plano já escolhido (produto.js)
       return '<article class="plano revela' + (p.destaque ? ' destaque' : '') + '" style="--i:' + i + '">' + (p.destaque ? '<span class="plano-tag">Recomendado</span>' : '') +
@@ -643,12 +650,29 @@ module.exports = function criaVitrine(V) {
         '<ul>' + itens.map((t) => '<li>' + escHtml(t) + '</li>').join('') + '</ul><a class="btn btn-plano" data-plano="' + escHtml(p.nome) + '" data-mede="plano-' + escHtml(p.codigo) + '" href="#contato">' + (teste > 0 ? 'Testar o ' : 'Quero o ') + escHtml(p.nome) + '</a></article>';
     }).join('');
   }
+  // os adicionais (Salão, Rodízio): somam ao plano; o Salão tem faixas por número de mesas
+  function htmlAdicionais(lista) {
+    const com = lista.filter((a) => a.preco > 0 || a.faixas.some((f) => f.preco > 0));
+    if (!com.length) return '';
+    const nomeDe = (c) => (lista.find((a) => a.codigo === c) || {}).nome || c;
+    return '<div class="adicionais revela"><h3>Adicionais <small>somam à mensalidade do plano, sem fidelidade</small></h3><div class="adicionais-grade">' + com.map((a) => {
+      const precos = a.faixas.length
+        ? '<ul class="ad-faixas">' + a.faixas.map((f, i) => '<li><span>' + escHtml(f.mesas > 0 ? (i > 0 && a.faixas[i - 1].mesas > 0 ? 'De ' + (a.faixas[i - 1].mesas + 1) + ' a ' + f.mesas + ' mesas' : 'Até ' + f.mesas + ' mesas') : 'Mais de ' + ((a.faixas[i - 1] || {}).mesas || 0) + ' mesas') + '</span><b>' + escHtml(brl(f.preco)) + '<small>/mês</small></b></li>').join('') + '</ul>'
+        : '<p class="ad-preco"><b>' + escHtml(brl(a.preco)) + '</b><small>/mês</small></p>';
+      return '<article class="adicional"><h4>' + escHtml(a.nome) + (a.requer ? ' <small>com o ' + escHtml(nomeDe(a.requer)) + '</small>' : '') + '</h4>' + (a.descricao ? '<p>' + escHtml(a.descricao) + '</p>' : '') + precos + '</article>';
+    }).join('') + '</div></div>';
+  }
+  // a partir de quanto (primeira dobra): o menor plano com preço
+  const aPartir = (lista) => { const v = lista.filter((p) => p.preco > 0).map((p) => p.preco); return v.length ? Math.min(...v) : 0; };
   function faqDe(teste) {
     let l = [];
     try { l = JSON.parse(fs.readFileSync(path.join(V.dist, 'produto', 'faq.json'), 'utf8')); } catch (e) { l = []; }
     return l.map((x) => ({ p: x.p, r: String(x.r).replace(/\s*\[\[teste:([^\]]*)\]\]/g, (m0, t) => (teste > 0 ? ' ' + t.replace('{n}', teste) : '')) }));
   }
   const destaque = (t) => escHtml(t).replace(/\*([^*]{1,80})\*/g, '<em>$1</em>');
+  // o título da primeira dobra: uma frase por linha ("Seu forno. Sua marca. Seu lucro.")
+  const destaqueH1 = (t) => { const fr = String(t).match(/[^.!?]+[.!?]+\*?|[^.!?]+$/g) || [t]; return fr.length > 1 && fr.length <= 4 && fr.every((f) => (f.match(/\*/g) || []).length % 2 === 0) ? fr.map((f) => '<span class="lin">' + destaque(f.trim()) + '</span>').join(' ') : destaque(t); };
+  const FRASE_PADRAO = 'Seu forno. Sua marca. *Seu lucro.*';
   let cacheProduto = null;
   function enviaProduto(req, res) {
     const arq = path.join(V.dist, 'produto.html');
@@ -658,8 +682,8 @@ module.exports = function criaVitrine(V) {
     const chave = st.mtimeMs + '|' + crypto.createHash('sha1').update(JSON.stringify(d)).digest('hex');
     if (!cacheProduto || cacheProduto.chave !== chave) {
       const nome = d.nome || d.neutro;
-      const titulo = (d.nome ? d.nome + ' · ' : '') + 'Site de pedidos e gestão para pizzarias e hamburguerias';
-      const descricao = 'Site de pedidos com o cardápio desenhado, 20 templates, pedido pronto no WhatsApp, gestão ao vivo e app do entregador. Para pizzarias e hamburguerias, sem comissão por pedido.';
+      const titulo = (d.nome ? d.nome + ' · ' : '') + 'Seu forno. Sua marca. Seu lucro. Delivery próprio sem comissão';
+      const descricao = 'Site de pedidos com a sua marca, 20 templates, pedido pronto no WhatsApp, gestão ao vivo e app do entregador. Para pizzarias, hamburguerias e restaurantes: mensalidade fixa, sem comissão e sem fidelidade.';
       const canon = d.origem + '/';
       const faq = faqDe(d.teste);
       const ogImg = (fs.readdirSync(path.join(V.dist, 'produto')).find((f) => /^og\.[a-f0-9]{10}\.(jpg|png)$/.test(f)) || '');
@@ -667,13 +691,13 @@ module.exports = function criaVitrine(V) {
       if (faq.length) ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.p, acceptedAnswer: { '@type': 'Answer', text: x.r } })) });
       const head = '<title>' + escHtml(titulo) + '</title><meta name="description" content="' + escHtml(descricao) + '"><link rel="canonical" href="' + escHtml(canon) + '">' +
         '<meta property="og:type" content="website"><meta property="og:locale" content="pt_BR"><meta property="og:site_name" content="' + escHtml(nome) + '"><meta property="og:title" content="' + escHtml(titulo) + '"><meta property="og:description" content="' + escHtml(descricao) + '"><meta property="og:url" content="' + escHtml(canon) + '">' +
-        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="' + escHtml('Logo da Forni, pizza meio a meio e lanche desenhados no anel da marca, selo 0% de comissão e a frase: ' + String(d.frase || 'Seu delivery com a cara da sua casa.').replace(/\*/g, '')) + '">' : '') +
+        (ogImg ? '<meta property="og:image" content="' + escHtml(d.origem + '/_produto/' + ogImg) + '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="' + escHtml('Logo da Forni, pizza meio a meio e lanche desenhados no anel da marca, selo 0% de comissão e a frase: ' + String(d.frase || FRASE_PADRAO).replace(/\*/g, '')) + '">' : '') +
         '<meta name="twitter:card" content="' + (ogImg ? 'summary_large_image' : 'summary') + '"><meta name="twitter:title" content="' + escHtml(titulo) + '"><meta name="twitter:description" content="' + escHtml(descricao) + '">' +
         '<script type="application/ld+json">' + jsonNaPagina(ld.length > 1 ? ld : ld[0]) + '</script>';
       const blocos = {
         head,
         marca: escHtml(nome),
-        h1: destaque(d.frase || 'Seu delivery com *a cara da sua casa.*'),
+        h1: destaqueH1(d.frase || FRASE_PADRAO),
         teste: d.teste > 0 ? escHtml(d.teste + ' dias de teste grátis · sem comissão por pedido') : 'Sem comissão por pedido',
         // o botão principal (topo e primeira dobra): o teste grátis do portal, quando houver
         testar: d.teste > 0 ? escHtml('Testar ' + d.teste + ' dias grátis') : 'Quero para a minha loja',
@@ -681,6 +705,8 @@ module.exports = function criaVitrine(V) {
         testep: d.teste > 0 ? escHtml('Comece com ' + d.teste + ' dias de teste grátis. ') : '',
         passoteste: d.teste > 0 ? '<li><b>' + escHtml(d.teste + ' dias grátis') + '</b><span>para testar com a loja no ar antes de pagar</span></li>' : '',
         planos: htmlPlanos(d.planos, d.teste),
+        adicionais: htmlAdicionais(d.adicionais),
+        apartir: aPartir(d.planos) > 0 ? 'Planos a partir de <b>' + escHtml(brl(aPartir(d.planos))) + '</b>/mês' : 'Mensalidade fixa',
         faq: faq.map((x, i) => '<details class="faq-item revela" style="--i:' + (i % 4) + '"><summary><span>' + escHtml(x.p) + '</span><i aria-hidden="true"></i></summary><div class="faq-r"><p>' + escHtml(x.r) + '</p></div></details>').join(''),
         ano: String(new Date().getFullYear()),
         dados: jsonNaPagina(d)
@@ -724,6 +750,9 @@ module.exports = function criaVitrine(V) {
     const plano = planos.some((p) => p.nome === b.plano) ? b.plano : '';
     const detalhe = {};
     if (b.conta && Number.isFinite(+b.conta.vendas) && Number.isFinite(+b.conta.taxa)) detalhe.conta = { vendas: Math.round(Math.min(1e8, Math.max(0, +b.conta.vendas))), taxa: Math.round(Math.min(100, Math.max(0, +b.conta.taxa)) * 10) / 10 };
+    // calculadora nova: ticket médio e cupons bancados pela loja (opcionais)
+    if (detalhe.conta && Number.isFinite(+b.conta.ticket) && +b.conta.ticket > 0) detalhe.conta.ticket = Math.round(Math.min(1e4, +b.conta.ticket));
+    if (detalhe.conta && Number.isFinite(+b.conta.cupons) && +b.conta.cupons > 0) detalhe.conta.cupons = Math.round(Math.min(1e7, +b.conta.cupons));
     const utm = limpa(b.utm, 200);
     if (utm) detalhe.origem = utm;
     const ip = V.ipDe(req);
@@ -827,15 +856,37 @@ module.exports = function criaVitrine(V) {
     throw erro(405, 'use GET, PATCH ou DELETE');
   }
 
+  // Termos de uso e Política de privacidade (gerados no build em dist/produto/<nome>.html; aqui entram o WhatsApp
+  // comercial, o endereço da página e o ano)
+  const cacheLegal = new Map();
+  function enviaLegal(req, res, nome) {
+    const arq = path.join(V.dist, 'produto', nome + '.html');
+    let st;
+    try { st = fs.statSync(arq); } catch (e) { return V.paginaSimples(res, 503, 'Página em preparo', 'Esta página ainda não foi gerada (node build.js).'); }
+    const w = zap(cfg.whatsapp) || zap(ZAP_PADRAO) || '';
+    const chave = st.mtimeMs + '|' + w + '|' + origemProduto();
+    let c = cacheLegal.get(nome);
+    if (!c || c.chave !== chave) {
+      const d = w.replace(/^55/, '');
+      const fone = d.length > 10 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : d;
+      const blocos = { zap: escHtml(fone || 'pelo WhatsApp comercial'), zapurl: escHtml(w ? 'https://wa.me/' + w : origemProduto() + '/#contato'), origem: escHtml(origemProduto()), ano: String(new Date().getFullYear()) };
+      const buf = Buffer.from(fs.readFileSync(arq, 'utf8').replace(/<!--pp:([a-z0-9]+)-->/g, (m0, k) => (k in blocos ? blocos[k] : '')));
+      c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }), etag: '"l' + crypto.createHash('sha1').update(buf).digest('base64url').slice(0, 20) + '"' };
+      cacheLegal.set(nome, c);
+    }
+    return envia(req, res, c, { 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' });
+  }
+
   async function rotaProduto(req, res, url) {
     const p = url.pathname, m = req.method;
     if (p === '/api/produto/interesse') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeInteresse(req, res); }
     if (p === '/api/produto/evento') { if (m !== 'POST') throw erro(405, 'use POST'); return recebeEvento(req, res); }
     if (m !== 'GET' && m !== 'HEAD') throw erro(405, 'só leitura');
     if (p === '/' || p === '/index.html') return enviaProduto(req, res);
+    if (p === '/termos' || p === '/privacidade') return enviaLegal(req, res, p.slice(1));
     if (p.startsWith('/_produto/')) return enviaPeca(req, res, p.slice(10));
     if (p === '/robots.txt') { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ' + origemProduto() + '/sitemap.xml\n'); }
-    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + escHtml(origemProduto() + '/') + '</loc><changefreq>weekly</changefreq></url></urlset>\n'); }
+    if (p === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' }); return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' + escHtml(origemProduto() + '/') + '</loc><changefreq>weekly</changefreq></url>' + ['termos', 'privacidade'].map((n) => '<url><loc>' + escHtml(origemProduto() + '/' + n) + '</loc><changefreq>monthly</changefreq></url>').join('') + '</urlset>\n'); }
     if (p === '/favicon.ico') { const u = V.forni && V.forni.url('favicon.ico'); res.writeHead(u ? 302 : 204, Object.assign({ 'Cache-Control': 'public, max-age=86400' }, u ? { Location: u } : {})); return res.end(); }
     return V.paginaSimples(res, 404, 'Página não encontrada', 'Volte para o começo: ' + origemProduto().replace(/^https?:\/\//, ''));
   }
@@ -846,7 +897,7 @@ module.exports = function criaVitrine(V) {
     const es = saas.listaEmpresas().filter((e) => !e.legado && !e.padrao && e.situacao !== 'cancelada').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
     const opcao = (e) => ({ id: e.id, nome: e.nome, slug: e.slug, site: saas.siteUrlDe(e) });
     const estado = {};
-    for (const tipo of ['pizzaria', 'hamburgueria']) {
+    for (const tipo of ['pizzaria', 'hamburgueria', 'restaurante']) {
       const e = vitrineDe(tipo);
       if (!e) { estado[tipo] = null; continue; }
       try {
@@ -858,7 +909,7 @@ module.exports = function criaVitrine(V) {
     return {
       config: Object.assign({}, PADRAO, cfg), produtoAmbiente: ENV_PRODUTO, paginaProduto: origemProduto() + '/', whatsappPadrao: ZAP_PADRAO,
       planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome })), destaqueAgora: codigoDestaque(),
-      opcoes: { pizzaria: es.filter((e) => e.tipo === 'pizzaria').map(opcao), hamburgueria: es.filter((e) => e.tipo === 'hamburgueria').map(opcao) },
+      opcoes: { pizzaria: es.filter((e) => e.tipo === 'pizzaria').map(opcao), hamburgueria: es.filter((e) => e.tipo === 'hamburgueria').map(opcao), restaurante: es.filter((e) => e.tipo === 'restaurante').map(opcao) },
       estado
     };
   }
@@ -880,11 +931,11 @@ module.exports = function criaVitrine(V) {
       if (m && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)) throw erro(400, 'Email comercial inválido.');
       novo.email = m;
     }
-    for (const tipo of ['pizzaria', 'hamburgueria']) {
+    for (const tipo of ['pizzaria', 'hamburgueria', 'restaurante']) {
       if (b[tipo] === undefined) continue;
       if (!b[tipo]) { novo[tipo] = null; continue; }
       const e = saas.empresa(+b[tipo]);
-      if (!e || e.tipo !== tipo) throw erro(400, 'Escolha uma ' + tipo + ' para a vitrine.');
+      if (!e || e.tipo !== tipo) throw erro(400, 'Escolha ' + (tipo === 'restaurante' ? 'um ' : 'uma ') + tipo + ' para a vitrine.');
       if (e.legado || e.padrao) throw erro(400, e.nome + ' é a empresa nº 1: a vitrine precisa ser uma empresa só de demonstração.');
       if (e.situacao === 'cancelada') throw erro(400, e.nome + ' está cancelada.');
       if (await temPedidoDeVerdade(e)) throw erro(400, e.nome + ' tem pedidos de verdade. A vitrine precisa ser uma empresa só de demonstração: crie uma nova em Empresas.');
@@ -893,7 +944,7 @@ module.exports = function criaVitrine(V) {
     if (b.simulador !== undefined) novo.simulador = !!b.simulador;
     if (b.destaque !== undefined) novo.destaque = b.destaque === '-' ? '-' : planos.some((p) => p.codigo === b.destaque) ? b.destaque : '';
     await V.pool.query("INSERT INTO config (chave, valor) VALUES ('vitrine', $1::jsonb) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor", [JSON.stringify(novo)]);
-    saas.registra('operador:' + op.login, 'vitrine.config', null, { produto: novo.produto, pizzaria: novo.pizzaria, hamburgueria: novo.hamburgueria, simulador: novo.simulador });
+    saas.registra('operador:' + op.login, 'vitrine.config', null, { produto: novo.produto, pizzaria: novo.pizzaria, hamburgueria: novo.hamburgueria, restaurante: novo.restaurante, simulador: novo.simulador });
     await carrega();
     diaFeito.clear(); // vitrine nova: a manutenção do dia (histórico) roda já no próximo giro
     setTimeout(simula, 500).unref();

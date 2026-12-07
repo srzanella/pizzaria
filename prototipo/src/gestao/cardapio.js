@@ -185,7 +185,7 @@ const anunciaOrdem = (el, pos, total) => { const a = $('#avisoVivo'); if (a) a.t
 
 /* ---------- carregar, rascunho guardado, publicar ---------- */
 const copia = (o) => JSON.parse(JSON.stringify(o));
-function poeRascunho(d) { Object.keys(RASC).forEach((k) => delete RASC[k]); Object.assign(RASC, copia(d)); }
+function poeRascunho(d) { Object.keys(RASC).forEach((k) => delete RASC[k]); Object.assign(RASC, copia(d)); if (Array.isArray(RASC.sabores) && RASC.config) PPPizza.normaliza(RASC); }
 async function carregaCardapio() {
   const j = await api('GET', '/api/cardapio');
   CD.versao = j.versao; CD.por = j.por || ''; CD.em = j.em; CD.publicado = j.dados;
@@ -209,6 +209,7 @@ window.addEventListener('beforeunload', (e) => { if (CD.sujo) { e.preventDefault
 async function publicaCD(forcar) {
   CD.publicando = true; desenhaBarraCD();
   try {
+    if (Array.isArray(RASC.sabores) && RASC.config) { (RASC.config.tamanhos || []).forEach((t, k) => { t.ordem = k; }); PPPizza.normaliza(RASC); }
     const r = await api('PUT', '/api/cardapio', { versao: forcar ? CD.conflito.versao : CD.versao, dados: RASC });
     CD.versao = r.versao; CD.por = r.por; CD.em = r.em; CD.publicado = copia(RASC);
     CD.sujo = false; CD.problemas = []; CD.conflito = null; CD.versoes = null; esqueceRascunho();
@@ -227,6 +228,7 @@ async function publicaCD(forcar) {
 PAGINAS.cardapio = async () => {
   const c = $('#conteudo');
   // hamburgueria: outro cardápio (lanches, adicionais, combos), editado em cardapio-lanches.js
+  if (EMPRESA.tipo === 'restaurante') { if (typeof paginaCardapioRestaurante === 'function') return paginaCardapioRestaurante(); c.innerHTML = '<div class="alerta">O editor de cardápio de restaurante não está nesta versão.</div>'; return; }
   if (EMPRESA.tipo === 'hamburgueria') { if (typeof paginaCardapioLanches === 'function') return paginaCardapioLanches(); c.innerHTML = '<div class="alerta">O editor de cardápio de hamburgueria não está nesta versão.</div>'; return; }
   if (!E.usuario.admin) { c.innerHTML = '<div class="alerta">Só administradores editam o cardápio. Peça a quem cuida da loja.</div>'; return; }
   if (!CD.carregado) await carregaCardapio();
@@ -287,6 +289,22 @@ const cdRemover = (col, i, rot) => '<button type="button" class="btn sm perigo" 
 const cdAdd = (acao, rot, col) => '<button type="button" class="btn sm" data-cd="' + acao + '"' + (col ? ' data-col="' + col + '"' : '') + '>+ ' + rot + '</button>';
 const maxKmCD = () => Math.max(0, ...(RASC.entrega.faixas || []).map((f) => +f.ateKm || 0));
 
+// tamanhos da pizza (src/tamanhos.js): nome, descrição, centímetros (só o desenho), fatias, máximo de sabores e ordem;
+// e a regra do meio a meio, com um exemplo da conta
+const TAM_PRESETS_CD = [['broto', 'Broto', 25, 4], ['media', 'Média', 30, 6], ['grande', 'Grande', 35, 8], ['familia', 'Família', 40, 12], ['gigante', 'Gigante', 45, 16]];
+function htmlTamanhosCD() {
+  const D = RASC, c = D.config, ts = c.tamanhos || [];
+  const faltam = TAM_PRESETS_CD.filter((p) => !ts.some((t) => t.id === p[0]));
+  const regra = PPPizza.regra(D);
+  const ex = PPPizza.REGRAS.map((r) => (r.id === regra ? '<b>' : '') + esc(r.nome) + ': ' + brl(PPPizza.valorSabores([40, 50], r.id)) + (r.id === regra ? '</b>' : '')).join(' · ');
+  return '<section class="card"><div class="card-topo"><div><h3>Tamanhos da pizza</h3><p>A ordem aqui é a ordem do site e do garçom. Cada sabor tem um preço por tamanho (vazio = o sabor não existe naquele tamanho). Os centímetros só mudam o tamanho do desenho.</p></div>' +
+    '<div class="cd-topo-acoes">' + faltam.map((p) => '<button type="button" class="btn sm" data-cd="tam-add" data-v="' + p[0] + '">+ ' + p[1] + '</button>').join('') + '<button type="button" class="btn sm" data-cd="tam-add" data-v="">+ Outro</button></div></div><div class="cd-lista">' +
+    ts.map((t, i) => '<div class="cd-linha">' + cdFld('Nome', cdInp('config.tamanhos.' + i + '.nome', t.nome, 'maxlength="30"'), 'cd-curto') + cdFld('Descrição', cdInp('config.tamanhos.' + i + '.desc', t.desc, 'maxlength="80" placeholder="35 cm · 8 fatias"'), 'cd-cresce') +
+      cdFld('cm', cdNum('config.tamanhos.' + i + '.cm', t.cm, 'min="10" max="80" step="1"'), 'cd-curto') + cdFld('Fatias', cdNum('config.tamanhos.' + i + '.fatias', t.fatias, 'min="2" max="16" step="1"'), 'cd-curto') + cdFld('Sabores (máx.)', cdNum('config.tamanhos.' + i + '.maxSabores', t.maxSabores, 'min="1" max="4" step="1"'), 'cd-curto') +
+      '<div class="cd-acoes-l"><button type="button" class="btn sm quadrado" data-cd="tam-mover" data-i="' + i + '" data-d="-1" aria-label="Subir ' + esc(t.nome) + '"' + (i ? '' : ' disabled') + '>↑</button><button type="button" class="btn sm quadrado" data-cd="tam-mover" data-i="' + i + '" data-d="1" aria-label="Descer ' + esc(t.nome) + '"' + (i < ts.length - 1 ? '' : ' disabled') + '>↓</button>' + (ts.length > 1 ? cdRemover('config.tamanhos', i) : '') + '</div></div>').join('') + '</div>' +
+    '<h4 class="mini-tit">Meio a meio</h4><div class="fld-duplo">' + cdFld('Como cobrar a pizza com mais de um sabor', cdSel('config.regraMeio', regra, PPPizza.REGRAS.map((r) => [r.id, r.nome]))) + '</div>' +
+    '<p class="nota">Exemplo, metade de um sabor de R$ 40,00 e metade de um de R$ 50,00: ' + ex + '. O site, o garçom e o servidor fazem a mesma conta; o cliente vê a regra no montador e nas perguntas frequentes.</p></section>';
+}
 function htmlAbaCD() {
   const a = CD.aba, D = RASC;
   if (a === 'sabores') {
@@ -300,14 +318,14 @@ function htmlAbaCD() {
       '<select class="campo" id="cdFiltroCat" aria-label="Categoria"><option value="todas">Todas as categorias</option>' + D.categorias.map((c) => '<option value="' + esc(c.id) + '"' + (CD.filtroCat === c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') + '</select></div>';
     if (cartoes) return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo + htmlSaboresCartoes(lista) + '</section>';
     return (CD.visual != null && D.sabores[CD.visual] ? htmlVisualCD(CD.visual) : '') + topo +
-      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Ingredientes</th><th class="n">Broto R$</th><th class="n">Grande R$</th>' + (salaoNoCardapio() ? '<th>Onde aparece</th>' : '') + '<th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
+      '<div class="tab-wrap"><table class="tab cd-tab"><thead><tr><th>Foto</th><th>Nome</th><th>Categoria</th><th>Ingredientes</th>' + PPPizza.tamanhos(D).map((t) => '<th class="n">' + esc(t.nome) + ' R$</th>').join('') + (salaoNoCardapio() ? '<th>Onde aparece</th>' : '') + '<th>Novo</th><th>Esgotado</th><th>No cardápio</th><th></th></tr></thead><tbody>' +
       (lista.length ? lista.map(([s, i]) => '<tr' + (s.ativo === false ? ' class="cd-inativo"' : '') + '><td><label class="cd-foto" title="Trocar a foto"><img src="' + esc(s.foto || DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy"><input type="file" accept="image/*" data-foto="' + i + '" hidden></label></td>' +
         '<td>' + cdInp('sabores.' + i + '.nome', s.nome, 'aria-label="Nome"') + '</td><td>' + cdSel('sabores.' + i + '.cat', s.cat, opCats) + '</td>' +
         '<td class="cd-larga">' + cdInp('sabores.' + i + '.ing', s.ing, 'aria-label="Ingredientes"') + '</td>' +
-        '<td>' + cdNum('sabores.' + i + '.b', s.b, 'step="0.5" class="campo cd-preco" aria-label="Preço broto"') + '</td><td>' + cdNum('sabores.' + i + '.g', s.g, 'step="0.5" class="campo cd-preco" aria-label="Preço grande"') + '</td>' + (salaoNoCardapio() ? '<td>' + cdSel('sabores.' + i + '.canal', s.canal || 'todos', OPC_CANAL) + '</td>' : '') +
+        PPPizza.tamanhos(D).map((t) => '<td>' + cdNum('sabores.' + i + '.precos.' + t.id, PPPizza.precoSabor(s, t.id), 'step="0.5" class="campo cd-preco" aria-label="Preço ' + esc(t.nome.toLowerCase()) + '"') + '</td>').join('') + (salaoNoCardapio() ? '<td>' + cdSel('sabores.' + i + '.canal', s.canal || 'todos', OPC_CANAL) + '</td>' : '') +
         '<td>' + cdSw('sabores.' + i + '.novo', s.novo) + '</td><td>' + cdSw('sabores.' + i + '.esgotado', s.esgotado) + '</td><td>' + cdSw('sabores.' + i + '.ativo', s.ativo !== false) + '</td>' +
         '<td class="cd-acoes-l"><button type="button" class="btn sm" data-cd="visual" data-i="' + i + '">' + (s.visual ? 'Desenho ✎' : 'Desenho') + '</button>' + (s.foto ? '<button type="button" class="btn sm" data-cd="tira-foto" data-i="' + i + '">Sem foto</button>' : '') + cdRemover('sabores', i) + '</td></tr>').join('')
-        : '<tr><td colspan="11" class="nota">Nenhum sabor com esse filtro.</td></tr>') +
+        : '<tr><td colspan="' + (10 + PPPizza.tamanhos(D).length) + '" class="nota">Nenhum sabor com esse filtro.</td></tr>') +
       '</tbody></table></div></section>';
   }
   if (a === 'categorias') {
@@ -350,10 +368,10 @@ function htmlAbaCD() {
     const c = D.config;
     return '<div class="alerta">O <b>WhatsApp que recebe os pedidos</b>, o telefone fixo, o Instagram e o <b>modo teste</b> ficam em <a class="link forte" href="#/configuracoes/loja">Configurações → Pizzaria e pedidos</a> e valem na hora, sem publicar o cardápio.</div>' +
       '<div class="ajustes"><section class="card"><h3>Pedidos</h3><div class="fld-duplo">' + cdFld('Pedido mínimo R$', cdNum('config.pedidoMinimo', c.pedidoMinimo, 'step="1"')) + '</div>' +
-      '<div class="fld-duplo">' + cdFld('Sabores por pizza (broto)', cdNum('config.maxSabores.broto', c.maxSabores.broto, 'min="1" max="4" step="1"')) + cdFld('Sabores por pizza (grande)', cdNum('config.maxSabores.grande', c.maxSabores.grande, 'min="1" max="4" step="1"')) + cdFld('Fatias broto', cdNum('config.fatias.broto', c.fatias.broto, 'min="2" max="16" step="1"')) + cdFld('Fatias grande', cdNum('config.fatias.grande', c.fatias.grande, 'min="2" max="16" step="1"')) + '</div></section>' +
-      '</div>' +
+      '</section>' +
+      '</div>' + htmlTamanhosCD() +
       '<section class="card"><h3>Marca</h3><div class="fld-duplo">' + cdFld('Nome da pizzaria', cdInp('config.nome', c.nome)) + cdFld('Fundadora', cdInp('config.fundadora', c.fundadora)) + cdFld('CEO', cdInp('config.ceo', c.ceo)) +
-      c.tamanhos.map((t, i) => cdFld('Descrição do tamanho ' + esc(t.nome), cdInp('config.tamanhos.' + i + '.desc', t.desc))).join('') + '</div></section>';
+      '</div></section>';
   }
   if (a === 'historico') {
     const vs = CD.versoes || [];
@@ -377,7 +395,7 @@ function htmlCartaoSaborCD(s) {
     '<button type="button" class="cdv-corpo" data-cd="editar" data-id="' + esc(s.id) + '" aria-label="Editar ' + esc(s.nome) + '"><span class="cdv-arte"><img src="' + esc(DesenhoCD.miniUrl(s)) + '" alt="" loading="lazy" decoding="async"></span>' +
     '<span class="cdv-info"><span class="cdv-nome">' + esc(s.nome || 'Sem nome') + '</span><span class="cdv-selos">' + (s.novo ? '<i class="cdv-selo novo">novo</i>' : '') + (s.esgotado ? '<i class="cdv-selo esg">esgotado hoje</i>' : '') + (fora ? '<i class="cdv-selo fora">fora do cardápio</i>' : '') + (s.foto ? '<i class="cdv-selo foto">foto</i>' : '') + seloCanal(s) + '</span>' +
     '<span class="cdv-ing">' + esc(s.ing || 'Sem ingredientes') + '</span></span></button>' +
-    '<div class="cdv-pe"><span class="cdv-precos"><span>Broto ' + preco(s.b) + '</span><span>Grande ' + preco(s.g) + '</span></span>' +
+    '<div class="cdv-pe"><span class="cdv-precos">' + PPPizza.tamanhos(RASC).map((t) => '<span>' + esc(t.nome) + ' ' + preco(PPPizza.precoSabor(s, t.id)) + '</span>').join('') + '</span>' +
     '<span class="cdv-atalhos"><button type="button" class="cdv-at esg" data-cd="alterna" data-campo="esgotado" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.esgotado + '" title="Some do pedido só hoje">Esgotado</button><button type="button" class="cdv-at" data-cd="alterna" data-campo="novo" data-id="' + esc(s.id) + '" aria-pressed="' + !!s.novo + '" title="Selo de novidade no site">Novo</button></span></div></article>';
 }
 function htmlSaboresCartoes(lista) {
@@ -403,7 +421,7 @@ function abreItemCD(id) {
   abreGaveta('item', id);
   const g = $('#gaveta');
   const opCats = RASC.categorias.map((c) => [c.id, c.nome]);
-  const previa = () => htmlCartaoSite({ arte: DesenhoCD.miniUrl(s), nome: s.nome, texto: s.ing || 'Consulte os ingredientes no WhatsApp', precos: [['Broto', s.b], ['Grande', s.g]], novo: s.novo, esgotado: s.esgotado, fora: s.ativo === false, foto: !!s.foto });
+  const previa = () => htmlCartaoSite({ arte: DesenhoCD.miniUrl(s), nome: s.nome, texto: s.ing || 'Consulte os ingredientes no WhatsApp', precos: PPPizza.tamanhos(RASC).map((t) => [t.nome, PPPizza.precoSabor(s, t.id)]), novo: s.novo, esgotado: s.esgotado, fora: s.ativo === false, foto: !!s.foto });
   const vizinhos = () => { const l = RASC.sabores.filter((x) => x.cat === s.cat); const i = l.indexOf(s); return { ant: l[i - 1], prox: l[i + 1], pos: i + 1, tot: l.length }; };
   const desenha = () => {
     const v = vizinhos();
@@ -413,10 +431,10 @@ function abreItemCD(id) {
       cdFld('Categoria', '<select class="campo" data-bp="cat">' + opCats.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === s.cat ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>') +
       cdFld('Ingredientes', '<textarea class="campo" data-bp="ing" rows="3" maxlength="400">' + esc(s.ing || '') + '</textarea>') +
       '<p class="nota">' + (s.visual ? 'O desenho deste sabor foi ajustado à mão: mudar os ingredientes não muda o desenho.' : 'O desenho da pizza segue os ingredientes escritos aqui.') + '</p>' +
-      '<div class="duas">' + cdFld('Broto R$', '<input class="campo" data-bp="b" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.b == null ? '' : s.b) + '" placeholder="indisponível">') + cdFld('Grande R$', '<input class="campo" data-bp="g" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.g == null ? '' : s.g) + '" placeholder="indisponível">') + '</div>' +
+      '<div class="duas">' + PPPizza.tamanhos(RASC).map((t) => { const v = PPPizza.precoSabor(s, t.id); return cdFld(esc(t.nome) + ' R$', '<input class="campo" data-bp="p:' + esc(t.id) + '" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(v == null ? '' : v) + '" placeholder="indisponível">'); }).join('') + '</div>' +
       '<div class="cdp-sws">' + [['novo', 'Novo', s.novo], ['esgotado', 'Esgotado hoje', s.esgotado], ['ativo', 'No cardápio', s.ativo !== false]].map(([k, n, on]) => '<label class="cd-sw"><input type="checkbox" data-bp="' + k + '"' + (on ? ' checked' : '') + '><span aria-hidden="true"></span><b>' + n + '</b></label>').join('') + '</div></section>' +
       (salaoNoCardapio() ? '<section class="bloco form"><h4>No salão</h4>' + cdFld('Onde aparece', '<select class="campo" data-bp="canal">' + OPC_CANAL.map(([v, n]) => '<option value="' + v + '"' + ((s.canal || 'todos') === v ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>') +
-        '<div class="duas">' + cdFld('Preço no salão: broto R$', '<input class="campo" data-bp="ps-b" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.precoSalao && s.precoSalao.b != null ? s.precoSalao.b : '') + '" placeholder="o mesmo">') + cdFld('Preço no salão: grande R$', '<input class="campo" data-bp="ps-g" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(s.precoSalao && s.precoSalao.g != null ? s.precoSalao.g : '') + '" placeholder="o mesmo">') + '</div>' +
+        '<div class="duas">' + PPPizza.tamanhos(RASC).map((t) => { const v = PPPizza.precoSalao(s, t.id); return cdFld('Preço no salão: ' + esc(t.nome.toLowerCase()) + ' R$', '<input class="campo" data-bp="ps:' + esc(t.id) + '" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(v == null ? '' : v) + '" placeholder="o mesmo">'); }).join('') + '</div>' +
         '<p class="nota">Vazio = o mesmo preço do delivery. "Só no salão" não aparece no site de delivery.</p></section>' : '') +
       '<section class="bloco"><h4>Foto e desenho</h4><div class="cdp-foto">' + (s.foto ? '<img src="' + esc(s.foto) + '" alt="Foto de ' + esc(s.nome) + '">' : '<span class="cdp-sem-foto">sem foto</span>') + '<div class="linha-form"><label class="btn sm">' + (s.foto ? 'Trocar a foto' : 'Pôr uma foto') + '<input type="file" accept="image/*" data-bp-foto hidden></label>' + (s.foto ? '<button type="button" class="btn sm" data-cdp="sem-foto">Sem foto</button>' : '') + '<button type="button" class="btn sm" data-cdp="desenho">' + (s.visual ? 'Desenho ajustado ✎' : 'Ajustar o desenho') + '</button></div></div>' +
       '<p class="nota">A foto aparece no detalhe do sabor, no site; o cardápio continua desenhado.</p></section>' +
@@ -432,13 +450,14 @@ function abreItemCD(id) {
   g.oninput = (e) => {
     const t = e.target, k = t.dataset.bp;
     if (!k || t.type === 'checkbox' || t.tagName === 'SELECT') return;
-    if (k === 'ps-g' || k === 'ps-b') { // preço no salão { g, b }; os dois vazios = o mesmo do delivery
-      const ps = Object.assign({ g: null, b: null }, s.precoSalao || {});
+    if (k.startsWith('ps:')) { // preço no salão por tamanho; todos vazios = o mesmo do delivery
+      const ps = Object.assign({}, s.precoSalao || {});
       ps[k.slice(3)] = t.value === '' ? null : +t.value;
-      if (ps.g == null && ps.b == null) delete s.precoSalao; else s.precoSalao = ps;
+      if (Object.values(ps).every((v) => v == null)) delete s.precoSalao; else s.precoSalao = ps;
       marcaSujoCD(); return;
     }
-    s[k] = k === 'b' || k === 'g' ? (t.value === '' ? null : +t.value) : t.value;
+    if (k.startsWith('p:')) { s.precos = s.precos || {}; s.precos[k.slice(2)] = t.value === '' ? null : +t.value; marcaSujoCD(); atualiza(); return; }
+    s[k] = t.value;
     marcaSujoCD(); atualiza();
   };
   g.onchange = async (e) => {
@@ -477,12 +496,12 @@ function abreReajusteCD() {
   painelReajuste({
     titulo: 'Reajustar preços',
     alvos: [['todas', 'Todos os sabores']].concat(D.categorias.map((c) => ['cat:' + c.id, 'Sabores · ' + c.nome]), [['adicionais', 'Bebidas e acompanhamentos'], ['bordas', 'Bordas recheadas']]),
-    tamanhos: [['b', 'Broto'], ['g', 'Grande']],
+    tamanhos: PPPizza.tamanhos(D).map((t) => [t.id, t.nome]),
     linhas: (alvo, tams) => {
       if (alvo === 'adicionais') return D.adicionais.map((x) => ({ nome: x.nome, sub: x.grupo, precos: [{ rot: 'único', obj: x, k: 'preco' }] }));
       if (alvo === 'bordas') return D.bordas.filter((b) => b.id !== 'sem').map((b) => ({ nome: b.nome, precos: [{ rot: 'único', obj: b, k: 'preco' }] }));
       const cat = alvo.startsWith('cat:') ? alvo.slice(4) : null;
-      return D.sabores.filter((s) => !cat || s.cat === cat).map((s) => ({ nome: s.nome, sub: cat ? '' : ((D.categorias.find((c) => c.id === s.cat) || {}).nome || ''), precos: tams.map((k) => ({ rot: k === 'b' ? 'Broto' : 'Grande', obj: s, k })) })).filter((l) => l.precos.length);
+      return D.sabores.filter((s) => !cat || s.cat === cat).map((s) => ({ nome: s.nome, sub: cat ? '' : ((D.categorias.find((c) => c.id === s.cat) || {}).nome || ''), precos: tams.map((k) => ({ rot: (PPPizza.tamanho(D, k) || { nome: k }).nome, obj: s.precos || (s.precos = {}), k })) })).filter((l) => l.precos.length);
     },
     aoAplicar: (n) => { marcaSujoCD(); redesenhaCD(); toast(n + ' preço' + (n > 1 ? 's' : '') + ' reajustado' + (n > 1 ? 's' : '') + '. Confira e publique.'); }
   });
@@ -618,7 +637,7 @@ function ligaCD(box) {
     }
     if (acao === 'add-sabor') {
       const cat0 = CD.filtroCat !== 'todas' ? CD.filtroCat : (D.categorias[0] || {}).id;
-      const novo = { id: 'sabor-' + Date.now().toString(36), nome: 'Novo sabor', cat: cat0, ing: '', g: null, b: null };
+      const novo = { id: 'sabor-' + Date.now().toString(36), nome: 'Novo sabor', cat: cat0, ing: '', precos: {} };
       D.sabores.unshift(novo);
       CD.busca = ''; marcaSujoCD(); redesenhaCD();
       if (VISTA_CD.atual !== 'planilha') { setTimeout(() => { abreItemCD(novo.id); setTimeout(() => { const c = $('#gaveta [data-bp="nome"]'); if (c) { c.focus(); c.select(); } }, 330); }, 60); return; }
@@ -651,6 +670,17 @@ function ligaCD(box) {
     if (acao === 'add-promo') {
       D.promocoes.unshift({ id: 'promo-' + Date.now().toString(36), nome: 'Nova promoção', descricao: '', ativa: false, quando: { dias: [], horaIni: '', horaFim: '', dataIni: '', dataFim: '', canal: 'todos', cupom: '' }, condicao: { tipo: 'itens', valorMin: 0, slots: [{ qtd: 1, tipo: 'pizza', tamanho: 'grande', categorias: [], sabores: [], itens: [], padrao: [] }] }, recompensa: { tipo: 'desconto_pct', valor: 10, itemId: '' }, regras: { acumula: false, prioridade: 5, maxPorPedido: 1 } });
       marcaSujoCD(); return redesenhaCD();
+    }
+    if (acao === 'tam-add') {
+      const p = TAM_PRESETS_CD.find((x) => x[0] === t.dataset.v);
+      const id = p ? p[0] : 'tam-' + Date.now().toString(36);
+      D.config.tamanhos.push({ id, nome: p ? p[1] : 'Novo tamanho', desc: p ? p[2] + ' cm · ' + p[3] + ' fatias' : '', cm: p ? p[2] : null, fatias: p ? p[3] : 8, maxSabores: 2, ordem: D.config.tamanhos.length });
+      marcaSujoCD(); toast('Tamanho criado. Ponha o preço dele em cada sabor (vazio = o sabor não tem nesse tamanho).'); return redesenhaCD();
+    }
+    if (acao === 'tam-mover') {
+      const arr = D.config.tamanhos, j = i + +t.dataset.d;
+      if (j < 0 || j >= arr.length) return;
+      [arr[i], arr[j]] = [arr[j], arr[i]]; arr.forEach((x, k) => { x.ordem = k; }); marcaSujoCD(); return redesenhaCD();
     }
     if (acao === 'add-slot') { D.promocoes[i].condicao.slots.push({ qtd: 1, tipo: 'item', tamanho: '', categorias: [], sabores: [], itens: [], padrao: [] }); marcaSujoCD(); return redesenhaCD(); }
   });

@@ -112,24 +112,37 @@ main:focus{outline:none}
 .hero{overflow-x:clip}
 .hero.so-texto{grid-template-columns:minmax(0,860px);justify-content:center;text-align:center;min-height:0}
 .hero.so-texto .hero-texto{display:grid;justify-items:center}
-.hero.so-texto .hero-acoes,.hero.so-texto .garantias{justify-content:center}
+.hero.so-texto .hero-acoes{justify-content:center}
 .eyebrow{font:700 13px/1.2 var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:var(--tomate);margin-bottom:16px;display:inline-flex;align-items:center;gap:10px}
 /* o ponto antes do rótulo */
 .eyebrow::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
-.hero-h1{font-size:clamp(44px,6.4vw,96px);line-height:.95;letter-spacing:-.05em;color:var(--tinta);text-wrap:balance}
-.hero-h1 .pal{display:inline-block}
-.hero-sub{font-size:clamp(17px,1.45vw,20px);color:var(--tinta-2);max-width:31em;margin-top:24px;text-wrap:pretty}
+/* a primeira dobra fala a língua da logo, não a do cardápio: título só na letra geométrica, uma frase por linha, e o
+   destaque é uma etiqueta tomate com letra creme (sem itálico de serifa); o contrato vem em números, não em checks; o
+   produto ao vivo fica dentro do forno, um palco escuro */
+.hero-para{display:inline-flex;align-items:center;gap:9px;margin-bottom:22px;padding:7px 15px 7px 9px;border-radius:999px;background:var(--papel);box-shadow:inset 0 0 0 1.5px var(--linha);font:700 14px/1.2 var(--f-display);letter-spacing:-.005em;color:var(--tinta-2)}
+.hero-para::before{content:"";width:13px;height:13px;border-radius:50%;box-shadow:inset 0 0 0 2.6px var(--tinta);background:radial-gradient(circle at 63% 61%,var(--tomate) 0 26%,transparent 28%);flex:none}
+.hero-h1{font-size:clamp(46px,6.1vw,92px);line-height:.98;letter-spacing:-.055em;color:var(--tinta);text-wrap:balance}
+.hero-h1 .lin{display:block}
+.hero-h1 em{display:inline-block;margin:.06em 0 0 -.06em;padding:.02em .16em .08em;border-radius:.16em;background:var(--tomate);color:var(--creme);font-family:var(--f-display);font-style:normal;font-weight:800;letter-spacing:-.05em;font-variation-settings:normal;transform:rotate(-2.2deg);transform-origin:0 100%;box-shadow:0 .18em .32em -.2em rgba(150,12,22,.55)}
+.hero-sub{font-size:clamp(17px,1.4vw,19.5px);color:var(--tinta-2);max-width:31em;margin-top:26px;text-wrap:pretty}
 .hero-sub b{color:var(--tinta)}
-.hero-acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-.garantias{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px 20px;font:600 15px/1.3 var(--f-display);color:var(--tinta-2)}
-.garantias li{display:inline-flex;align-items:center;gap:7px}
-.garantias svg{width:17px;height:17px;fill:none;stroke:var(--tomate);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.hero-acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.contrato{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0;margin:28px 0 0;padding:0}
+.contrato div{display:grid;align-content:start;gap:3px;padding:0 22px;border-left:1.5px solid var(--linha)}
+.contrato div:first-child{padding-left:0;border-left:0}
+.contrato dt{font:800 clamp(24px,2.2vw,30px)/1 var(--f-display);letter-spacing:-.045em;color:var(--tinta)}
+.contrato dd{margin:0;max-width:11em;font:600 13.5px/1.3 var(--f-display);color:var(--tinta-2)}
+.hero-preco{margin-top:18px;font-size:15px;color:var(--tinta-3)}
+.hero-preco a{color:var(--tinta-2);text-decoration:underline;text-decoration-color:rgba(193,18,31,.45);text-underline-offset:4px;text-decoration-thickness:1.5px}
+.hero-preco b{color:var(--tinta)}
 
-/* o palco é um quadrado; o anel ocupa 90% dele (proporção do kit: raio 39 e traço 12 num quadro de 100) */
-.hero-palco{position:relative;display:grid;place-items:center;width:100%;max-width:600px;aspect-ratio:1;justify-self:center;container-type:inline-size}
-.hero-anel{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+/* o palco: o forno escuro com brasa no fundo; o anel ocupa 80% dele (proporção do kit: raio 39 e traço 12 num quadro
+   de 100) */
+.hero-palco{position:relative;display:grid;place-items:center;width:100%;max-width:540px;aspect-ratio:4/5;justify-self:center;container-type:inline-size;border-radius:clamp(30px,3.4vw,52px);background:radial-gradient(120% 70% at 50% 108%,rgba(193,18,31,.5),rgba(193,18,31,0) 62%),var(--escuro);box-shadow:var(--sombra-forte)}
+.hero-anel{position:absolute;left:8%;top:calc(50% - 42cqw);width:84%;height:84cqw;overflow:visible;pointer-events:none}
 .hero-anel circle{fill:none;stroke:var(--massa);stroke-width:12;stroke-dasharray:100 200;stroke-dashoffset:0}
-.tela.hero-cel{position:relative;z-index:2;width:50%;transform:perspective(1400px) rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg)) rotate(-3deg)}
+.hero-palco .ao-vivo{background:var(--creme);color:var(--tinta)}
+.tela.hero-cel{position:relative;z-index:2;width:46%;transform:perspective(1400px) rotateY(var(--ry,0deg)) rotateX(var(--rx,0deg)) rotate(-3deg)}
 .js.entrou .hero-cel.solto{transition:transform .5s var(--saida)}
 .ao-vivo{position:absolute;left:4%;top:13%;z-index:3;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:var(--tinta);color:var(--creme);font:700 12px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;box-shadow:0 12px 26px -12px rgba(0,0,0,.6)}
 /* o pulso do "ao vivo": um anel que cresce e some, só com transform e opacity (roda na placa de vídeo; animar
@@ -551,6 +564,29 @@ main:focus{outline:none}
 .conta-forni,.conta-fica{transition:opacity .5s var(--saida),transform .6s var(--saida)}
 .conta-quadro.esp-forni .conta-forni,.conta-quadro.esp-fica .conta-fica{opacity:0;transform:translateY(14px)}
 .conta-quadro.lento .conta-barra i{transition-duration:.95s}
+/* atalhos da comissão (sem nome de aplicativo), ticket e cupons */
+.conta-atalhos{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.conta-atalhos button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:0;border-radius:999px;background:var(--creme-2);color:var(--tinta-2);font:600 13.5px/1.1 var(--f-display);cursor:pointer;transition:background-color .2s,color .2s,transform .2s var(--mola)}
+.conta-atalhos button b{font-weight:800;color:var(--tinta)}
+.conta-atalhos button:hover{background:var(--massa)}
+.conta-atalhos button[aria-pressed="true"]{background:var(--tinta);color:var(--creme)}
+.conta-atalhos button[aria-pressed="true"] b{color:var(--massa)}
+.conta-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.conta-campo-p .conta-num{font-size:clamp(24px,2.4vw,30px)}
+.conta-campo label i{font-style:normal;font-weight:600;color:var(--tinta-3)}
+/* cenários de migração: 10, 20 e 30% das vendas do app no site, já descontada a mensalidade */
+.conta-cenarios{display:grid;gap:10px;padding-top:16px;border-top:1px solid rgba(250,244,234,.14)}
+.conta-cen-tit{font-size:14px;line-height:1.4;color:rgba(250,244,234,.72)}
+.conta-cenarios ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.conta-cenarios li{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;align-items:center;gap:12px}
+.cen-p{font:800 17px/1 var(--f-display);letter-spacing:-.02em;color:var(--massa)}
+.cen-barra{position:relative;height:10px;border-radius:99px;background:rgba(250,244,234,.08)}
+.cen-barra i{position:absolute;inset:0;border-radius:99px;background:var(--massa);transform-origin:0 50%;transform:scaleX(var(--s,0));transition:transform .7s var(--saida)}
+.cen-v{min-width:6.4em;text-align:right;font:800 clamp(18px,1.8vw,22px)/1 var(--f-display);letter-spacing:-.03em;color:#fff;font-variant-numeric:tabular-nums}
+.conta-cenarios li.neg .cen-barra i{background:rgba(250,244,234,.28)}
+.conta-cenarios li.neg .cen-v{color:rgba(250,244,234,.55)}
+.conta-cenarios{transition:opacity .5s var(--saida),transform .6s var(--saida)}
+.conta-quadro.esp-fica .conta-cenarios{opacity:0;transform:translateY(14px)}
 
 /* ---------- planos ---------- */
 .sec-planos{background:var(--creme-2)}
@@ -569,6 +605,23 @@ main:focus{outline:none}
 .btn-plano{margin-top:10px;background:var(--tinta);color:var(--creme);width:100%}
 .btn-plano:hover{background:#000}
 .planos-vazio{text-align:center;color:var(--tinta-2)}
+/* adicionais (Salão por faixa de mesas, Rodízio) e a nota de baixo */
+.adicionais{max-width:1080px;margin:28px auto 0}
+.adicionais h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:14px;font-size:24px;letter-spacing:-.03em}
+.adicionais h3 small{font:600 14.5px/1.3 var(--f-corpo);letter-spacing:0;color:var(--tinta-3)}
+.adicionais-grade{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+.adicional{display:grid;align-content:start;gap:10px;padding:24px 24px 22px;border-radius:24px;background:var(--papel);box-shadow:0 1px 0 rgba(30,27,22,.05),0 18px 34px -30px rgba(60,35,10,.5)}
+.adicional h4{font-size:22px;letter-spacing:-.03em}
+.adicional h4 small{font:600 13.5px/1 var(--f-corpo);letter-spacing:0;color:var(--tinta-3)}
+.adicional p{font-size:14.5px;line-height:1.45;color:var(--tinta-2)}
+.ad-faixas{list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ad-faixas li{display:grid;gap:4px;padding:12px 12px 10px;border-radius:16px;background:var(--creme-2)}
+.ad-faixas span{font:600 13px/1.25 var(--f-display);color:var(--tinta-2)}
+.ad-faixas b,.ad-preco b{font:800 22px/1 var(--f-display);letter-spacing:-.04em;color:var(--tinta)}
+.ad-faixas small,.ad-preco small{margin-left:2px;font:700 12.5px/1 var(--f-display);letter-spacing:0;color:var(--tinta-3)}
+.ad-preco b{font-size:30px}
+.planos-nota{max-width:720px;margin:26px auto 0;text-align:center;font-size:14.5px;color:var(--tinta-2)}
+@media (max-width:760px){.adicionais-grade{grid-template-columns:1fr}.ad-faixas{grid-template-columns:1fr}.ad-faixas li{grid-template-columns:1fr auto;align-items:center}}
 /* o recomendado: escuro, com o selo e o botão em tomate */
 .plano.destaque{background:var(--escuro);color:var(--creme);box-shadow:var(--sombra-forte)}
 .plano.destaque .plano-preco b{color:var(--creme)}
@@ -691,7 +744,8 @@ main:focus{outline:none}
   .hero{grid-template-columns:1fr;min-height:0;text-align:center;gap:24px}
   .hero-texto{display:grid;justify-items:center}
   .hero-sub{margin-left:auto;margin-right:auto}
-  .hero-acoes,.garantias{justify-content:center}
+  .hero-acoes,.contrato{justify-content:center}
+  .contrato div{text-align:left}
   .hero-palco{max-width:540px}
   .provas{grid-template-columns:repeat(2,minmax(0,1fr))}
   .app-corpo{grid-template-columns:1fr}
@@ -721,6 +775,9 @@ main:focus{outline:none}
 @media (max-width:760px){
   body{font-size:16px}
   .conta-campo{padding:16px 18px 14px}
+  .conta-par{gap:10px}
+  .conta-campo-p{padding:14px 14px 12px}
+  .conta-atalhos button{font-size:12.5px;padding:0 10px}
   .conta-quadro{border-radius:26px}
   .contato-caixa{padding:30px 18px 18px;border-radius:28px}
   .contato-cartao{padding:20px 16px;border-radius:22px}
@@ -733,12 +790,17 @@ main:focus{outline:none}
   .hero{padding-top:20px;gap:4px;text-align:left}
   .hero-texto{justify-items:start}
   .eyebrow{font-size:12px;margin-bottom:12px}
-  .hero-h1{font-size:clamp(38px,11.4vw,52px)}
+  .hero-h1{font-size:clamp(40px,12.6vw,56px)}
   .hero-sub{font-size:16px;margin:14px 0 0}
   .hero-acoes{display:grid;grid-template-columns:1fr;gap:10px;margin-top:22px;width:100%}
   .hero-acoes .btn{width:100%}
-  .garantias{justify-content:flex-start;margin-top:18px;font-size:14px;gap:6px 14px}
-  .hero-palco{max-width:420px;margin-top:6px}
+  .hero-para{font-size:12.5px;margin-bottom:14px;padding:6px 12px 6px 8px}
+  .contrato{justify-content:stretch;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px;width:100%}
+  .contrato div{padding:0 10px}
+  .contrato dt{font-size:21px}
+  .contrato dd{font-size:12px}
+  .hero-preco{font-size:13.5px;margin-top:14px}
+  .hero-palco{max-width:420px;margin-top:22px}
   .ao-vivo{font-size:10.5px;padding:7px 11px;left:1%}
   .provas{grid-template-columns:1fr;padding-bottom:56px}
   .provas li{padding:16px 16px 18px}

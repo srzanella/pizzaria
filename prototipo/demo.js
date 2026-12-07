@@ -60,6 +60,7 @@ function prng(semente) {
  */
 function gerarDemo(site, op) {
   if (site && site.tipo === 'hamburgueria') return gerarDemoLanches(site, op);
+  if (site && site.tipo === 'restaurante') return require('./demo-restaurante.js').gerarDemoRestaurante(site, op, gerarDemoLanches);
   return gerarDemoPizza(site, op);
 }
 

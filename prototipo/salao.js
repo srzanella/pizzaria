@@ -222,7 +222,8 @@ module.exports = function criaSalao(ctx) {
   /* ---------------- rodadas: pedidos da mesa ---------------- */
   const setorDe = (i, D) => {
     if (i.tipo === 'pizza' || i.tipo === 'lanche' || i.tipo === 'combo' || i.tipo === 'rodizio') return 'cozinha';
-    const a = (D.adicionais || []).concat(D.itens || []).find((x) => x.id === i.itemId);
+    if (i.tipo === 'produto') { const p = (D.produtos || []).find((x) => x.id === i.produtoId); return p && p.setor === 'bar' ? 'bar' : 'cozinha'; } // restaurante
+    const a = (D.adicionais || []).concat(D.itens || [], D.produtos || []).find((x) => x.id === i.itemId);
     return a && (a.setor === 'bar' || (a.setor !== 'cozinha' && a.tipo === 'bebida')) ? 'bar' : 'cozinha';
   };
   // b = pedido no formato do site (itens, obs, token, codigo, apelido); canal: mesa | tablet | garcom
@@ -232,7 +233,7 @@ module.exports = function criaSalao(ctx) {
     const apelido = txt(b.apelido, 40);
     const v = validaPedido(Object.assign({}, b, { modo: 'retirada', cliente: { nome: apelido || 'Mesa ' + mesa.numero, fone: '' }, pagamento: {} }), true);
     const c0 = precosSalao().confere(v, Date.now(), null);
-    const fora = c0.motivos.filter((x) => /fora do cardápio|esgotado|que o lanche não aceita|acima do máximo|não sai do|que não faz parte|inválido em/i.test(x));
+    const fora = c0.motivos.filter((x) => /fora do cardápio|esgotad|que o lanche não aceita|acima do máximo|não sai do|que não faz parte|inválido em|faltou escolher|opções demais|tamanho inválido|grupo que|fora do dia/i.test(x));
     if (fora.length) throw erro(409, fora[0]);
     Object.assign(v, c0.oficial, { promocoes: [], desconto: 0, taxa: 0, freteGratis: false, cupom: '' });
     // separa cozinha e bar: cada setor vira um pedido (a bebida não aparece na cozinha)
@@ -673,7 +674,7 @@ module.exports = function criaSalao(ctx) {
         });
       });
       return jsonZ(req, res, 200, { ligado: salaoLigado(), rodizio: rodizioLigado(), limiteMesas: max, recursos: { salao: rec.salao, rodizio: rec.rodizio }, config: configPublica(cfg), mesas: out, eu: { nome: s.nome, admin: !!s.admin, papel: s.papel || (s.admin ? 'admin' : 'equipe') }, aberta: abertaAgora(), dia: diaOperacional(),
-        loja: (() => { const c = dadosSalao().config || {}; return { nome: c.nome || '', endereco: c.endereco || '', telefone: c.telefoneFixo || c.whatsapp || '', tipo: dadosSalao().tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria' }; })() });
+        loja: (() => { const c = dadosSalao().config || {}; return { nome: c.nome || '', endereco: c.endereco || '', telefone: c.telefoneFixo || c.whatsapp || '', tipo: require('./tipos.js').doCardapio(dadosSalao()) }; })() });
     }
     if (p === '/api/salao/cardapio' && m === 'GET') { // o cardápio do salão (para o garçom lançar e para conferir os preços)
       const cfg = await config();

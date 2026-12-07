@@ -31,7 +31,7 @@ module.exports = function buildProduto({ src, dist, ler, crypto, forni }) {
     adicionais: modeloLanche.adicionais || [],
     extras: EXTRAS
   };
-  const arte = '(function(){"use strict";\n' + ler('produto/arte.js')
+  const arte = ler('tamanhos.js') + '\n(function(){"use strict";\n' + ler('produto/arte.js') // tamanhos.js: escala e fatias do desenho
     .replace('/*@@dados-pizza@@*/', () => json(pizza))
     .replace('/*@@dados-lanche@@*/', () => json(lanche))
     .replace('/*@@desenho@@*/', () => ler('desenho.js'))
@@ -65,7 +65,8 @@ module.exports = function buildProduto({ src, dist, ler, crypto, forni }) {
     reserva('Fraunces Reserva', 800, 'italic', ['Times New Roman Bold Italic', 'TimesNewRomanPS-BoldItalicMT'], 100.44, 98, 26),
     reserva('Fraunces Reserva Larga', 800, 'italic', ['Georgia Bold Italic', 'Georgia-BoldItalic', 'Noto Serif Bold Italic', 'NotoSerif-BoldItalic'], 80.05, 98, 26)
   ].join('');
-  const fontes = [F.outfit, F.italico, F.jakarta].map((u) => '<link rel="preload" as="font" type="font/woff2" href="' + u + '" crossorigin>').join('') +
+  // o itálico saiu do título da primeira dobra (só aparece nos títulos de baixo): não precisa mais chegar junto
+  const fontes = [F.outfit, F.jakarta].map((u) => '<link rel="preload" as="font" type="font/woff2" href="' + u + '" crossorigin>').join('') +
     '<style>' + face('Outfit', F.outfit, 'font-weight:500 800;') + face('Plus Jakarta Sans', F.jakarta, 'font-weight:400 800;') +
     face('Fraunces', F.italico, 'font-style:italic;font-weight:800;') + face('Fraunces', F.fraunces, 'font-style:normal;font-weight:800 900;') + reservas + '</style>';
   const css = ler('produto/produto.css').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/;}/g, '}');
@@ -76,5 +77,23 @@ module.exports = function buildProduto({ src, dist, ler, crypto, forni }) {
     .replace('/*build:efeitos*/', () => ler('efeitos.js'))
     .replace('/*build:js*/', () => js);
   fs.writeFileSync(path.join(dist, 'produto.html'), html);
+
+  // Termos de uso e Política de privacidade (conheca.<base>/termos e /privacidade): o conteúdo de cada uma na casca
+  // legal.html, com as mesmas fontes (só a Outfit e a Jakarta). O servidor (vitrine.js) põe o WhatsApp, o endereço e o ano.
+  const fontesLegal = '<link rel="preload" as="font" type="font/woff2" href="' + F.outfit + '" crossorigin><style>' + face('Outfit', F.outfit, 'font-weight:500 800;') + face('Plus Jakarta Sans', F.jakarta, 'font-weight:400 800;') + reservas + '</style>';
+  for (const nome of ['termos', 'privacidade']) {
+    const arq = path.join(dir, nome + '.html');
+    if (!fs.existsSync(arq)) continue;
+    const txt = fs.readFileSync(arq, 'utf8');
+    const meta = (k) => ((txt.match(new RegExp('<!--' + k + ':([^>]*?)-->')) || [])[1] || '').trim();
+    const pagina = marca(ler('produto/legal.html'), 'produto/legal.html')
+      .replace('<!--build:fontes-->', () => fontesLegal)
+      .replace(/<!--legal:titulo-->/g, () => meta('titulo'))
+      .replace(/<!--legal:descricao-->/g, () => meta('descricao'))
+      .replace(/<!--legal:arquivo-->/g, nome)
+      .replace(/<!--legal:atual-([a-z]+)-->/g, (m0, k) => (k === nome ? ' aria-current="page"' : ''))
+      .replace('<!--legal:conteudo-->', () => txt.replace(/<!--(titulo|descricao):[^>]*-->\s*/g, ''));
+    fs.writeFileSync(path.join(saida, nome + '.html'), pagina);
+  }
   console.log('dist/produto.html gerado: ' + (html.length / 1024).toFixed(0) + ' KB · arte sob demanda: ' + (arte.length / 1024).toFixed(0) + ' KB');
 };

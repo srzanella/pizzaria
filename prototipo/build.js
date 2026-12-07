@@ -61,24 +61,32 @@ const FORNI = require('./forni.js').prepara(src);
 
 // o CSS do acompanhamento e da conta (igual nos dois sites) e o do template (o servidor põe no marcador <!--pp-tema-->)
 // ficam logo depois do CSS da página, antes do conteúdo: a primeira pintura já sai com o template
-const html = FORNI.substitui(troca(ler('page.html')), 'page.html').replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<!--pp-tema-->') +
-  '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>' +
-  '\n<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>' +
+// fontes e GSAP das lojas servidos por nós, com hash no nome (fontes-loja.js; dist/loja → /_loja/ no servidor)
+const LOJA = require('./fontes-loja.js').prepara(src, path.resolve(process.env.DIST_SAIDA || path.join(__dirname, 'dist')));
+const marcaLoja = (s) => s.replace('<!--build:fontes-loja-->', () => LOJA.fontes).replace('<!--build:gsap-preload-->', () => LOJA.preloadGsap);
+const html = FORNI.substitui(marcaLoja(troca(ler('page.html'))), 'page.html').replace('<!--pp-tema-->', () => '<style id="pp-pedidos-css">' + ler('pedidos.css') + '</style>\n<style id="pp-loja-css">' + ler('loja-cliente.css') + '</style>\n<!--pp-tema-->') +
+  '\n' + LOJA.scriptsGsap +
   '\n<script type="application/json" id="pp-logos">' + logos + '</script>' +
   '\n<script type="application/json" id="pp-data">' + json + '</script>' +
+  '\n<script>\n' + ler('tamanhos.js') + '\n</script>' + // tamanhos e regra do meio a meio (a mesma conta do servidor, precos.js)
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' + // efeitos compartilhados (voo até a sacola, festa, imagem para compartilhar)
   '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' + // aparência do site (template, seções e textos): antes do app
   '\n<script>\n' + troca(ler('pizzaiolo.js')) + '\n</script>' +
   '\n<script>\n' + troca(ler('pedidos.js')) + '\n</script>' +
+  '\n<script>\n' + ler('pagar.js') + '\n</script>' + // pagar agora (Mercado Pago da loja) no acompanhamento
   '\n<script>\n' + troca(ler('mapa-local.js')) + '\n</script>' +
+  '\n<script>\n' + troca(ler('extras.js')) + '\n</script>' + // pedido agendado, avaliações e fidelidade (antes da conta, que mostra o saldo)
   '\n<script>\n' + troca(ler('conta.js')) + '\n</script>' +
   '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
+  '\n<script>\n' + ler('loja-cliente.js') + '\n</script>' + // faixa de informações do topo e barra de baixo no celular
   '\n<script>\n' + comDesenho(troca(ler('app.js')), 'app.js') + '\n</script>\n';
 
 // DIST_SAIDA: gera as páginas noutra pasta (ex.: um servidor de teste com PAGINA=<pasta>/index.html), sem mexer no dist/
 const SAIDA_PROPRIA = !!process.env.DIST_SAIDA;
 if (!SAIDA_PROPRIA) {
-  fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace(/<a class="forni-selo"[\s\S]*?<\/a>/, '')); // o protótipo (artifact) não leva o selo
+  // o protótipo (artifact) não leva o selo e não tem o servidor: as fontes vão embutidas (sem o pré-carregamento)
+  const fonteEmbutida = (u) => 'data:font/woff2;base64,' + fs.readFileSync(path.join(path.resolve(process.env.DIST_SAIDA || path.join(__dirname, 'dist')), 'loja', u.slice(7))).toString('base64');
+  fs.writeFileSync(path.join(__dirname, 'index.html'), html.replace(/<a class="forni-selo"[\s\S]*?<\/a>/, '').replace(/<!--fontes-loja-->[\s\S]*?<!--\/fontes-loja-->/, '').replace(/url\((\/_loja\/[a-z0-9.-]+\.woff2)\)/g, (m, u) => 'url(' + fonteEmbutida(u) + ')'));
   console.log('index.html gerado:', (html.length / 1024).toFixed(0) + ' KB');
 }
 
@@ -111,6 +119,11 @@ const editorLanches = () => {
   const e = g('cardapio-lanches.js');
   return e.includes('/*@@desenho-lanche@@*/') ? e.replace('/*@@desenho-lanche@@*/', () => ler('lanches/desenho-lanche.js')) : e;
 };
+// editor do cardápio de RESTAURANTE (mesmo escopo; leva as ilustrações e o cardápio modelo do botão "Começar pelo modelo")
+const editorRestaurante = () => {
+  if (!fs.existsSync(path.join(src, 'gestao', 'cardapio-restaurante.js'))) return '';
+  return ler('restaurante/ilustra.js') + '\nconst MODELO_RESTAURANTE = ' + JSON.stringify(JSON.parse(ler('restaurante/modelo.json'))).replace(/</g, '\\u003c') + ';\n' + g('cardapio-restaurante.js');
+};
 const cssLanches = () => (fs.existsSync(path.join(src, 'gestao', 'cardapio-lanches.css')) ? '<style>' + g('cardapio-lanches.css') + '</style>' : '');
 const dadosGestao = JSON.parse(data);
 delete dadosGestao.usuarios;
@@ -118,8 +131,9 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '<style>[hidden]{display:none!important}img{max-width:100%}</style>' + cssLanches() + '</head><body>' + g('gestao.html') +
   '\n' + blocoLogos(logosURL) + '\n' + FORNI.blocos.json +
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
+  '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js', 'extras.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + editorRestaurante() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 
@@ -148,6 +162,7 @@ if (fs.existsSync(path.join(src, 'garcom', 'garcom.js'))) {
   const garcom = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#0B3A1A"><title>Garçom</title>' +
     '<style>[hidden]{display:none!important}img{max-width:100%}' + cssBase + gc('garcom.css') + '</style></head><body>' + gc('garcom.html') +
     '\n' + blocoLogos(logosURL) +
+    '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
     '\n<script>\n' + gc('garcom.js') + '\n</script>\n</body></html>\n';
   fs.writeFileSync(path.join(dist, 'garcom.html'), garcom);
   console.log('dist/garcom.html gerado:', (garcom.length / 1024).toFixed(0) + ' KB');
@@ -179,6 +194,20 @@ if (fs.existsSync(path.join(src, 'lanches', 'modelo.json'))) {
   Object.assign(mh.config, { modoTeste: true, statusManual: 'auto' });
   fs.writeFileSync(path.join(dist, 'modelos', 'hamburgueria.json'), JSON.stringify(mh));
   console.log('dist/lanches.html gerado:', (corpoLanches.length / 1024).toFixed(0) + ' KB · dist/modelos/hamburgueria.json gerado');
+}
+// Site de RESTAURANTE (dist/restaurante.html, a página da hamburgueria com os produtos e grupos de opções) e o modelo
+// de cardápio dele (build-restaurante.js)
+if (fs.existsSync(path.join(src, 'restaurante', 'modelo.json'))) {
+  const modeloRest = JSON.parse(ler('restaurante/modelo.json'));
+  const corpoRest = FORNI.substitui(require('./build-restaurante.js')({ src, logos: { h: '', v: '', selo: '' }, dados: modeloRest }), 'lanches/pagina.html');
+  fs.writeFileSync(path.join(dist, 'restaurante.html'), '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
+    '<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>' +
+    corpoRest + '</body></html>\n');
+  const mr = JSON.parse(JSON.stringify(modeloRest));
+  mr.versao = 1;
+  Object.assign(mr.config, { modoTeste: true, statusManual: 'auto' });
+  fs.writeFileSync(path.join(dist, 'modelos', 'restaurante.json'), JSON.stringify(mr));
+  console.log('dist/restaurante.html gerado:', (corpoRest.length / 1024).toFixed(0) + ' KB · dist/modelos/restaurante.json gerado');
 }
 
 // Templates do site (TEMAS.md): o catálogo, a lista de seções e o CSS de cada template vão para dist/temas; o

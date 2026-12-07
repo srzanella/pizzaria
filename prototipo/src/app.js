@@ -151,16 +151,16 @@
   const borda = (id) => D.bordas.find((b) => b.id === id) || D.bordas[0];
   const massa = (id) => D.massas.find((m) => m.id === id) || D.massas[0];
   const cat = (id) => D.categorias.find((c) => c.id === id);
-  const precoSabor = (s, tam) => (s ? (tam === 'broto' ? s.b : s.g) : null);
+  // tamanhos, preço por tamanho e regra do meio a meio: src/tamanhos.js (PPPizza), a mesma conta do servidor
+  const precoSabor = PPPizza.precoSabor;
   const saborDisp = (s, tam) => s && s.ativo !== false && !s.esgotado && precoSabor(s, tam) != null;
-  const nomeTam = (t) => (D.config.tamanhos.find((x) => x.id === t) || { nome: t }).nome;
-  // etiqueta "exemplo" (item ou preço de exemplo do cardápio modelo): só com a loja em modo teste; o cliente final não vê
-  const tagExemplo = (txt) => (D.config.modoTeste ? ' <span class="tag tag-ex">' + (txt || 'exemplo') + '</span>' : '');
+  const nomeTam = (t) => (PPPizza.tamanho(D, t) || { nome: t }).nome;
+  // etiqueta "exemplo" (item ou preço de exemplo do cardápio modelo): só para a equipe lançando pedido com a loja em
+  // modo teste; o cliente final nunca vê (nem com a loja ainda em teste)
+  const tagExemplo = (txt) => (D.config.modoTeste && BALCAO ? ' <span class="tag tag-ex">' + (txt || 'exemplo') + '</span>' : '');
 
   function precoPizza(p) {
-    const vals = p.sabores.map((id) => precoSabor(sabor(id), p.tamanho)).filter((v) => v != null);
-    if (!vals.length) return 0;
-    return Math.max(...vals) + (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0);
+    return PPPizza.precoPizza(D, p, sabor, (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0));
   }
   function precoLinha(l) {
     return l.tipo === 'pizza' ? precoPizza(l) : (adicional(l.itemId) || {}).preco || 0;
@@ -262,7 +262,7 @@
     // tamanho: a massa estica a partir do tamanho anterior, com a mola da família (largura e altura em tempos
     // um pouco diferentes: parece massa de verdade sendo aberta)
     if (de.tamanho !== para.tamanho) {
-      const k = (de.tamanho === 'broto' ? 0.8 : 1) / (para.tamanho === 'broto' ? 0.8 : 1);
+      const k = PPPizza.escala(D, de.tamanho) / PPPizza.escala(D, para.tamanho);
       const c = { x: k, y: k };
       const poe = () => atr(corpo, 'transform', 'scale(' + c.x.toFixed(4) + ' ' + c.y.toFixed(4) + ')');
       poe();
@@ -643,7 +643,7 @@
       { s: ['brasil'], r: 'Brasil', sub: 'Copa 2026' }
     ].filter((x) => legado && ok(x.s) && (!x.b || D.bordas.some((bb) => bb.id === x.b && bb.ativo !== false)));
     if (casa.length >= 3) return casa;
-    const ativos = D.sabores.filter((x) => x.ativo !== false && (x.g != null || x.b != null)).sort((x, y) => (y.novo ? 1 : 0) - (x.novo ? 1 : 0));
+    const ativos = D.sabores.filter((x) => x.ativo !== false && PPPizza.tamanhos(D).some((t) => precoSabor(x, t.id) != null)).sort((x, y) => (y.novo ? 1 : 0) - (x.novo ? 1 : 0));
     const seq = ativos.slice(0, 4).map((x) => ({ s: [x.id], r: x.nome, sub: 'inteira' }));
     if (ativos.length >= 6) seq.splice(1, 0, { s: [ativos[4].id, ativos[5].id], r: ativos[4].nome + ' + ' + ativos[5].nome, sub: 'meio a meio' });
     return seq.length ? seq : [{ s: [null], r: '', sub: '' }];
@@ -863,6 +863,25 @@
     if (passo === 'sabores') return sabsAtuais().every((id) => id && saborDisp(sabor(id), M.tamanho));
     return true;
   };
+  // da borda em diante tudo é opcional (a observação só não é quando o sabor pede): dá para pôr no pedido direto
+  const pedeObsAgora = () => sabsAtuais().map(sabor).some((s) => s && s.pedeObs);
+  const podeFechar = () => {
+    const ps = passosMont(), p = ps[M.passo];
+    if (p !== 'borda' && p !== 'obs') return false;
+    return montValido('tamanho') && montValido('sabores') && (p === 'obs' || !pedeObsAgora());
+  };
+  // "Sabores mais pedidos": o ranking vem do servidor (loja.js, pelos pedidos da loja, ou a lista manual da loja);
+  // sem nada, os clássicos que o cardápio tiver
+  const CLASSICOS = ['calabresa', 'mussarela', 'portuguesa', 'frango com catupiry', 'frango com requeijao', 'quatro queijos', 'marguerita', 'margherita', 'pepperoni', 'baiana'];
+  function maisPedidos() {
+    const ok = (s) => s && s.ativo !== false && !s.esgotado;
+    let ids = (Array.isArray(D.maisPedidos) ? D.maisPedidos : []).filter((id) => ok(sabor(id)));
+    if (ids.length < 3) {
+      const ativos = D.sabores.filter(ok);
+      ids = CLASSICOS.map((n) => ativos.find((s) => norm(s.nome).replace(/[^a-z ]/g, '').trim() === n || s.id === n.replace(/ /g, '-'))).filter(Boolean).map((s) => s.id).filter((id, i, a) => a.indexOf(id) === i);
+    }
+    return ids.slice(0, 6);
+  }
   function precoMont() {
     if (!M.tamanho || !sabsAtuais().some(Boolean)) return 0;
     return precoPizza({ tamanho: M.tamanho, sabores: sabsAtuais().filter(Boolean), borda: M.borda, massa: M.massa || D.massas[0].id });
@@ -907,7 +926,7 @@
   function renderPassos() {
     const ps = passosMont();
     $('#passos').innerHTML = htmlStepper(ps.map((p) => NOME_PASSO[p]), M.passo, 'passo');
-    const ultimo = M.passo === ps.length - 1;
+    const ultimo = M.passo === ps.length - 1 || podeFechar();
     $('#montAvancar').innerHTML = ultimo ? (M.edit != null ? 'Salvar<span class="so-pc"> alteração</span>' : 'Adicionar<span class="so-pc"> ao pedido</span>') + ' <span class="seta" aria-hidden="true">+</span>' : 'Continuar <span class="seta" aria-hidden="true">→</span>';
     $('#montVoltar').hidden = M.passo === 0;
   }
@@ -929,18 +948,18 @@
     if (p === 'tamanho') {
       // quem já pediu neste aparelho começa com o atalho do último pedido (só com o pedido vazio e fora da edição)
       const ult = M.edit == null && !CART.length && !BALCAO ? ultimoPedido() : null;
-      h = '<div class="etapa">' + (ult ? htmlDeNovo(ult) : '') + '<h3>Qual o tamanho?</h3><div class="opcoes duas">' + D.config.tamanhos.map((t) => {
+      h = '<div class="etapa">' + (ult ? htmlDeNovo(ult) : '') + '<h3>Qual o tamanho?</h3><div class="opcoes duas">' + PPPizza.tamanhos(D).map((t) => {
         const precos = D.sabores.filter((s) => saborDisp(s, t.id)).map((s) => precoSabor(s, t.id));
         const desde = precos.length ? Math.min(...precos) : 0;
         return '<button type="button" class="op" data-tam="' + t.id + '" aria-pressed="' + (M.tamanho === t.id) + '"><span class="ico-tam">' + miniSVG({ sabores: ['mussarela'], tamanho: t.id, borda: 'sem' }) + '</span><span><span class="nome">' + esc(t.nome) + '</span><br><span class="sub">' + esc(t.desc) + '</span><br><span class="sub">a partir de <b style="color:var(--tomate)">' + brl(desde) + '</b></span></span></button>';
       }).join('') + '</div></div>';
     } else if (p === 'sabores') {
-      const max = (D.config.maxSabores || {})[M.tamanho] || 1;
+      const max = PPPizza.maxSabores(D, M.tamanho);
       const metades = M.modo === 'meio' ? '<div class="metades">' + [0, 1].map((i) => { const s = sabor(M.sabores[i]); return '<button type="button" class="metade" data-metade="' + i + '" aria-pressed="' + (M.ativa === i) + '"><small>Metade ' + (i + 1) + '</small><span class="' + (s ? '' : 'vazio') + '">' + (s ? esc(s.nome) : 'Escolha abaixo') + '</span></button>'; }).join('') + '</div>' : '';
       h = '<div class="etapa"><h3>Escolha o sabor</h3>' +
-        (max > 1 ? '<div class="opcoes duas fixa"><button type="button" class="op" data-modo="inteira" aria-pressed="' + (M.modo === 'inteira') + '"><span class="bolinha"></span><span class="nome">Inteira</span></button><button type="button" class="op" data-modo="meio" aria-pressed="' + (M.modo === 'meio') + '"><span class="bolinha"></span><span><span class="nome">Meio a meio</span><br><span class="sub">cobra o mais caro</span></span></button></div>' : '') +
-        metades +
-        '<div class="filtro-sab"><label class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Buscar sabor</span><input id="montBusca" type="search" placeholder="Buscar: calabresa, chocolate, bacon…" value="' + esc(M.busca) + '"></label>' +
+        (max > 1 ? '<div class="opcoes duas fixa"><button type="button" class="op" data-modo="inteira" aria-pressed="' + (M.modo === 'inteira') + '"><span class="bolinha"></span><span class="nome">Inteira</span></button><button type="button" class="op" data-modo="meio" aria-pressed="' + (M.modo === 'meio') + '"><span class="bolinha"></span><span><span class="nome">Meio a meio</span><br><span class="sub">' + esc(PPPizza.infoRegra(D).curto) + '</span></span></button></div>' : '') +
+        metades + htmlMaisPedidos() +
+        '<div class="filtro-sab">' + htmlContaSabores() + '<label class="busca"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="sr">Buscar sabor</span><input id="montBusca" type="search" placeholder="Buscar: calabresa, chocolate, bacon…" value="' + esc(M.busca) + '"></label>' +
         '<div class="cats" role="group" aria-label="Categorias">' + ['todas'].concat(D.categorias.map((c) => c.id)).map((c) => '<button type="button" class="chip" data-mcat="' + c + '" aria-pressed="' + (M.cat === c) + '">' + (c === 'todas' ? 'Todas' : esc(cat(c).nome)) + '</button>').join('') + '</div></div>' +
         '<div class="lista-sabores" id="listaSabores"></div></div>';
     } else if (p === 'massa') {
@@ -952,10 +971,27 @@
       h = '<div class="etapa"><h3>Alguma observação?</h3><p class="ajuda">' + (pede ? '<b style="color:var(--tomate)">Este sabor precisa de observação:</b> escreva os ingredientes ou o sabor escolhido.' : 'Ex.: sem cebola, bem assada, cortar em 12. Opcional.') + '</p><label class="sr" for="montObs">Observação da pizza</label><textarea id="montObs" maxlength="240" placeholder="Escreva aqui">' + esc(M.obs) + '</textarea></div>';
     }
     box.innerHTML = h;
-    if (p === 'sabores') { renderListaSabores(); poeIndicador($('.cats', box), false); }
+    if (p === 'sabores') { renderListaSabores(); poeIndicador($('.cats', box), false); if ($('.mais-pedidos', box)) observaThumbs($('.mais-pedidos', box)); }
+    // borda: a observação vira um atalho opcional (o botão principal já põe a pizza no pedido)
+    if (p === 'borda' && ps.includes('obs') && podeFechar()) box.firstElementChild.insertAdjacentHTML('beforeend', '<button type="button" class="link-acao mont-obs" data-ir-obs>+ Escrever uma observação (opcional)' + (M.obs.trim() ? ': ' + esc(M.obs.trim().slice(0, 40)) : '') + '</button>');
     renderPassos();
     // transição com direção (avançar entra pela direita, voltar pela esquerda), no ritmo da família do template
     if (anima && anim) G.from(box.firstElementChild, { x: (anim > 0 ? 28 : -28) * MV.forca, opacity: 0, duration: dur(0.36), ease: MV.gsap.saida });
+  }
+  // "Mais pedidos" no topo da etapa de sabores (um toque escolhe, como na lista)
+  function htmlMaisPedidos() {
+    const ids = maisPedidos().filter((id) => saborDisp(sabor(id), M.tamanho));
+    if (ids.length < 2) return '';
+    const sel = sabsAtuais();
+    return '<div class="mais-pedidos"><b class="mp-tit">Mais pedidos</b><div class="mp-lista">' + ids.map((id) => {
+      const s = sabor(id);
+      return '<button type="button" class="mp-sab" data-sab="' + esc(id) + '" aria-pressed="' + sel.includes(id) + '">' + thumbSabor(s) + '<span class="mp-n">' + esc(s.nome) + '</span><span class="mp-p">' + brl(precoSabor(s, M.tamanho)) + '</span></button>';
+    }).join('') + '</div></div>';
+  }
+  // contador fixo (preso no topo junto com a busca ao rolar a lista): "Sabores 1/2" e o ✓ quando completa
+  function htmlContaSabores() {
+    const total = M.modo === 'meio' ? 2 : 1, n = sabsAtuais().filter(Boolean).length;
+    return '<div class="sab-conta' + (n >= total ? ' completo' : '') + '" id="sabConta" aria-live="polite">' + (total > 1 ? 'Sabores escolhidos' : 'Sabor escolhido') + ' <b>' + n + '/' + total + '</b>' + (n >= total ? ' <span aria-hidden="true">✓</span>' : '') + '</div>';
   }
   function renderListaSabores() {
     const lista = $('#listaSabores');
@@ -967,7 +1003,7 @@
     lista.innerHTML = itens.map((s) => {
       const pr = precoSabor(s, M.tamanho);
       const disp = saborDisp(s, M.tamanho);
-      const motivo = s.esgotado ? '<span class="tag tag-esg">esgotado hoje</span>' : pr == null ? '<span class="tag tag-esg">só ' + (M.tamanho === 'broto' ? 'grande' : 'broto') + '</span>' : '';
+      const motivo = s.esgotado ? '<span class="tag tag-esg">esgotado hoje</span>' : pr == null ? '<span class="tag tag-esg">só ' + esc(PPPizza.tamanhos(D).filter((t) => precoSabor(s, t.id) != null).map((t) => t.nome.toLowerCase()).join(' ou ') || 'fora do cardápio') + '</span>' : '';
       return '<button type="button" class="sab" data-sab="' + esc(s.id) + '" aria-pressed="' + sel.includes(s.id) + '"' + (disp ? '' : ' disabled') + '>' + thumbSabor(s) + '<span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + motivo + '</span><span class="i">' + esc(s.ing || cat(s.cat).nome) + '</span></span><span class="p">' + (pr != null ? brl(pr) : '') + '</span></button>';
     }).join('');
     observaThumbs(lista);
@@ -992,7 +1028,7 @@
       M.obs = ($('#montObs') || {}).value || '';
       if (pede && !M.obs.trim()) { toast('Escreva a observação pedida pelo sabor.'); return; }
     }
-    if (M.passo < ps.length - 1) { irPasso(M.passo + 1); reageForninho('passo'); return; }
+    if (M.passo < ps.length - 1 && !podeFechar()) { irPasso(M.passo + 1); reageForninho('passo'); return; }
     if (MESA && !MESA.podeAdicionar()) { toast(MESA.avisoSoVer()); return; }
     const linha = { tipo: 'pizza', tamanho: M.tamanho, sabores: sabsAtuais().slice(), borda: M.borda, massa: M.massa || D.massas[0].id, obs: M.obs.trim(), qtd: 1 };
     if (M.edit != null) { concluirPizza(linha); return; } // edição: salva e volta ao pedido, sem cena nem voo
@@ -1071,6 +1107,12 @@
     const s = sabor(id);
     if (!s) return;
     reageForninho('sabor');
+    // completou os sabores agora (1 na inteira, 2 no meio a meio)? segue sozinho para o próximo passo
+    const faltava = !montValido('sabores');
+    setTimeout(() => {
+      if (!faltava || M.edit != null || M.pronto || passosMont()[M.passo] !== 'sabores' || !montValido('sabores')) return;
+      irPasso(M.passo + 1); reageForninho('passo');
+    }, REDUZ ? 150 : 650);
     if (M.modo === 'meio') {
       const i = M.ativa;
       M.sabores[i] = id;
@@ -1087,7 +1129,9 @@
   // atualiza só o estado dos botões (lista e metades), sem recriar a lista de 86 sabores
   function marcaSabores() {
     const sel = sabsAtuais();
-    $$('#listaSabores [data-sab]').forEach((b) => b.setAttribute('aria-pressed', String(sel.includes(b.dataset.sab))));
+    $$('#etapa [data-sab]').forEach((b) => b.setAttribute('aria-pressed', String(sel.includes(b.dataset.sab))));
+    const conta = $('#sabConta');
+    if (conta) conta.outerHTML = htmlContaSabores();
     $$('#etapa [data-metade]').forEach((b) => {
       const i = +b.dataset.metade, sb = sabor(M.sabores[i]), nome = b.querySelector('span');
       b.setAttribute('aria-pressed', String(M.ativa === i));
@@ -1230,6 +1274,8 @@
       .to('#assarMsgA', { y: -14, opacity: 0, duration: 0.18, ease: 'power2.in' }, 2.18)
       .fromTo('#assarMsgB', { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: 'back.out(2)' }, 2.38)
       .to(veu, { clipPath: 'circle(0px at ' + fx + 'px ' + fy + 'px)', duration: 0.5, ease: 'power2.in' }, 3.4);
+    // a cena inteira em ~1,1 s (era ~3,9 s): o mesmo desenho, em ritmo acelerado; continua dando para pular
+    m.timeScale(m.duration() / 1.1);
     const pular = () => m.progress(1);
     veu.onclick = pular;
     veu.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); pular(); } };
@@ -1260,10 +1306,11 @@
       if (t.dataset.mont === 'finalizar') { resetMont(); fecharMontador(true); abrirGaveta(0); return; }
       if (t.dataset.mont === 'compartilhar') { compartilharPizza(M.ultima, t); return; }
       if (t.dataset.denovo !== undefined) { pedirUltimoDeNovo(t); return; }
+      if (t.dataset.irObs !== undefined) { irPasso(passosMont().indexOf('obs')); return; }
       if (t.dataset.tam) {
         const tinhaTamanho = !!M.tamanho;
         M.tamanho = t.dataset.tam;
-        const max = (D.config.maxSabores || {})[M.tamanho] || 1;
+        const max = PPPizza.maxSabores(D, M.tamanho);
         if (max < 2) M.modo = 'inteira';
         let tirou = false;
         M.sabores = M.sabores.map((id) => { if (id && !saborDisp(sabor(id), M.tamanho)) { tirou = true; return null; } return id; });
@@ -1411,7 +1458,7 @@
       const itens = D.sabores.filter((s) => s.cat === c.id && s.ativo !== false && (!q || norm(s.nome + ' ' + s.ing).includes(q)));
       if (!itens.length) return;
       h += '<h3 class="cat-titulo">' + esc(c.nome) + '<small>' + itens.length + ' sabores</small></h3>';
-      h += itens.map((s) => '<button type="button" class="item" data-item="' + esc(s.id) + '"' + (s.esgotado ? ' disabled' : '') + '><span class="thumb">' + thumbSabor(s) + '</span><span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + (s.esgotado ? ' <span class="tag tag-esg">esgotado hoje</span>' : '') + '</span><span class="i">' + esc(s.ing || 'Consulte os ingredientes no WhatsApp') + '</span><span class="ps num">' + (s.b != null ? '<span>Broto <b>' + brl(s.b) + '</b></span>' : '') + (s.g != null ? '<span>Grande <b>' + brl(s.g) + '</b></span>' : '') + '</span></span></button>').join('');
+      h += itens.map((s) => '<button type="button" class="item" data-item="' + esc(s.id) + '"' + (s.esgotado ? ' disabled' : '') + '><span class="thumb">' + thumbSabor(s) + '</span><span><span class="n">' + esc(s.nome) + (s.novo ? ' <span class="tag tag-novo">novo</span>' : '') + (window.PPFotos ? PPFotos.selo(s.foto) : '') + (s.esgotado ? ' <span class="tag tag-esg">esgotado hoje</span>' : '') + '</span><span class="i">' + esc(s.ing || 'Consulte os ingredientes no WhatsApp') + '</span><span class="ps num">' + PPPizza.tamanhos(D).map((t) => { const v = precoSabor(s, t.id); return v != null ? '<span>' + esc(t.nome) + ' <b>' + brl(v) + '</b></span>' : ''; }).join('') + '</span></span></button>').join('');
     });
     $('#grade').innerHTML = h || '<p class="vazio-busca">Nenhum sabor com "' + esc(cardBusca) + '". Tente outro ingrediente.</p>';
     observaThumbs($('#grade'));
@@ -1454,7 +1501,7 @@
       const b = e.target.closest('[data-item]');
       if (!b || b.disabled) return;
       const s = sabor(b.dataset.item);
-      if (!M.tamanho || precoSabor(s, M.tamanho) == null) M.tamanho = s.g != null ? 'grande' : 'broto';
+      if (!M.tamanho || precoSabor(s, M.tamanho) == null) { const ts = PPPizza.tamanhos(D).filter((t) => precoSabor(s, t.id) != null); M.tamanho = ((ts.find((t) => t.id === 'grande') || ts[ts.length - 1]) || {}).id || null; }
       if (M.modo === 'meio') { M.sabores[M.ativa] = s.id; if (!M.sabores[M.ativa ? 0 : 1]) M.ativa = M.ativa ? 0 : 1; }
       else M.sabores[0] = s.id;
       M.passo = 1; M.cat = 'todas'; M.busca = ''; M.pronto = false;
@@ -1638,7 +1685,7 @@
      faixas de entrega, loja fechada, modo teste, promoções e descontos, esgotado, combos, borda e massa, observações. */
   const CK = Object.assign({ passo: 0, modo: null, nome: '', fone: '', cep: '', rua: '', bairro: '', cidade: '', numero: '', compl: '', ref: '', km: null, taxa: null, geo: null, geoPrec: null, geoSalvo: false, fora: false, viaBairro: false, bairroSel: '', calcErro: '', calculando: false, pag: null, trocoPara: '', semTroco: false, cupom: '', obsGeral: '', enviado: null, semNumero: false, endManual: false, buscandoCep: false, cepErro: '', auto: false }, store.get('cliente', {}), { passo: 0, enviado: null, calculando: false, buscandoCep: false, cepErro: '', km: null, taxa: null, fora: false, viaBairro: false, bairroSel: '', auto: false });
   if (!['entrega', 'retirada'].includes(CK.modo)) CK.modo = 'entrega';
-  if (!['pix', 'credito', 'debito', 'dinheiro'].includes(CK.pag)) CK.pag = null;
+  if (!['pix', 'credito', 'debito', 'dinheiro', 'online'].includes(CK.pag)) CK.pag = null;
   // na mesa: sem entrega nem pagamento (a conta é paga no caixa); só o apelido e a observação
   if (MESA) Object.assign(CK, { modo: 'retirada', pag: null, cupom: '', obsGeral: '', apelido: '', envioMesa: null });
   // o que este aparelho lembra para a próxima vez (nunca no lançamento da equipe nem na mesa)
@@ -1648,7 +1695,8 @@
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
-    return Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    const T = Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    return window.ExtrasPP && !BALCAO && !MESA ? ExtrasPP.totais(T) : T; // saldo de fidelidade (extras.js)
   }
   function abrirGaveta(passo) {
     CK.passo = CART.length ? passo || 0 : 0; CK.enviado = null; CK.auto = false;
@@ -1697,7 +1745,7 @@
     return null;
   }
   function erroPagamento() {
-    if (!CK.pag) return 'Escolha a forma de pagamento.';
+    if (!CK.pag || (CK.pag === 'online' && !pagsCK().some((x) => x[0] === 'online'))) return 'Escolha a forma de pagamento.';
     if (CK.pag === 'dinheiro' && !CK.semTroco) {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
       if (!v) return 'Informe com quanto vai pagar, ou marque que não precisa de troco.';
@@ -1713,6 +1761,7 @@
     }
     if (MESA) return p === 'confirmar' ? MESA.bloqueio() : null; // na mesa não há entrega nem pagamento
     if (p === 'dados' || p === 'confirmar') { const e = erroEntrega() || erroPagamento(); if (e) return e; }
+    if (p === 'confirmar' && window.ExtrasPP) { const ex = ExtrasPP.erroConfirmar(podePedir()); if (ex !== undefined) return ex; } // agendamento (extras.js)
     if (p === 'confirmar' && !podePedir()) return 'Estamos fechados agora. ' + statusAgora().texto + '.';
     return null;
   }
@@ -1890,8 +1939,10 @@
     CK.calculando = false; renderGaveta();
   }
   const PAGS = [['pix', 'Pix', 'A chave vai no WhatsApp', 'pix'], ['credito', 'Cartão de crédito', 'Maquininha na entrega ou no balcão', 'cartao'], ['debito', 'Cartão de débito', 'Maquininha na entrega ou no balcão', 'cartao'], ['dinheiro', 'Dinheiro', 'Levamos o troco', 'dinheiro']];
+  // "Pagar agora" (Pix ou cartão pelo site, na conta Mercado Pago da loja: pagar.js) quando a loja ligou
+  const pagsCK = () => (window.PagarPP && PagarPP.ativo && !BALCAO && !MESA ? [PagarPP.forma().concat('pix')] : []).concat(PAGS);
   function htmlPagamento(T) {
-    let h = '<div class="ck-pags" role="group" aria-labelledby="ckTitPag">' + PAGS.map(([id, n, s, ico]) => '<button type="button" class="op ck-pag" data-pag="' + id + '" aria-pressed="' + (CK.pag === id) + '">' + ICO[ico] + '<span><span class="nome">' + n + '</span><span class="sub">' + s + '</span></span></button>').join('') + '</div>';
+    let h = '<div class="ck-pags" role="group" aria-labelledby="ckTitPag">' + pagsCK().map(([id, n, s, ico]) => '<button type="button" class="op ck-pag" data-pag="' + id + '" aria-pressed="' + (CK.pag === id) + '">' + ICO[ico] + '<span><span class="nome">' + n + '</span><span class="sub">' + s + '</span></span></button>').join('') + '</div>';
     if (CK.pag === 'dinheiro') {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
       h += '<div class="ck-troco"><label class="campo-rot">Vou pagar com (R$)<input class="campo num" id="ckTroco" inputmode="decimal" value="' + esc(CK.trocoPara) + '" placeholder="Ex.: 100"' + (CK.semTroco ? ' disabled' : '') + '></label>' +
@@ -1927,7 +1978,7 @@
   }
 
   /* ---- passo 3: confirmar ---- */
-  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
+  const NOME_PAG = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pagar agora pelo site' };
   const enderecoTexto = () => [CK.rua + ', ' + (CK.semNumero ? 's/n' : CK.numero), CK.compl, CK.bairro].filter(Boolean).join(' · ') + (CK.ref ? ' · Ref.: ' + CK.ref : '');
   function linhaResumo(ico, titulo, sub, ir) {
     return '<div class="ck-res-linha">' + ico + '<div><b>' + esc(titulo) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>' + (ir ? '<button class="link-acao" type="button" data-ck="' + ir + '">Alterar</button>' : '') + '</div>';
@@ -1944,13 +1995,14 @@
     const nome = (CK.nome || '').trim().split(/\s+/)[0];
     const arte = prim ? miniSVG({ sabores: prim.sabores, tamanho: prim.tamanho, borda: prim.borda }) : arteAdicional(adicional((CART[0] || {}).itemId) || {});
     let h = '<div class="ck-ok-topo"><span class="ck-ok-pz" aria-hidden="true">' + arte + '<i></i></span><div><h4>' + (BALCAO ? 'Confira o lançamento' : 'Tudo certo' + (nome ? ', ' + esc(nome) : '') + '!') + '</h4><p>' + (BALCAO ? 'Toque em Lançar no painel: o pedido entra direto na cozinha.' : 'Confira o resumo. Se quiser mudar algo, é só tocar em Alterar.') + '</p></div></div>';
-    let pagSub = CK.pag === 'pix' ? 'A chave vai na conversa do WhatsApp' : CK.pag === 'dinheiro' ? (CK.semTroco ? 'Sem troco' : 'Troco para ' + brl(parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) + ' (levamos ' + brl(Math.max(0, (parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) - T.total)) + ')') : 'Maquininha na ' + (CK.modo === 'retirada' ? 'retirada' : 'entrega');
+    let pagSub = CK.pag === 'online' ? 'Pix ou cartão: o botão de pagar aparece logo depois de enviar' : CK.pag === 'pix' ? 'A chave vai na conversa do WhatsApp' : CK.pag === 'dinheiro' ? (CK.semTroco ? 'Sem troco' : 'Troco para ' + brl(parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) + ' (levamos ' + brl(Math.max(0, (parseFloat(String(CK.trocoPara).replace(',', '.')) || 0) - T.total)) + ')') : 'Maquininha na ' + (CK.modo === 'retirada' ? 'retirada' : 'entrega');
     h += '<div class="ck-resumo">' +
       linhaResumo(CK.modo === 'retirada' ? ICO.sacola : ICO.moto, CK.modo === 'retirada' ? 'Retirada · ' + D.config.tempoRetirada : 'Entrega · ' + D.config.tempoEntrega, CK.modo === 'retirada' ? D.config.endereco : enderecoTexto(), 'ir-dados') +
-      linhaResumo(ICO[(PAGS.find((x) => x[0] === CK.pag) || [])[3] || 'dinheiro'], NOME_PAG[CK.pag] || 'Pagamento', pagSub, 'ir-dados') +
+      linhaResumo(ICO[(pagsCK().find((x) => x[0] === CK.pag) || [])[3] || 'dinheiro'], NOME_PAG[CK.pag] || 'Pagamento', pagSub, 'ir-dados') +
       linhaResumo(ICO.pessoa, CK.nome.trim() || 'Seu nome', foneFmt(CK.fone), 'ir-dados') + '</div>';
     h += '<div class="info-box"><div class="resumo-linhas">' + CART.map((l) => '<div><span>' + l.qtd + 'x ' + (l.tipo === 'pizza' ? 'Pizza ' + esc(nomeTam(l.tamanho)) + ' · ' + esc(descPizza(l)) + (l.obs ? ' · Obs.: ' + esc(l.obs) : '') : esc((adicional(l.itemId) || { nome: 'Item' }).nome)) + '</span><span class="num">' + brl(precoLinha(l) * l.qtd) + '</span></div>').join('') + '</div><button class="link-acao" type="button" data-ck="ir-pedido" style="justify-self:start;margin-top:6px">Alterar itens</button></div>';
     h += '<div class="resumo-linhas"><div><span>Subtotal</span><span class="num">' + brl(T.sub) + '</span></div>' + T.aplic.map((a) => '<div class="desc"><span>' + esc(a.nome) + '</span><span class="num">' + (a.brinde ? 'brinde' : a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</span></div>').join('') + (CK.modo === 'entrega' ? '<div><span>Entrega</span><span class="num">' + (T.freteGratis ? 'grátis' : brl(T.taxa)) + '</span></div>' : '') + '<div style="font-weight:800;font-size:18px"><span>Total</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    if (window.ExtrasPP && !BALCAO) h += ExtrasPP.htmlCheckout(T); // quando (agora ou agendado) e saldo de fidelidade
     h += '<label class="campo-rot"><span>Observação geral do pedido <small>(opcional)</small></span><textarea id="ckObsGeral" maxlength="300" placeholder="Ex.: interfone quebrado, chamar no portão">' + esc(CK.obsGeral) + '</textarea></label>';
     if (!BALCAO) h += '<div class="ck-como">' + ICO.zap + '<p><b>Toque em Concluir no WhatsApp:</b> a mensagem já vai pronta e a gente confirma por lá.</p></div>';
     return h;
@@ -1963,7 +2015,7 @@
       '<h3 style="font-size:26px">Falta só enviar no WhatsApp</h3>' +
       '<div class="ck-como" role="note">' + ICO.zap + '<p><b>Pedido ' + esc(it.codigo) + ' pronto.</b> Abrimos o WhatsApp com a mensagem escrita: toque em <b>enviar</b> lá e a gente confirma por lá.</p></div>' +
       '<a class="btn btn-verde btn-lg btn-zap" href="' + esc(linkZap(totais(), it.codigo, it.token)) + '" target="_blank" rel="noopener">' + ICO.zap + 'Abrir o WhatsApp de novo</a>' +
-      (it.token ? '<a class="btn btn-ghost" href="#acompanhar/' + esc(it.token) + '">Acompanhar meu pedido</a>' : '') +
+      (it.token ? '<a class="btn ' + (CK.pag === 'online' ? 'btn-verde' : 'btn-ghost') + '" href="#acompanhar/' + esc(it.token) + '">' + (CK.pag === 'online' ? 'Pagar agora (Pix ou cartão)' : 'Acompanhar meu pedido') + '</a>' : '') +
       (prim ? '<button class="btn btn-ghost btn-partilha" type="button" data-ck="compartilhar">' + ICO.partilha + 'Compartilhar minha pizza</button>' : '') +
       '<p style="font-size:14px;color:var(--texto-2)">Não abriu? Copie o pedido e mande para <b>' + esc(foneFmt(D.config.whatsapp)) + '</b>.</p><button class="btn btn-ghost" type="button" data-ck="copiar">Copiar pedido</button><textarea id="msgCopia" readonly hidden style="min-height:120px;font-size:12px">' + esc(it.msg) + '</textarea>' +
       (it.token && window.ContaPP && ContaPP.ativa ? (contaAtual() ? '<p class="conta-salvo">Pedido guardado na sua conta: da próxima vez, é só tocar em <b>Pedir de novo</b>.</p>' : '<button type="button" class="conta-convite" data-ck="entrar"><b>Guarde este pedido na sua conta</b><span>Da próxima vez é só tocar em "Pedir de novo". Sem senha: entre com o celular ou o Google.</span></button>') : '') +
@@ -2033,6 +2085,7 @@
     L.push('🍕 *NOVO PEDIDO — via site ' + location.hostname + '*');
     L.push('_Mensagem gerada pelo sistema de pedidos do site_');
     L.push('Pedido ' + (codigo || '(gerado ao enviar)') + ' · ' + (CK.modo === 'retirada' ? 'Retirada' : 'Entrega' + (CK.km != null ? ' · ' + CK.km.toFixed(1).replace('.', ',') + ' km' : '')));
+    if (window.ExtrasPP) ExtrasPP.linhaAgenda(L);
     L.push('');
     L.push('*Itens*');
     CART.forEach((l) => {
@@ -2052,7 +2105,7 @@
     if (CK.modo === 'entrega') L.push('Entrega: ' + (T.freteGratis ? 'grátis' : brl(T.taxa)));
     L.push('*Total: ' + brl(T.total) + '*');
     L.push('');
-    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro' }[CK.pag] || '';
+    const pagN = { pix: 'Pix', credito: 'Cartão de crédito', debito: 'Cartão de débito', dinheiro: 'Dinheiro', online: 'Pago pelo site (Pix ou cartão, pelo link do acompanhamento)' }[CK.pag] || '';
     let pag = '*Pagamento:* ' + pagN;
     if (CK.pag === 'dinheiro') {
       const v = parseFloat(String(CK.trocoPara).replace(',', '.'));
@@ -2283,8 +2336,8 @@
     (itens || []).forEach((i) => {
       if (!i) return;
       if (i.tipo === 'pizza') {
-        const tam = D.config.tamanhos.some((t) => t.id === i.tamanho) ? i.tamanho : null;
-        const max = tam ? (D.config.maxSabores || {})[tam] || 1 : 1;
+        const tam = PPPizza.tamanho(D, i.tamanho) ? i.tamanho : null;
+        const max = tam ? PPPizza.maxSabores(D, tam) : 1;
         const sabs = (i.sabores || []).filter(Boolean).slice(0, max);
         if (!tam || !sabs.length || !sabs.every((id) => saborDisp(sabor(id), tam))) { faltou.push(i.detalhe ? i.detalhe.split(' · ')[0] : i.nome); return; }
         // borda que saiu do cardápio: a pizza volta sem ela (e o cliente fica sabendo)
@@ -2747,14 +2800,26 @@
     io.observe(svg);
     MAPA.io = io;
   }
+  // textos padrão da página que falam da regra do meio a meio e dos tamanhos: seguem a configuração da loja (texto que
+  // a loja escreveu no template fica como está)
+  function renderTextosPizza() {
+    const pM = $('#montar .sec-head > p'), pC = $('#cardapio .sec-head > p');
+    if (pM && PPPizza.regra(D) !== 'maior' && /^Meio a meio cobra pelo sabor mais caro\./.test(pM.textContent.trim())) pM.textContent = pM.textContent.trim().replace(/^Meio a meio cobra pelo sabor mais caro\./, 'No meio a meio, ' + PPPizza.infoRegra(D).texto + '.');
+    const ts = PPPizza.tamanhos(D);
+    if (pC && ts.map((t) => t.id).join() !== 'broto,grande' && /Preços de broto \(25 cm\) e grande\.$/.test(pC.textContent.trim())) {
+      const nomes = ts.map((t) => t.nome.toLowerCase() + (t.cm ? ' (' + t.cm + ' cm)' : ''));
+      pC.textContent = pC.textContent.trim().replace(/Preços de broto \(25 cm\) e grande\.$/, 'Preços de ' + (nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes[nomes.length - 1] : nomes[0]) + '.');
+    }
+  }
   function renderFAQ() {
+    renderTextosPizza();
     const fx = D.entrega.faixas.slice().sort((a, b) => a.ateKm - b.ateKm);
     let ant = 0;
     const faixasTxt = fx.map((f) => { const t = (ant ? 'de ' + ant + ' a ' : 'até ') + f.ateKm + ' km: ' + brl(f.taxa); ant = f.ateKm; return t; }).join('; ');
     const dias = D.horarios.filter((h) => h.aberto).map((h) => DIAS[h.dia].toLowerCase() + ' das ' + h.abre + ' às ' + h.fecha).join(', ');
-    const max = Math.max(...Object.values(D.config.maxSabores || { g: 1 }));
+    const max = Math.min(2, PPPizza.maxGeral(D)); // o montador do site faz inteira ou meio a meio
     const itens = [
-      ['Como funciona o meio a meio?', 'Você escolhe até ' + max + ' sabores por pizza, nos tamanhos que permitem. O preço é o do sabor mais caro.'],
+      ['Como funciona o meio a meio?', 'Você escolhe até ' + max + ' sabores por pizza, nos tamanhos que permitem. No meio a meio, ' + PPPizza.infoRegra(D).texto + '.'],
       ['Quanto custa a entrega?', 'A taxa depende da distância de rota até a pizzaria: ' + faixasTxt + '. Acima de ' + maxKm() + ' km não entregamos. Retirada no balcão não tem taxa.'],
       ['Quais formas de pagamento vocês aceitam?', 'Pix, cartão de crédito ou débito (maquininha na entrega ou no balcão) e dinheiro. Se for dinheiro, informe com quanto vai pagar para levarmos o troco certo.'],
       ['Tem pedido mínimo?', 'Sim, ' + brl(D.config.pedidoMinimo) + ' em produtos, sem contar a entrega.'],
@@ -3223,6 +3288,7 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: true, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, anima, toast });
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if ($('#gaveta').classList.contains('aberto') && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);

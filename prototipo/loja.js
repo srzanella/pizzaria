@@ -28,12 +28,13 @@ const zlib = require('zlib');
 const { Pool, types } = require('pg');
 const { gerarDemo } = require('./demo.js');
 const criaPrecos = require('./precos.js');
+const PIZZA = require('./src/tamanhos.js');
 
 const FUSO = 'America/Sao_Paulo';
 const CORTE_HORAS = 5; // pedido feito até as 5h da manhã entra no fechamento do dia anterior
 const SESSAO_HORAS = 14;
 const STATUS = ['novo', 'preparo', 'forno', 'saiu', 'pronto', 'concluido', 'cancelado'];
-const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro'];
+const PAGAMENTOS = ['pix', 'credito', 'debito', 'dinheiro', 'online']; // online: pago pelo site, na conta Mercado Pago da loja (pagamentos.js)
 const CANAIS = ['site', 'balcao', 'telefone', 'whatsapp'];
 
 module.exports = function criaLoja(L) {
@@ -172,7 +173,8 @@ module.exports = function criaLoja(L) {
     CREATE INDEX IF NOT EXISTS pedidos_entregador ON pedidos (entregador_id, status) WHERE entregador_id IS NOT NULL;
   ` + require('./equipe.js').ESQUEMA    // usuários da equipe
     + require('./cardapio.js').ESQUEMA  // cardápio publicado pela gestão (versões) e fotos dos sabores
-    + require('./salao.js').ESQUEMA;    // módulos Salão e Rodízio: mesas e contas das mesas
+    + require('./salao.js').ESQUEMA     // módulos Salão e Rodízio: mesas e contas das mesas
+    + require('./agenda.js').ESQUEMA + require('./avaliacoes.js').ESQUEMA + require('./fidelidade.js').ESQUEMA; // pedido agendado, avaliações e fidelidade
   // esquema e importação com trava: várias instâncias subindo juntas não brigam
   async function preparaBanco() {
     const c = await pool.connect();
@@ -253,9 +255,9 @@ module.exports = function criaLoja(L) {
   // o cardápio inteiro, como a gestão publicou (com os itens só do salão)
   function dadosSiteCompleto() { atualizaCacheSite(); return cacheSite.completo; }
   // Módulo Salão: cada item do cardápio diz onde aparece (canal: todos | delivery | salao) e pode ter outro preço no
-  // salão (precoSalao: número; no sabor, { g, b }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
+  // salão (precoSalao: número; no sabor, { <tamanho>: valor }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
   // cardápio do salão, sem promoções do delivery e sem pedido mínimo.
-  const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+  const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens', 'produtos'];
   const temPreco = (v) => v != null && v !== '' && Number.isFinite(+v);
   function paraCanal(base, canal) {
     const d = Object.assign({}, base);
@@ -264,7 +266,7 @@ module.exports = function criaLoja(L) {
       d[k] = base[k].filter((x) => !x || !x.canal || x.canal === 'todos' || (canal === 'salao' ? x.canal === 'salao' : x.canal === 'delivery'));
       if (canal === 'salao') d[k] = d[k].map((x) => {
         if (!x || x.precoSalao == null || x.precoSalao === '') return x;
-        if (k === 'sabores') { const n = Object.assign({}, x); if (temPreco(x.precoSalao.g)) n.g = +x.precoSalao.g; if (temPreco(x.precoSalao.b)) n.b = +x.precoSalao.b; return n; }
+        if (k === 'sabores') return PIZZA.saborNoSalao(x, base); // por tamanho (src/tamanhos.js); lê também o { g, b } antigo
         return temPreco(x.precoSalao) ? Object.assign({}, x, { preco: +x.precoSalao }) : x;
       });
     }
@@ -281,7 +283,7 @@ module.exports = function criaLoja(L) {
   let cachePrecosSalao = { dados: null, p: null };
   function precosSalao() {
     const d = dadosSalao();
-    if (cachePrecosSalao.dados !== d) cachePrecosSalao = { dados: d, p: d.tipo === 'hamburgueria' ? require('./precos-lanches.js')(d) : criaPrecos(d) };
+    if (cachePrecosSalao.dados !== d) cachePrecosSalao = { dados: d, p: require('./tipos.js').precos(d) }; // a conta de cada tipo de loja (tipos.js)
     return cachePrecosSalao.p;
   }
   let cacheArquivo = { mtime: -1, dados: {} };
@@ -339,7 +341,7 @@ module.exports = function criaLoja(L) {
   function siteEfetivo(override) {
     const d = override || site.dados;
     if (!d && L.legado) return null;
-    return L.temas.efetivo(d, L.empresa.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria', marca.valores);
+    return L.temas.efetivo(d, require('./tipos.js').valido(L.empresa.tipo), marca.valores);
   }
   async function publicaSite(dados, por, nota, base) {
     const c = await pool.connect();
@@ -392,7 +394,7 @@ module.exports = function criaLoja(L) {
   function precos() {
     const d = dadosSite();
     // hamburgueria: lanches, adicionais e combos têm outra conta (precos-lanches.js), com o mesmo contrato
-    if (cachePrecos.dados !== d) cachePrecos = { dados: d, p: d.tipo === 'hamburgueria' ? require('./precos-lanches.js')(d) : criaPrecos(d) };
+    if (cachePrecos.dados !== d) cachePrecos = { dados: d, p: require('./tipos.js').precos(d) }; // restaurante: precos-restaurante.js
     return cachePrecos.p;
   }
   const lerConfig = async (k, padrao) => { const l = await um('SELECT valor FROM config WHERE chave = $1', [k]); return l ? l.valor : padrao; };
@@ -498,7 +500,7 @@ module.exports = function criaLoja(L) {
     if (!modo) throw erro(400, 'modo inválido');
     const itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 60).map((i) => ({
       qtd: Math.max(1, Math.min(99, Math.round(+i.qtd) || 1)),
-      tipo: ['pizza', 'lanche', 'combo'].includes(i.tipo) ? i.tipo : 'item',
+      tipo: ['pizza', 'lanche', 'combo', 'produto'].includes(i.tipo) ? i.tipo : 'item',
       nome: txt(i.nome, 120),
       detalhe: txt(i.detalhe, 300),
       obs: txt(i.obs, 300),
@@ -515,7 +517,11 @@ module.exports = function criaLoja(L) {
       adicionais: (i.tipo === 'lanche' || i.tipo === 'combo') && Array.isArray(i.adicionais) ? i.adicionais.slice(0, 20).map((a) => ({ id: txt(a && a.id, 60), qtd: Math.max(1, Math.min(10, Math.round(+(a && a.qtd)) || 1)) })).filter((a) => a.id) : undefined,
       ponto: (i.tipo === 'lanche' || i.tipo === 'combo') && ['mal', 'ponto', 'bem'].includes(i.ponto) ? i.ponto : undefined,
       acompanhamentoId: i.tipo === 'combo' && i.acompanhamentoId ? txt(i.acompanhamentoId, 60) : undefined,
-      bebidaId: i.tipo === 'combo' && i.bebidaId ? txt(i.bebidaId, 60) : undefined
+      bebidaId: i.tipo === 'combo' && i.bebidaId ? txt(i.bebidaId, 60) : undefined,
+      // restaurante: produto com variação (tamanho) e opções dos grupos (precos-restaurante.js confere mínimo, máximo e preço)
+      produtoId: i.tipo === 'produto' && i.produtoId ? txt(i.produtoId, 60) : undefined,
+      variacaoId: i.tipo === 'produto' && i.variacaoId ? txt(i.variacaoId, 60) : undefined,
+      opcoes: i.tipo === 'produto' && Array.isArray(i.opcoes) ? i.opcoes.slice(0, 60).map((o) => ({ grupoId: txt(o && o.grupoId, 60), id: txt(o && o.id, 60), qtd: Math.max(1, Math.min(30, Math.round(+(o && o.qtd)) || 1)) })).filter((o) => o.grupoId && o.id) : undefined
     })).filter((i) => i.nome);
     if (!itens.length) throw erro(400, 'pedido sem itens');
     const nome = txt(b.cliente && b.cliente.nome, 80);
@@ -549,7 +555,7 @@ module.exports = function criaLoja(L) {
     const historico = [{ status: 'novo', em: agora.toISOString(), por }].concat(interno ? [{ status: 'preparo', em: agora.toISOString(), por }] : []);
     const p = Object.assign({}, v, { status: inicial, historico, origem, pago: false, entregador: '', obsInterna: '', motivo: '', previsao: null });
     const l = await um('INSERT INTO pedidos (token, codigo, dia, criado_em, atualizado_em, canal, status, modo, total, cliente_chave, dados, conta_id) VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10::jsonb, $11) ON CONFLICT (token) DO NOTHING RETURNING *',
-      [v.token, v.codigo, diaOperacional(agora), agora.toISOString(), v.canal, inicial, v.modo, v.total, chaveCliente(v.cliente.nome, v.cliente.fone), dadosDoPedido(p), contaId || null]);
+      [v.token, v.codigo, diaOperacional(v.agendadoPara ? new Date(v.agendadoPara) : agora), /* agendado: entra no dia do horário marcado */ agora.toISOString(), v.canal, inicial, v.modo, v.total, chaveCliente(v.cliente.nome, v.cliente.fone), dadosDoPedido(p), contaId || null]);
     if (l) return { pedido: linhaParaPedido(l), novo: true };
     return { pedido: linhaParaPedido(await um('SELECT * FROM pedidos WHERE token = $1', [v.token])), novo: false }; // o cliente tocou duas vezes: mesmo pedido
   }
@@ -560,11 +566,13 @@ module.exports = function criaLoja(L) {
       itens: (p.itens || []).map((i) => ({ qtd: i.qtd, tipo: i.tipo, nome: i.nome, detalhe: i.detalhe, sabores: i.sabores, tamanho: i.tamanho, borda: i.borda })),
       total: p.total, nome: String((p.cliente && p.cliente.nome) || '').split(/\s+/)[0],
       previsao: p.previsao || null,
+      agendadoPara: p.agendadoPara || null,
       entregador: p.status === 'saiu' ? p.entregador || '' : '',
       motivo: p.status === 'cancelado' ? p.motivo || '' : '',
       // rastreamento: só com o pedido na rua e um entregador do app; o destino é o endereço do próprio cliente
       rastreio: p.status === 'saiu' && !!p.entregadorId,
-      destino: p.status === 'saiu' && p.entregadorId && p.geo ? p.geo : null
+      destino: p.status === 'saiu' && p.entregadorId && p.geo ? p.geo : null,
+      pagamento: pagamentos.visao(p) // só no pedido pago pelo site: aguardando / pago / vencido
     };
   }
   function aplicaMudancas(p, b, s, ent) {
@@ -671,6 +679,7 @@ module.exports = function criaLoja(L) {
   // a cada 25 s (chamado pelo server.js): mantém as conexões abertas e encerra as do painel cuja sessão expirou e as de
   // aparelhos despareados
   async function ping() {
+    pagamentos.vence().catch((e) => console.error('[' + L.slug + '] pagamento online:', e.message)); // prazo dos pedidos não pagos
     const tokens = Array.from(painel, (r) => r.sessao);
     let validas = new Set(tokens);
     if (tokens.length) {
@@ -702,6 +711,8 @@ module.exports = function criaLoja(L) {
     });
     publica(salvo.id, 'atualizado');
     push.aoMudar(salvo); // aviso no celular: volta na hora; o envio é depois e um erro só vai para o log (push.js)
+    zap.aoMudar(salvo); // aviso automático no WhatsApp (Cloud API), quando a loja ligou (whatsapp.js)
+    await fidelidade.aoMudar(salvo); // concluído: crédito ou selo; cancelado: estorno e devolução do saldo usado (fidelidade.js; erros só no log)
     return salvo;
   }
 
@@ -738,6 +749,7 @@ module.exports = function criaLoja(L) {
   const urlSeloForni = () => (L.produtoOrigem ? L.produtoOrigem() : '') + '/?utm_source=selo&amp;utm_medium=site-da-loja&amp;utm_content=' + encodeURIComponent(L.slug || '');
   function comCardapioBase(html, siteOverride, semTema) {
     if (html.includes('%%FORNI_URL%%')) html = html.replace(/%%FORNI_URL%%/g, () => urlSeloForni());
+    if (html.includes('%%FORNI_PRIV%%')) html = html.replace(/%%FORNI_PRIV%%/g, () => (L.produtoOrigem ? L.produtoOrigem() : '') + '/privacidade');
     const ef = siteEfetivo(siteOverride);
     const mp = marcaParaPagina(ef);
     if (ef && !semTema) { // template: CSS e fontes por cima do estilo da página, a configuração no pp-site e o SEO (a gestão tem visual próprio: semTema)
@@ -746,6 +758,8 @@ module.exports = function criaLoja(L) {
       if (i >= 0) html = html.slice(0, i) + L.temas.estilo(ef.tema) + html.slice(i);
       html = blocoJson(html, 'pp-site', ef);
       html = L.temas.seo(html, ef, (mp && mp.marca.nome) || L.empresa.nome, siteUrl());
+      // template com fontes próprias: as da loja (fontes-loja.js) não são usadas, então não pré-carrega
+      if ((L.temas.tema(ef.tema) || {}).fontes) html = html.replace(/<!--fontes-loja-->[\s\S]*?<!--\/fontes-loja-->/, '');
     }
     if (semTema) { // gestão: o título do arquivo traz a empresa padrão; já sai com o nome desta (a gestão completa depois)
       const nm = String((mp && mp.marca.nome) || L.empresa.nome || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -753,6 +767,10 @@ module.exports = function criaLoja(L) {
     }
     html = blocoJson(html, 'pp-empresa', { id: L.empresa.id, slug: L.empresa.slug, nome: (mp && mp.marca.nome) || L.empresa.nome, tipo: L.empresa.tipo, produto: L.produto || '', legado: !!L.legado });
     if (mp) { html = blocoJson(html, 'pp-marca', mp.marca); if (mp.logos) html = blocoJson(html, 'pp-logos', mp.logos); }
+    // app na tela inicial: manifesto da loja e a cor da barra do navegador (só no site do cliente)
+    if (!semTema && !html.includes('rel="manifest"')) html = html.replace('</head>', () => '<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="' + coresDaLoja().principal + '"></head>');
+    // selo do topo da pizza já com o texto da empresa (ou fora, se vazio): o app escondia depois e a página pulava
+    if (mp && !semTema && mp.marca.selo !== undefined) html = html.replace(/<span class="selo-huum">[\s\S]*?<\/span>/, () => (mp.marca.selo ? '<span class="selo-huum">' + String(mp.marca.selo).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</span>' : '<span class="selo-huum" hidden></span>'));
     // app do entregador (pp-loja): o arquivo gerado traz o logo e o nome da empresa padrão; aqui vão os desta empresa
     if (mp) html = html.replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m0, a, atual, b) => {
       try { const o = JSON.parse(atual); if (mp.logos) o.logo = mp.logos.h; if (mp.marca.nome) o.nome = mp.marca.nome; return a + jsonNaPagina(o) + b; } catch (er) { return m0; }
@@ -760,15 +778,76 @@ module.exports = function criaLoja(L) {
     if (!cardapio || (!cardapio.versao() && !Object.keys(ajustesLoja.valores).length)) return html; // cardápio: nada por cima do arquivo
     const d = semTema ? dadosSiteCompleto() : dadosSite(), cfg = d.config || {};
     return html
-      .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(d) + b)
+      .replace(/(<script type="application\/json" id="pp-data">)[\s\S]*?(<\/script>)/, (m, a, b) => a + jsonNaPagina(semTema ? d : comMaisPedidos(d)) + b)
       .replace(/(<script type="application\/json" id="pp-loja">)([\s\S]*?)(<\/script>)/, (m, a, atual, b) => {
         try { return a + jsonNaPagina(Object.assign(JSON.parse(atual), { nome: (mp && mp.marca.nome) || cfg.nome || 'Pizzaria', whatsapp: cfg.whatsapp || '', endereco: cfg.endereco || '' })) + b; } catch (e) { return m; }
       });
   }
+  /* ---------------- app na tela inicial (PWA): manifesto e ícone com a marca da loja ---------------- */
+  // o service worker continua o do aviso no celular (/sw.js, push.js); aqui só o manifesto e o ícone
+  function coresDaLoja() {
+    const ef = siteEfetivo(), v = marca.valores;
+    // visual original da hamburgueria (forno-tradicional não muda nada na página): as cores são as da própria pagina.html
+    const c = ef && ef.tema === 'forno-tradicional' && L.empresa.tipo === 'hamburgueria' ? { fundo: '#FBF5EC', principal: '#2B1B12' } : (ef && (L.temas.tema(ef.tema) || {}).cores) || {};
+    const hex = (x) => (/^#[0-9a-f]{6}$/i.test(x || '') ? x : '');
+    const fundo = hex(c.fundo) || '#FBF4E6';
+    const escuro = ((n) => (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 90)(parseInt(fundo.slice(1), 16));
+    // template escuro: a "principal" dele é clara (cor de texto); a barra do navegador fica com o fundo
+    return { principal: hex(ef && ef.ajustes && ef.ajustes.corPrincipal) || (escuro ? fundo : '') || hex(c.principal) || hex(v.cor) || '#0F4D23', fundo };
+  }
+  const nomeDaLoja = () => { const mp = marcaParaPagina(siteEfetivo()); return String((mp && mp.marca.nome) || (dadosSite().config || {}).nome || L.empresa.nome || 'Loja'); };
+  function enviaManifesto(req, res) {
+    const nome = nomeDaLoja(), cor = coresDaLoja();
+    // nome curto (embaixo do ícone): as últimas palavras que cabem em 12 letras ("Pizzaria Bella Napoli" → "Bella Napoli")
+    let curto = nome;
+    if (nome.length > 12) { curto = ''; for (const w of nome.split(/\s+/).filter((x) => x.length > 2).reverse()) { const t = curto ? w + ' ' + curto : w; if (t.length > 12) break; curto = t; } curto = curto || nome.slice(0, 12); }
+    const corpo = Buffer.from(JSON.stringify({
+      name: nome, short_name: curto, description: 'Peça na ' + nome + ' pelo site, sem baixar nada.', lang: 'pt-BR', dir: 'ltr',
+      id: '/', start_url: '/?origem=app', scope: '/', display: 'standalone', orientation: 'portrait',
+      background_color: cor.fundo, theme_color: cor.principal,
+      icons: [{ src: '/icone.svg?v=' + marca.versao, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }, { src: '/icone.svg?v=' + marca.versao + '&m=1', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }]
+    }));
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Content-Length': corpo.length, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : corpo);
+  }
+  // ícone quadrado: o logo quadrado da loja (embutido no SVG, que não pode buscar nada de fora) sobre o fundo da marca;
+  // sem logo, o selo com as iniciais (o mesmo do site). Com ?m=1 (maskable), uma margem maior para o recorte do celular.
+  async function enviaIcone(req, res, url) {
+    const v = marca.valores, cor = coresDaLoja(), nome = nomeDaLoja(), m = url.searchParams.get('m') === '1';
+    const pad = m ? 96 : 40, lado = 512 - pad * 2;
+    let dentro = '';
+    const id = (String(v.logoQ || '').match(/^\/fotos\/([a-f0-9]{24})$/) || [])[1];
+    const f = id ? await um('SELECT tipo, dados FROM fotos WHERE id = $1', [id]).catch(() => null) : null;
+    if (f && /^image\/(png|jpeg|webp)$/.test(f.tipo)) dentro = '<image href="data:' + f.tipo + ';base64,' + f.dados.toString('base64') + '" x="' + pad + '" y="' + pad + '" width="' + lado + '" height="' + lado + '" preserveAspectRatio="xMidYMid meet"/>';
+    else dentro = '<image href="' + logoPadrao(nome, cor.principal, false).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '" x="' + pad + '" y="' + pad + '" width="' + lado + '" height="' + lado + '"/>';
+    const corpo = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="' + (m ? 0 : 112) + '" fill="' + cor.fundo + '"/>' + dentro + '</svg>');
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Content-Length': corpo.length, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : corpo);
+  }
+  // "Sabores mais pedidos" do montador da pizza: os sabores mais pedidos pelo site nos últimos 90 dias (meio a meio
+  // conta meia pizza para cada sabor). Refeito no máximo a cada hora, sem segurar a página (a página seguinte já leva).
+  // Sem histórico (menos de 10 pizzas), vale a lista manual da loja (config.maisPedidos) e, sem ela, o site usa os
+  // clássicos do cardápio (src/app.js).
+  const maisPed = { em: 0, versao: 0, lista: [], buscando: false };
+  function atualizaMaisPedidos() {
+    if (maisPed.buscando || Date.now() - maisPed.em < 3600e3 || L.empresa.tipo === 'hamburgueria') return;
+    maisPed.buscando = true;
+    todos(`SELECT s AS id, SUM(COALESCE(NULLIF(i->>'qtd', '')::numeric, 1) / GREATEST(jsonb_array_length(i->'sabores'), 1)) AS n
+      FROM pedidos, jsonb_array_elements(CASE WHEN jsonb_typeof(dados->'itens') = 'array' THEN dados->'itens' ELSE '[]'::jsonb END) i,
+        jsonb_array_elements_text(CASE WHEN jsonb_typeof(i->'sabores') = 'array' THEN i->'sabores' ELSE '[]'::jsonb END) s
+      WHERE NOT demo AND status <> 'cancelado' AND criado_em > now() - interval '90 days' AND i->>'tipo' = 'pizza'
+      GROUP BY s ORDER BY n DESC LIMIT 8`).then((r) => {
+      const total = r.reduce((t, x) => t + +x.n, 0);
+      const lista = total >= 10 ? r.map((x) => x.id) : [];
+      if (JSON.stringify(lista) !== JSON.stringify(maisPed.lista)) { maisPed.lista = lista; maisPed.versao++; }
+    }).catch((e) => console.error('mais pedidos (' + L.slug + '):', e.message)).finally(() => { maisPed.em = Date.now(); maisPed.buscando = false; });
+  }
+  const comMaisPedidos = (d) => (d.tipo === 'hamburgueria' ? d : Object.assign({}, d, { maisPedidos: maisPed.lista.length ? maisPed.lista : ((d.config || {}).maisPedidos || []) }));
   const cachePaginas = new Map();
   function enviaPagina(req, res, arq) {
     const st = fs.statSync(arq);
-    const chave = st.mtimeMs + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao + '|' + marca.versao + '|' + site.versao + '|' + (L.versaoEmpresa ? L.versaoEmpresa() : 0);
+    if (arq !== PAGINA_GESTAO) atualizaMaisPedidos();
+    const chave = st.mtimeMs + '|' + maisPed.versao + '|' + (cardapio ? cardapio.versao() : 0) + '|' + ajustesLoja.versao + '|' + marca.versao + '|' + site.versao + '|' + (L.versaoEmpresa ? L.versaoEmpresa() : 0);
     let c = cachePaginas.get(arq);
     if (!c || c.chave !== chave) { const buf = Buffer.from(comCardapio(fs.readFileSync(arq, 'utf8'), undefined, arq === PAGINA_GESTAO)); c = { chave, buf, gz: zlib.gzipSync(buf, { level: 9 }) }; cachePaginas.set(arq, c); }
     const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
@@ -895,9 +974,16 @@ module.exports = function criaLoja(L) {
   const frota = require('./entregadores.js')(ctx);
   // aviso no celular (Web Push) do acompanhamento: /sw.js, /api/push/* e o envio a cada mudança de etapa (push.js)
   const push = require('./push.js')(Object.assign({ segredo: L.segredo, pasta: path.dirname(PAGINA_GESTAO), nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
+  // pagamento online na conta Mercado Pago da loja e aviso automático pelo WhatsApp (Cloud API da Meta)
+  const pagamentos = require('./pagamentos.js')(Object.assign({ segredo: L.segredo, nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
+  const zap = require('./whatsapp.js')(Object.assign({ segredo: L.segredo }, ctx));
   const enderecos = L.enderecos; // base do IBGE: uma só, no banco de controle
   const equipe = require('./equipe.js')(Object.assign({ dirDados: L.dirDados }, ctx));
   const salao = require('./salao.js')(ctx); // módulos Salão e Rodízio (mesas, contas, garçom, tablet)
+  // pedido agendado, avaliações e fidelidade: cada um com as suas rotas (/api/agenda, /api/avaliacoes, /api/fidelidade)
+  const agenda = require('./agenda.js')(ctx);
+  const avaliacoes = require('./avaliacoes.js')(ctx);
+  const fidelidade = require('./fidelidade.js')(Object.assign({ contaDe: contasCli.contaDe }, ctx));
   cardapio = require('./cardapio.js')(Object.assign({}, ctx, {
     dadosArquivo,
     aoMudar: () => { cachePrecos = { dados: null, p: null }; garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message)); }
@@ -952,7 +1038,11 @@ module.exports = function criaLoja(L) {
       return fs.createReadStream(APK).pipe(res);
     }
     if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
+    if (p === '/manifest.webmanifest' && (m === 'GET' || m === 'HEAD')) return enviaManifesto(req, res); // "adicionar à tela inicial"
+    if (p === '/icone.svg' && (m === 'GET' || m === 'HEAD')) return enviaIcone(req, res, url);
     if (p === '/sw.js' || p.startsWith('/api/push/')) return push.rota(req, res, url); // aviso no celular (push.js)
+    if (p.startsWith('/p/') || p.startsWith('/api/whatsapp/') || p.startsWith('/api/ajustes/whatsapp')) return zap.rota(req, res, url); // link curto e WhatsApp (whatsapp.js)
+    if (p.startsWith('/api/pagar/') || p.startsWith('/api/pagamentos') || p.startsWith('/api/ajustes/pagamentos')) return pagamentos.rota(req, res, url); // pagamento online (pagamentos.js)
     if ((m === 'GET' || m === 'HEAD') && p.startsWith('/fotos/')) return cardapio.foto(req, res, p.slice(7));
     if (!p.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
     if (p === '/api/conta' || p.startsWith('/api/conta/') || p === '/api/contas' || p.startsWith('/api/contas/')) return contasCli.rota(req, res, url);
@@ -966,6 +1056,7 @@ module.exports = function criaLoja(L) {
     // (senão, depois de publicar, quem está com o site aberto voltava ao WhatsApp e ao modo teste do cardápio modelo)
     if (m === 'GET' && p === '/api/cardapio/publico') { const d = Object.assign({}, dadosSite()); delete d.usuarios; return jsonZ(req, res, 200, { dados: d }); }
     if (p === '/api/cardapio' || p.startsWith('/api/cardapio/')) return cardapio.rota(req, res, url);
+    for (const x of [agenda, avaliacoes, fidelidade]) if (x.atende(p)) return x.rota(req, res, url);
 
     // saúde: responde 503 se o banco não estiver acessível (usado pelo Docker e por balanceadores)
     if (m === 'GET' && p === '/api/status') {
@@ -980,6 +1071,8 @@ module.exports = function criaLoja(L) {
       if (!s &&!(await limite('pedido:' + ipDe(req), 30, 600))) throw erro(429, 'muitos pedidos seguidos; tente em alguns minutos');
       const corpo = await lerCorpo(req);
       const v = validaPedido(corpo, !!s);
+      await agenda.valida(v, corpo, !!s); // horário agendado (agenda.js): só um que esteja na lista de horários livres
+      const fid = s ? null : fidelidade.preparaUso(v, corpo); // o saldo usado sai do total só depois da conferência
       // onde fica a pizzaria: o servidor acha pela base do IBGE (garanteLojaGeo); o que o site manda só vale
       // enquanto não houver nenhum (antes de importar a base). Um cliente não muda o local da loja.
       let lojaGeo = await lerConfig('lojaGeo', null);
@@ -996,11 +1089,15 @@ module.exports = function criaLoja(L) {
           console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', v.codigo, 'conferido:', c.motivos.join(' · '), c.pagaMenos ? '→ vale ' + v.total.toFixed(2) : '');
         }
       }
+      if (fid) await fidelidade.aplicaUso(v, fid, req); // o desconto do saldo, pelo saldo de verdade
       const host = hostDe(req);
       const origem = siteUrl() || (/^[A-Za-z0-9.:[\]-]{1,100}$/.test(host) ? (seguro(req) ? 'https' : 'http') + '://' + host : '');
       // cliente com conta: o pedido fica na conta (lançamento da equipe nunca vai para a conta de quem está no navegador)
       const conta = s ? null : await contasCli.contaDe(req);
-      const { pedido, novo } = await criaPedido(v, s ? s.nome : 'cliente', !!s, origem, conta && conta.id);
+      let criado;
+      try { criado = await criaPedido(v, s ? s.nome : 'cliente', !!s, origem, conta && conta.id); }
+      catch (e) { if (v.fidelidade) await fidelidade.desfazUso(v.token); throw e; }
+      const { pedido, novo } = criado;
       if (novo) {
         console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', pedido.codigo, pedido.canal, pedido.modo, conta ? '(conta)' : '');
         publica(pedido.id, 'novo');

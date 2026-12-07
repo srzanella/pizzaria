@@ -40,7 +40,7 @@ const ENV_PROD = path.join(AQUI, 'producao.env');
 const CRED = path.join(RAIZ, 'CREDENCIAIS-SERVIDOR.md');
 const REMOTO = '/opt/pizzaria';
 const CHAVE_PADRAO = path.join(os.homedir(), '.ssh', 'pizzaria_servidor');
-const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'loja.js', 'saas.js', 'salao.js', 'recursos.js', 'forni.js', 'temas.js', 'vitrine.js', 'push.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js', 'cardapio-lanches.js', 'precos-lanches.js'];
+const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'loja.js', 'saas.js', 'salao.js', 'recursos.js', 'forni.js', 'temas.js', 'vitrine.js', 'push.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js', 'cardapio-lanches.js', 'precos-lanches.js', 'tipos.js', 'cardapio-restaurante.js', 'precos-restaurante.js', 'demo-restaurante.js', 'mercadopago.js', 'pagamentos.js', 'segredos.js', 'whatsapp.js', 'agenda.js', 'avaliacoes.js', 'fidelidade.js', 'src/tamanhos.js'];
 
 /* ---------------- argumentos ---------------- */
 const COM_VALOR = new Set(['dominio', 'porta', 'chave', 'apk', 'usuario', 'dominio-base', 'produto']);
@@ -249,7 +249,7 @@ function montaPacote(env, www, levaZip) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pizzaria-'));
   const pac = path.join(tmp, 'pacote');
   fs.mkdirSync(path.join(pac, 'app', 'dist'), { recursive: true });
-  for (const f of ARQUIVOS_APP) fs.copyFileSync(path.join(RAIZ, f), path.join(pac, 'app', f));
+  for (const f of ARQUIVOS_APP) { fs.mkdirSync(path.dirname(path.join(pac, 'app', f)), { recursive: true }); fs.copyFileSync(path.join(RAIZ, f), path.join(pac, 'app', f)); }
   // tudo o que o build gera, com as subpastas: páginas, logos (marca/), templates (temas/), cardápios modelo (modelos/),
   // service worker do aviso no celular (sw.js), peças da página do produto (produto/) e o app do entregador
   fs.cpSync(path.join(RAIZ, 'dist'), path.join(pac, 'app', 'dist'), { recursive: true });

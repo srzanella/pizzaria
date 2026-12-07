@@ -25,6 +25,7 @@ const { Pool, Client, types } = require('pg');
 const criaLoja = require('./loja.js');
 const criaSaas = require('./saas.js');
 const criaTemas = require('./temas.js');
+const TIPOS = require('./tipos.js'); // pizzaria, hamburgueria e restaurante: página, cardápio e conta de cada um
 
 // .env (só o que ainda não veio do ambiente)
 try {
@@ -41,7 +42,7 @@ const DIST = path.dirname(path.resolve(process.env.PAGINA || path.join(__dirname
 // marca Forni do build (dist/forni, servida em /_forni/<nome>.<hash>.svg|png|ico): forni.js
 const forni = require('./forni.js').servidor(DIST);
 const PAG = {
-  pizzaria: path.join(DIST, 'index.html'), hamburgueria: path.join(DIST, 'lanches.html'), gestao: path.join(DIST, 'gestao.html'),
+  pizzaria: path.join(DIST, 'index.html'), hamburgueria: path.join(DIST, 'lanches.html'), restaurante: path.join(DIST, 'restaurante.html'), gestao: path.join(DIST, 'gestao.html'),
   motoboy: path.join(DIST, 'motoboy.html'), apk: path.join(DIST, 'entregador.apk'), portal: path.join(DIST, 'portal.html'), grupo: path.join(DIST, 'grupo.html'),
   garcom: path.join(DIST, 'garcom.html')
 };
@@ -135,7 +136,7 @@ const bancoUrlDe = (e) => e.banco_url || comBanco(BASE_URL, e.banco);
 function novaInstancia(e, adminInicial) {
   const L = {
     slug: e.slug, temas, portalOrigem, produtoOrigem, bancoUrl: bancoUrlDe(e), poolMax: +process.env.PG_POOL || 5, enderecos, segredo: SEGREDO, dirDados: DIR_DADOS, legado: !!e.legado, adminInicial, produto: PRODUTO,
-    paginas: { get site() { return (saas.empresa(e.id) || e).tipo === 'hamburgueria' ? PAG.hamburgueria : PAG.pizzaria; }, gestao: PAG.gestao, motoboy: PAG.motoboy, apk: PAG.apk, garcom: PAG.garcom },
+    paginas: { get site() { return PAG[TIPOS.valido((saas.empresa(e.id) || e).tipo)]; }, gestao: PAG.gestao, motoboy: PAG.motoboy, apk: PAG.apk, garcom: PAG.garcom },
     // endereço público dos links (acompanhamento, QR do entregador). A empresa legada sem SITE_URL nem domínio próprio
     // (Docker local) devolve vazio: vale o endereço que o navegador usou (ex.: o IP da rede, para o celular abrir)
     siteUrl: () => { const x = saas.empresa(e.id) || e; return x.legado && !(legada && legada.siteUrl) && !(x.dominios || []).some((d) => d.principal) ? '' : saas.siteUrlDe(x); },
@@ -192,7 +193,7 @@ const gerLojas = {
 
 /* ---------------- modelos de cardápio para empresas novas (gerados pelo build.js) ---------------- */
 const modelos = {};
-for (const t of ['pizzaria', 'hamburgueria']) modelos[t] = () => { const f = path.join(DIST, 'modelos', t + '.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; };
+for (const t of TIPOS.LISTA) modelos[t] = () => { const f = path.join(DIST, 'modelos', t + '.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; };
 
 // empresa que já existia antes do SaaS (Pereira): vira a nº 1 se o banco-base já tiver pedidos
 let legada = null;
@@ -257,6 +258,23 @@ function enviaMarca(req, res, nome) {
   res.end(req.method === 'HEAD' ? undefined : buf);
 }
 
+/* ---------------- fontes e bibliotecas das lojas (/_loja/<nome>.<hash>.woff2|js): fontes-loja.js ---------------- */
+const cacheLoja = new Map();
+function enviaLoja(req, res, nome) {
+  const mt = nome.match(/^[a-z0-9-]+\.[a-f0-9]{10}\.(woff2|js)$/);
+  if (!mt) return paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.');
+  let c = cacheLoja.get(nome);
+  if (!c) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(DIST, 'loja', nome)); } catch (e) { return paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.'); }
+    c = { buf, gz: mt[1] === 'js' ? require('zlib').gzipSync(buf, { level: 9 }) : null };
+    cacheLoja.set(nome, c);
+  }
+  const gz = c.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.writeHead(200, Object.assign({ 'Content-Type': mt[1] === 'js' ? 'text/javascript; charset=utf-8' : 'font/woff2', 'Content-Length': gz ? c.gz.length : c.buf.length, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*', Vary: 'Accept-Encoding' }, gz ? { 'Content-Encoding': 'gzip' } : {}));
+  res.end(req.method === 'HEAD' ? undefined : gz ? c.gz : c.buf);
+}
+
 /* ---------------- rotas ---------------- */
 const LIBERADAS_SUSPENSA = new Set(['/api/login', '/api/logout', '/api/eu', '/api/assinatura']);
 async function rota(req, res) {
@@ -266,6 +284,7 @@ async function rota(req, res) {
   if (p === '/_saude') { try { await um('SELECT 1'); return json(res, 200, { ok: true }); } catch (e) { return json(res, 503, { ok: false }); } }
   // logos do build (dist/marca): o nome tem o hash do conteúdo, então o cache é de 1 ano
   if (p.startsWith('/_marca/') && (m === 'GET' || m === 'HEAD')) return enviaMarca(req, res, p.slice(8));
+  if (p.startsWith('/_loja/') && (m === 'GET' || m === 'HEAD')) return enviaLoja(req, res, p.slice(7));
   if (p.startsWith('/_forni/') && (m === 'GET' || m === 'HEAD')) { if (!forni.envia(req, res, p.slice(8))) paginaSimples(res, 404, 'Não encontrado', 'Arquivo não encontrado.'); return; }
   const dest = saas.destinoDoHost(hostDe(req));
   if (dest.tipo === 'portal') return saas.rotaPortal(req, res, url);

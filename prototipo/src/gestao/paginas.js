@@ -264,7 +264,9 @@ function marcaVivo() {
   const v = $('#vivo'); if (!v) return; v.classList.toggle('off', !E.aoVivo); v.lastChild.textContent = E.aoVivo ? 'ao vivo' : 'reconectando…';
 }
 function recebe(p, novo) {
+  if (recebeAgendado(p, novo)) return; // agendado de outro dia: faixa "Agendados" (extras.js)
   if (p.dia === E.hoje) E.vivo.set(p.id, p);
+  aoReceberAutomacao(p, novo); // impressão automática e falha do aviso automático (automacao.js)
   invalidaAnalises();
   if (p.mesa) aoSalao({ mesa: p.mesa.id, tipo: 'pedido', pedido: p }); // mapa de mesas e fila do rodízio
   if (novo && p.cobrancaRodizio) novo = false; // a cobrança do rodízio entra na conta, não é pedido da cozinha
@@ -311,10 +313,10 @@ function badgeNovos(pulou) {
 /* ======================= pedidos: ações comuns ======================= */
 // pedido de mesa (módulo Salão): preparo → forno → pronto para servir → servido; nunca "saiu para entrega"
 const PROXIMO = (p) => ({ novo: 'preparo', preparo: 'forno', forno: p.modo === 'entrega' ? 'saiu' : 'pronto', saiu: 'concluido', pronto: 'concluido' }[p.status] || null);
-const rotuloAcao = (p, st) => (p.modo === 'mesa' ? { preparo: 'Confirmar', forno: ehLanches() ? 'Pôr na chapa' : 'Pôr no forno', pronto: 'Pronto p/ servir', concluido: 'Servido' } : { preparo: 'Confirmar', forno: 'Pôr no forno', saiu: 'Saiu p/ entrega', pronto: 'Pronto p/ retirar', concluido: p.modo === 'entrega' ? 'Entregue' : 'Retirado' })[st] || NOME_STATUS[st];
+const rotuloAcao = (p, st) => (p.modo === 'mesa' ? { preparo: 'Confirmar', forno: ehRestaurante() ? 'Finalizar' : ehLanches() ? 'Pôr na chapa' : 'Pôr no forno', pronto: 'Pronto p/ servir', concluido: 'Servido' } : { preparo: 'Confirmar', forno: 'Pôr no forno', saiu: 'Saiu p/ entrega', pronto: 'Pronto p/ retirar', concluido: p.modo === 'entrega' ? 'Entregue' : 'Retirado' })[st] || NOME_STATUS[st];
 const nomeStatus = (p, st) => { st = st || p.status; return p.modo === 'mesa' && st === 'pronto' ? 'Pronto p/ servir' : p.modo === 'mesa' && st === 'concluido' ? 'Servido' : NOME_STATUS[st] || st; };
 // a cobrança do rodízio (linha da conta, já concluída) não é pedido da cozinha; a bebida (setor bar) não vai para a TV
-const naCozinha = (p) => !p.cobrancaRodizio;
+const naCozinha = (p) => !p.cobrancaRodizio && !emEspera(p); // agendado antes da hora fica na faixa "Agendados" (extras.js)
 const daCozinha = (p) => naCozinha(p) && p.setor !== 'bar';
 const rotuloMesa = (p) => (p.mesa ? 'Mesa ' + p.mesa.numero + (p.apelido ? ' · ' + p.apelido : '') : '');
 const quemPediu = (p) => (p.modo === 'mesa' && p.mesa ? rotuloMesa(p) : primeiroNome(p.cliente && p.cliente.nome));
@@ -341,16 +343,16 @@ function mensagemStatus(p, st) {
   return ({
     novo: 'Oi, ' + nome + '! Recebemos seu pedido ' + p.codigo + ' 🍕 Já já confirmamos por aqui.',
     preparo: 'Oi, ' + nome + '! Seu pedido ' + p.codigo + ' foi confirmado e já está sendo preparado 🍕' + prev + '\nAcompanhe: ' + link,
-    forno: nome + ', seu pedido ' + p.codigo + ' está no forno! 🔥' + prev + '\nAcompanhe: ' + link,
+    forno: nome + ', seu pedido ' + p.codigo + (ehRestaurante() ? ' está quase pronto! 🍽️' : ' está no forno! 🔥') + prev + '\nAcompanhe: ' + link,
     saiu: nome + ', seu pedido ' + p.codigo + ' saiu para entrega! 🛵' + (p.entregador ? ' Quem leva é o ' + p.entregador + '.' : '') + prev + '\nAcompanhe: ' + link,
     pronto: nome + ', seu pedido ' + p.codigo + ' está pronto para retirada 🍕\nEstamos em ' + ((D.config || {}).endereco || 'nosso balcão') + '.',
-    concluido: 'Obrigado pela preferência, ' + nome + '! Bom apetite 🍕\nSe puder, conta pra gente o que achou.',
+    concluido: 'Obrigado pela preferência, ' + nome + '! Bom apetite 🍕\nSe puder, conta pra gente o que achou: ' + link,
     cancelado: nome + ', seu pedido ' + p.codigo + ' foi cancelado' + (p.motivo ? ' (' + p.motivo + ')' : '') + '. Qualquer dúvida é só chamar por aqui.'
   })[st || p.status];
 }
 const linkZapCliente = (p, st) => { const n = foneZap(p.cliente && p.cliente.fone); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(mensagemStatus(p, st)) : null; };
 function ofereceAviso(p) {
-  if (!p || p.status === 'novo' || !linkZapCliente(p)) return;
+  if (!p || p.status === 'novo' || !linkZapCliente(p) || avisoManualDispensado(p)) return; // o aviso automático cuida (automacao.js)
   const t = $('#toastZap');
   const tt = $('#toast'); if (tt) tt.classList.remove('on'); // um aviso por vez no mesmo lugar
   t.innerHTML = '<span>' + esc(p.codigo) + ': ' + esc(NOME_STATUS[p.status].toLowerCase()) + '</span><a class="btn zap sm" href="' + esc(linkZapCliente(p)) + '" target="_blank" rel="noopener">' + icone('zap') + 'Avisar ' + esc(primeiroNome(p.cliente.nome)) + '</a><button type="button" class="link claro" data-acao="fechar-toast">ok</button>';
@@ -359,6 +361,7 @@ function ofereceAviso(p) {
 }
 function pagamentoTexto(p) {
   const pg = p.pagamento || {};
+  if (pg.forma === 'online') return textoPagOnline(p); // pago pelo site (automacao.js)
   let t = NOME_PAG[pg.forma] || 'A combinar';
   if (pg.forma === 'dinheiro') t += pg.semTroco ? ' · sem troco' : pg.trocoPara ? ' · troco p/ ' + brl(pg.trocoPara) + ' (levar ' + brl(Math.max(0, pg.trocoPara - p.total)) + ')' : '';
   return t;
@@ -376,6 +379,7 @@ function htmlConferencia(p) {
 }
 function htmlComanda(p) {
   let h = '<div class="cmd"><b class="cmd-loja">' + esc(nomeLoja()) + '</b><div class="cmd-cod">' + esc(p.codigo) + '</div><div>' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + '</div>';
+  if (p.agendadoPara) h += '<div class="cmd-modo">AGENDADO: ' + esc(quandoAg(p).toUpperCase()) + '</div>';
   h += '<div class="cmd-modo">' + (p.modo === 'entrega' ? 'ENTREGA' + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') : p.modo === 'mesa' && p.mesa ? 'MESA ' + esc(p.mesa.numero) + (p.apelido ? ' · ' + esc(p.apelido) : '') + (p.setor === 'bar' ? ' · BAR' : '') : 'RETIRADA') + '</div><hr>';
   (p.itens || []).forEach((i) => { h += '<div class="cmd-item"><b>' + i.qtd + 'x ' + esc(nomeItem(i)) + '</b>' + (i.detalhe ? '<div>' + esc(i.detalhe) + '</div>' : '') + (i.obs ? '<div>Obs.: ' + esc(i.obs) + '</div>' : '') + '</div>'; });
   h += '<hr><div class="cmd-v"><span>Subtotal</span><span>' + brl(p.subtotal) + '</span></div>' + (p.desconto ? '<div class="cmd-v"><span>Desconto</span><span>−' + brl(p.desconto) + '</span></div>' : '') + (p.modo === 'entrega' ? '<div class="cmd-v"><span>Entrega</span><span>' + (p.freteGratis ? 'grátis' : brl(p.taxa)) + '</span></div>' : '');
@@ -420,11 +424,11 @@ function desenhaPedido(p) {
   const opcoes = Object.keys(NOME_STATUS).filter((s) => !(s === 'saiu' && p.modo !== 'entrega') && !(s === 'pronto' && p.modo === 'entrega'));
   const chave = chaveCliente(p.cliente.nome, p.cliente.fone);
   g.innerHTML = '<header class="gav-topo"><div><span class="gav-cod">' + esc(p.codigo) + '</span><span class="st st-' + p.status + '">' + esc(nomeStatus(p)) + '</span>' + (p.demo ? '<span class="st demo">demonstração</span>' : '') + (mesa ? '<span class="tag mesa">' + esc(rotuloMesa(p)) + '</span>' + (p.setor === 'bar' ? '<span class="tag bar">bar</span>' : '') : '') + '</div><button type="button" class="fechar" data-acao="fechar-gaveta" aria-label="Fechar">×</button></header>' +
-    '<div class="gav-corpo"><p class="gav-sub">' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + ' · ' + (p.modo === 'entrega' ? 'Entrega' + (p.km != null ? ' (' + num(p.km, 1) + ' km)' : '') : mesa ? 'No salão' : 'Retirada no balcão') + '</p>' +
+    '<div class="gav-corpo">' + (p.agendadoPara ? '<p class="gav-sub"><span class="tag ag">🕒 Agendado para ' + esc(quandoAg(p)) + '</span> · vai para a cozinha às ' + hhmm(p.liberaEm || p.agendadoPara) + '</p>' : '') + '<p class="gav-sub">' + esc(dataBR(p.dia)) + ' · ' + hhmm(p.criadoEm) + ' · ' + esc(NOME_CANAL[p.canal] || p.canal) + ' · ' + (p.modo === 'entrega' ? 'Entrega' + (p.km != null ? ' (' + num(p.km, 1) + ' km)' : '') : mesa ? 'No salão' : 'Retirada no balcão') + '</p>' +
     '<div class="gav-acoes">' + (prox ? '<button type="button" class="btn prim" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button>' : '') +
     (zap ? '<a class="btn zap" href="' + esc(zap) + '" target="_blank" rel="noopener">' + icone('zap') + 'Avisar: ' + esc(NOME_STATUS[p.status].toLowerCase()) + '</a>' : '') +
     '<button type="button" class="btn" data-acao="comanda" data-id="' + p.id + '">' + icone('imprimir') + 'Comanda</button></div>' +
-    htmlConferencia(p) +
+    htmlConferencia(p) + htmlAutomacaoPedido(p) +
     (mesa ? '<section class="bloco"><h4>Mesa</h4><p><b>' + esc(rotuloMesa(p)) + '</b>' + (p.mesa && p.mesa.primeiro ? ' · <span class="tag primeiro">1º pedido da mesa</span>' : '') + (p.mesa && p.mesa.juntada ? ' · veio da mesa ' + esc(p.mesa.juntada) : '') + '</p><p>' + (p.cobrancaRodizio ? 'Cobrança do rodízio: entra na conta e não vai para a cozinha.' : p.setor === 'bar' ? 'Bebidas: preparadas no bar, não aparecem na TV da cozinha.' : 'Pedido feito ' + (p.canal === 'garcom' ? 'pelo garçom' : p.canal === 'tablet' ? 'pelo tablet da mesa' : 'pelo QR Code da mesa') + '.') + '</p>' + (p.mesa ? '<p><a class="link" href="#/salao/mapa" data-conta-mesa="' + esc(p.mesa.contaId || '') + '">ver a conta da mesa</a></p>' : '') + '</section>' :
     '<section class="bloco"><h4>Cliente</h4><p><button type="button" class="link forte" data-acao="abrir-cliente" data-chave="' + esc(chave) + '">' + esc(p.cliente.nome) + '</button>' + (p.cliente.fone ? ' · <a href="https://wa.me/' + esc(foneZap(p.cliente.fone) || '') + '" target="_blank" rel="noopener">' + esc(p.cliente.fone) + '</a>' : '') + '</p>' +
     (p.endereco ? '<p>' + esc(enderecoTexto(p)) + (mapa ? ' · <a href="' + esc(mapa) + '" target="_blank" rel="noopener">mapa</a>' : '') + '</p>' + (p.endereco.ref ? '<p>Ref.: ' + esc(p.endereco.ref) + '</p>' : '') : '') + '</section>') +
@@ -461,7 +465,7 @@ const COLUNAS = [
 // coluna vazia: desenho pequeno e o que vai aparecer ali
 const VAZIO_COL = {
   novos: () => vazio({ arte: 'pedidos', compacto: true, titulo: 'Nenhum pedido novo', texto: 'Quando chegar, toca o sino e o cartão cai aqui.', acoes: '<a class="btn sm" href="/" target="_blank" rel="noopener">Ver o site ↗</a>' }),
-  cozinha: () => vazio({ arte: 'cozinha', compacto: true, titulo: ehLanches() ? 'Chapa livre' : 'Forno livre', texto: 'Os pedidos confirmados vêm para cá.', acoes: '<a class="btn sm" href="#/tv">' + icone('tv') + 'Modo TV da cozinha</a>' }),
+  cozinha: () => vazio({ arte: 'cozinha', compacto: true, titulo: ehRestaurante() ? 'Cozinha livre' : ehLanches() ? 'Chapa livre' : 'Forno livre', texto: 'Os pedidos confirmados vêm para cá.', acoes: '<a class="btn sm" href="#/tv">' + icone('tv') + 'Modo TV da cozinha</a>' }),
   rua: () => vazio({ arte: 'moto', compacto: true, titulo: 'Ninguém na rua', texto: 'Saiu para entrega ou pronto no balcão.', acoes: '<a class="btn sm" href="#/entregadores">' + icone('moto') + 'Entregadores</a>' }),
   feitos: () => vazio({ arte: 'feito', compacto: true, titulo: 'Nada concluído ainda', texto: 'Os entregues e retirados de hoje ficam aqui.', acoes: '<a class="btn sm" href="#/fechamento">' + icone('fechamento') + 'Fechamento do dia</a>' })
 };
@@ -478,8 +482,8 @@ PAGINAS.aovivo = async () => {
     '<label class="busca">' + icone('busca') + '<input type="search" id="buscaVivo" placeholder="Buscar código, nome, bairro ou mesa" value="' + esc(filtroVivo.busca) + '"></label>' +
     '<div class="barra-dir"><button type="button" class="btn sm" id="tSom" aria-pressed="' + E.som + '">' + (E.som ? 'Som ligado' : 'Som desligado') + '</button>' +
     (notifPossivel ? '<button type="button" class="btn sm" id="tNotif" aria-pressed="' + (E.notif && Notification.permission === 'granted') + '">' + (E.notif && Notification.permission === 'granted' ? 'Notificações ligadas' : 'Ativar notificações') + '</button>' : '') +
-    '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
-    '<div class="kanban" id="kanban"></div>';
+    botaoImpressao() + '<a class="btn sm" href="#/tv" title="Tela cheia, escura e com letra grande, para a TV da cozinha">' + icone('tv') + 'Modo TV</a></div></div>' +
+    '<div id="faixaAgenda"></div><div class="kanban" id="kanban"></div>';
   c.querySelector('.seg-ctrl').addEventListener('click', (e) => { const b = e.target.closest('[data-modo]'); if (!b) return; filtroVivo.modo = b.dataset.modo; pref.set('filtroModo', filtroVivo.modo); $$('.seg-ctrl [data-modo]', c).forEach((x) => x.setAttribute('aria-pressed', x === b)); desenhaQuadro(); });
   $('#buscaVivo').addEventListener('input', (e) => { filtroVivo.busca = e.target.value; desenhaQuadro(); });
   $('#tSom').addEventListener('click', (e) => { E.som = !E.som; pref.set('som', E.som); liberaAudio(); if (E.som) bip(); e.target.setAttribute('aria-pressed', E.som); e.target.textContent = E.som ? 'Som ligado' : 'Som desligado'; });
@@ -500,15 +504,15 @@ function htmlCartao(p) {
   const atraso = aberto ? (min >= 50 ? ' atrasado' : min >= 35 ? ' atencao' : '') : '';
   const modo = p.modo === 'entrega' ? '<span class="chip-modo">' + icone('moto') + 'Entrega' + (p.endereco && p.endereco.bairro ? ' · ' + esc(p.endereco.bairro) : '') + (p.km != null ? ' · ' + num(p.km, 1) + ' km' : '') + '</span>' : '<span class="chip-modo">' + icone('loja') + 'Retirada</span>';
   return '<article class="k-cartao st-' + p.status + atraso + '" data-id="' + p.id + '">' +
-    '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
-    (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') +
+    '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button>' + tagAgenda(p) + (p.canal !== 'site' ? '<span class="tag">' + esc(NOME_CANAL[p.canal]) + '</span>' : '') + (p.status === 'forno' ? '<span class="tag forno">no forno</span>' : '') +
+    (p.conferencia ? '<button type="button" class="tag conf" data-acao="abrir-pedido" data-id="' + p.id + '" title="' + esc(p.conferencia.motivos.join(' · ')) + '">⚠ ' + (p.conferencia.valeOServidor ? 'valor corrigido' : 'conferir') + '</button>' : '') + tagsAutomacao(p) +
     '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
     '<div class="k-cli"><b>' + esc(p.cliente.nome) + '</b>' + modo + '</div><p class="k-itens">' + esc(resumoItens(p)) + '</p>' + (p.obs ? '<p class="obs">Obs.: ' + esc(p.obs) + '</p>' : '') +
     (p.modo === 'entrega' && aberto && p.status !== 'novo' ? chipEntregador(p) : '') +
-    '<footer><b>' + brl(p.total) + '</b><span>' + esc(NOME_PAG[(p.pagamento || {}).forma] || 'A combinar') + (p.pago ? ' · <i class="pago">pago</i>' : '') + '</span></footer>' +
+    '<footer><b>' + brl(p.total) + '</b><span>' + pagCartao(p) + '</span></footer>' +
     (aberto ? '<div class="k-acoes">' + (prox ? '<button type="button" class="btn prim sm" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button>' : '') +
       (p.status === 'novo' ? '<button type="button" class="btn sm" data-acao="nao-veio" data-id="' + p.id + '" title="A mensagem do cliente não chegou no WhatsApp">Não veio</button>' : '') +
-      (foneZap(p.cliente.fone) ? '<button type="button" class="btn zap sm quadrado" data-acao="zap" data-id="' + p.id + '" aria-label="Avisar ' + esc(primeiroNome(p.cliente.nome)) + ' no WhatsApp" title="Avisar no WhatsApp">' + icone('zap') + '</button>' : '') + '</div>' : '') + '</article>';
+      (zapAvisado(p) ? seloZap(p) : foneZap(p.cliente.fone) ? '<button type="button" class="btn zap sm quadrado" data-acao="zap" data-id="' + p.id + '" aria-label="Avisar ' + esc(primeiroNome(p.cliente.nome)) + ' no WhatsApp" title="Avisar no WhatsApp">' + icone('zap') + '</button>' : '') + '</div>' : '') + '</article>';
 }
 // pedido da mesa (módulo Salão): o selo da mesa no lugar do cliente, sem endereço, entregador nem WhatsApp
 function htmlCartaoMesa(p) {
@@ -518,7 +522,7 @@ function htmlCartaoMesa(p) {
   return '<article class="k-cartao k-mesa st-' + p.status + atraso + (p.setor === 'bar' ? ' k-bar' : '') + '" data-id="' + p.id + '">' +
     '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button><span class="tag mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</span>' +
     (p.setor === 'bar' ? '<span class="tag bar">bar</span>' : '') + (p.rodizio ? '<span class="tag rod">rodízio</span>' : '') + (p.mesa && p.mesa.primeiro ? '<span class="tag primeiro" title="A conta foi aberta pelo cliente agora: confira se a mesa está ocupada">1º pedido da mesa</span>' : '') +
-    (p.status === 'forno' ? '<span class="tag forno">' + (ehLanches() ? 'na chapa' : 'no forno') + '</span>' : '') + '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
+    (p.status === 'forno' ? '<span class="tag forno">' + (ehRestaurante() ? 'finalizando' : ehLanches() ? 'na chapa' : 'no forno') + '</span>' : '') + '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
     '<div class="k-cli"><b>' + esc(p.apelido ? p.apelido : 'Mesa ' + (p.mesa ? p.mesa.numero : '')) + '</b><span class="chip-modo">' + icone('mesa') + esc(NOME_CANAL[p.canal] || 'Mesa') + '</span></div><p class="k-itens">' + esc(resumoItens(p)) + '</p>' + (p.obs ? '<p class="obs">Obs.: ' + esc(p.obs) + '</p>' : '') +
     '<footer><b>' + (p.rodizio ? 'rodízio' : brl(p.total)) + '</b><span>na conta da mesa</span></footer>' +
     (aberto && prox ? '<div class="k-acoes"><button type="button" class="btn prim sm" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button></div>' : '') + '</article>';
@@ -567,6 +571,7 @@ function htmlHojeVendas(idAnel, vendas, extraSub) {
 function desenhaQuadro() {
   const box = $('#kanban');
   if (!box) return;
+  faixaAgendados();
   const q = semAcento(filtroVivo.busca.trim());
   const todos = Array.from(E.vivo.values()).sort((a, b) => a.id - b.id);
   const lista = todos.filter((p) => naCozinha(p) && (filtroVivo.modo === 'todos' || p.modo === filtroVivo.modo) && (!q || semAcento([p.codigo, p.cliente.nome, p.endereco && p.endereco.bairro, p.mesa ? 'mesa ' + p.mesa.numero : '', p.apelido].join(' ')).includes(q)));
@@ -622,7 +627,7 @@ TITULOS.tv = 'Modo TV';
 const TV = { relogio: null, trava: null, quieto: null, teclas: null };
 const COLS_TV = [
   { id: 'novos', titulo: 'Novos', status: ['novo'], vazio: ['pedidos', 'Nenhum pedido novo', 'O sino toca quando chegar.'] },
-  { id: 'cozinha', titulo: 'Na cozinha', status: ['preparo', 'forno'], vazio: ['cozinha', ehLanches() ? 'Chapa livre' : 'Forno livre', 'Nada em preparo agora.'] },
+  { id: 'cozinha', titulo: 'Na cozinha', status: ['preparo', 'forno'], vazio: ['cozinha', ehRestaurante() ? 'Cozinha livre' : ehLanches() ? 'Chapa livre' : 'Forno livre', 'Nada em preparo agora.'] },
   { id: 'rua', titulo: 'Saiu ou pronto', status: ['saiu', 'pronto'], vazio: ['moto', 'Ninguém na rua', 'Nada esperando no balcão.'] }
 ];
 const tomTempo = (m) => (m >= 50 ? 't-atraso' : m >= 35 ? 't-atencao' : m >= 20 ? 't-meio' : 't-ok');
@@ -681,8 +686,8 @@ function htmlCartaoTV(p) {
   const min = minutosDesde(p.criadoEm);
   const itens = (p.itens || []).slice(0, 5).map((i) => '<li><b>' + i.qtd + 'x</b> ' + esc(nomeItem(i)) + (i.detalhe ? '<small>' + esc(i.detalhe) + '</small>' : '') + (i.obs ? '<small class="tv-obs-i">' + esc(i.obs) + '</small>' : '') + '</li>').join('') + ((p.itens || []).length > 5 ? '<li class="tv-mais">+ ' + ((p.itens || []).length - 5) + ' itens</li>' : '');
   return '<article class="tv-card tvs-' + p.status + ' ' + tomTempo(min) + '" data-id="' + p.id + '">' +
-    '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b><span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
-    '<p class="tv-cli">' + (p.modo === 'mesa' ? '<b class="tv-mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</b>' + (p.apelido ? ' <span>' + esc(p.apelido) + '</span>' : '') + (p.mesa && p.mesa.primeiro ? ' <span class="tv-primeiro">1º pedido</span>' : '') : esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>') + (p.status === 'forno' ? '<em class="tv-st">' + (ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">' + (p.modo === 'mesa' ? 'servir' : 'pronto') + '</em>' : '') + '</p>' +
+    '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b>' + tagAgenda(p) + '<span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
+    '<p class="tv-cli">' + (p.modo === 'mesa' ? '<b class="tv-mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</b>' + (p.apelido ? ' <span>' + esc(p.apelido) + '</span>' : '') + (p.mesa && p.mesa.primeiro ? ' <span class="tv-primeiro">1º pedido</span>' : '') : esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>') + (p.status === 'forno' ? '<em class="tv-st">' + (ehRestaurante() ? 'finalizando' : ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">' + (p.modo === 'mesa' ? 'servir' : 'pronto') + '</em>' : '') + '</p>' +
     '<ul class="tv-itens">' + itens + '</ul>' + (p.obs ? '<p class="tv-obs">' + esc(p.obs) + '</p>' : '') + '</article>';
 }
 function desenhaTV(soTempo) {
@@ -703,6 +708,7 @@ function desenhaTV(soTempo) {
     return '<section class="tv-col tv-' + c.id + '" aria-label="' + esc(c.titulo) + '"><header><h2>' + esc(c.titulo) + '</h2><span class="tv-n' + (ps.length ? ' tem' : '') + '" data-col="' + c.id + '">' + ps.length + '</span></header>' +
       '<div class="tv-cartoes">' + (ps.length ? ps.map(htmlCartaoTV).join('') : vazio({ arte: c.vazio[0], titulo: c.vazio[1], texto: c.vazio[2], classe: 'tv-vazio' })) + '</div><p class="tv-oculto" hidden></p></section>';
   }).join('');
+  tvAgendados(box); // a fila dos agendados (extras.js)
   if (window.PPEfeitos) $$('.tv-n[data-col]', box).forEach((el) => { const k = el.dataset.col, ant = (QUADRO.colsTV || {})[k]; if (ant != null && ant !== qtds[k]) PPEfeitos.pulo(el, 1.4); });
   QUADRO.colsTV = qtds;
   if (antes) $$('.tv-card', box).forEach((c) => {
@@ -890,13 +896,14 @@ const assinaHorarios = (hs) => (hs || []).slice().sort((a, b) => a.dia - b.dia).
 // horários dos cardápios modelo (build.js: data.json para pizzaria, lanches/modelo.json para hamburgueria)
 const HORARIOS_MODELO = {
   pizzaria: '0:1:18:00-23:00|1:0:18:00-23:20|2:1:18:00-23:20|3:1:18:00-23:20|4:0:18:00-23:20|5:1:18:00-23:20|6:0:18:00-23:20',
-  hamburgueria: '0:1:18:00-23:30|1:0:18:00-23:00|2:1:18:00-23:00|3:1:18:00-23:00|4:1:18:00-23:00|5:1:18:00-00:30|6:1:18:00-00:30'
+  hamburgueria: '0:1:18:00-23:30|1:0:18:00-23:00|2:1:18:00-23:00|3:1:18:00-23:00|4:1:18:00-23:00|5:1:18:00-00:30|6:1:18:00-00:30',
+  restaurante: '0:1:11:00-16:00|1:1:10:30-22:00|2:1:10:30-22:00|3:1:10:30-22:00|4:1:10:30-22:00|5:1:10:30-22:00|6:1:10:30-22:00'
 };
 const LISTA_PASSOS = () => [
   { id: 'logo', titulo: 'Envie o logo', texto: 'Vai no topo do site, no login e no app do entregador.', href: '#/configuracoes/marca', feito: (d) => !!(d.marca && d.marca.marca && (d.marca.marca.logoH || d.marca.marca.logoQ)) },
   { id: 'zap', titulo: 'Ponha o WhatsApp da loja', texto: 'É para ele que o site manda cada pedido.', href: '#/configuracoes/loja', feito: (d) => { const w = String((d.loja && d.loja.efetivo.whatsapp) || '').replace(/\D/g, ''); return w.length >= 10 && w !== '11999999999'; } },
-  { id: 'horarios', titulo: 'Revise os horários', texto: 'Fora do horário o site mostra "fechado" e não envia pedido.', href: '#/cardapio/horarios', feito: (d) => pref.get('passo-horarios', false) || !!(d.pub && assinaHorarios(d.pub.horarios) !== HORARIOS_MODELO[ehLanches() ? 'hamburgueria' : 'pizzaria']) },
-  { id: 'cardapio', titulo: 'Revise e publique o cardápio', texto: ehLanches() ? 'Lanches, combos, adicionais e preços: o site muda na hora.' : 'Sabores, bordas, bebidas e preços: o site muda na hora.', href: '#/cardapio', feito: (d) => !!(d.versoes && d.versoes.some((v) => v.versao > 1 && v.por !== 'Sistema')) },
+  { id: 'horarios', titulo: 'Revise os horários', texto: 'Fora do horário o site mostra "fechado" e não envia pedido.', href: '#/cardapio/horarios', feito: (d) => pref.get('passo-horarios', false) || !!(d.pub && assinaHorarios(d.pub.horarios) !== HORARIOS_MODELO[ehRestaurante() ? 'restaurante' : ehLanches() ? 'hamburgueria' : 'pizzaria']) },
+  { id: 'cardapio', titulo: 'Revise e publique o cardápio', texto: ehRestaurante() ? 'Produtos, tamanhos, opções e preços: o site muda na hora.' : ehLanches() ? 'Lanches, combos, adicionais e preços: o site muda na hora.' : 'Sabores, bordas, bebidas e preços: o site muda na hora.', href: '#/cardapio', feito: (d) => !!(d.versoes && d.versoes.some((v) => v.versao > 1 && v.por !== 'Sistema')) },
   { id: 'entrega', titulo: 'Endereço da loja e área de entrega', texto: 'Daqui sai a distância e a taxa de cada entrega.', href: '#/cardapio/entrega', feito: (d) => { const c = (d.pub && d.pub.config) || {}; return !!String(c.endereco || '').trim() && !/rua exemplo/i.test(c.endereco) && ((d.pub.entrega || {}).faixas || []).length > 0; } },
   { id: 'pedido', titulo: 'Faça um pedido de teste', texto: 'Peça pelo site como um cliente e veja o cartão cair no quadro.', href: '/', externo: true, feito: (d) => d.temPedido },
   { id: 'producao', titulo: 'Saia do modo teste', texto: 'No modo teste o site aceita pedidos a qualquer hora. Desligue antes de divulgar.', href: '#/configuracoes/loja', feito: (d) => !!(d.loja && d.loja.efetivo.modoTeste === false) }

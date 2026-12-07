@@ -129,55 +129,97 @@
   const pct = (v) => String(Math.round(v * 10) / 10).replace('.', ',') + '%';
 
   /* ======================= a conta da comissão ======================= */
-  // compara com o plano recomendado (se tiver preço) ou com o primeiro plano com preço; sem preço no portal, a conta
-  // mostra só o que vai embora e "mensalidade fixa"
-  const CONTA = { vendas: 30000, taxa: 20, mexeu: false };
+  // A pergunta útil não é "quanto a loja paga ao app", e sim quanto precisa sair do app para a mensalidade se pagar
+  // (o ponto de empate) e o que sobra se 10, 20 ou 30% das vendas do app passarem para o site. A economia de cada real
+  // que sai do app é a comissão mais a parte dos cupons que a loja banca. Compara com o plano recomendado (se tiver
+  // preço) ou com o primeiro plano com preço; sem preço no portal, mostra só o que vai embora.
+  const CONTA = { vendas: 15000, taxa: 12, ticket: 60, cupons: 0, mexeu: false };
   const PLANOS_PRECO = (P.planos || []).filter((p) => p.preco > 0 && !p.porLoja);
   const planoConta = PLANOS_PRECO.find((p) => p.destaque) || PLANOS_PRECO[0] || null;
   const qConta = $('#contaQuadro');
-  const inV = $('#contaVendas'), inVR = $('#contaVendasR'), inT = $('#contaTaxa'), inTR = $('#contaTaxaR');
+  const inV = $('#contaVendas'), inVR = $('#contaVendasR'), inT = $('#contaTaxa'), inTR = $('#contaTaxaR'), inTk = $('#contaTicket'), inC = $('#contaCupons');
   const elMes = $('#contaMes'), elForni = $('#contaForni'), elAno = $('#contaAno');
   const barApp = $('.conta-app .conta-barra i', qConta), barFixa = $('.conta-forni .fixa', qConta), barQueda = $('.conta-forni .queda', qConta);
-  const fica = $('.conta-fica', qConta);
+  const fica = $('.conta-fica', qConta), cenarios = $$('#contaCenarios li');
+  const atalhos = $$('.conta-atalhos [data-taxa]');
   const lerReais = (s) => Math.min(1e7, +String(s).replace(/\D/g, '') || 0);
   const lerPct = (s) => { const v = parseFloat(String(s).replace(',', '.').replace(/[^\d.]/g, '')); return Number.isFinite(v) ? Math.min(100, v) : 0; };
   const regua = (r) => r.style.setProperty('--v', ((Math.min(+r.max, Math.max(+r.min, +r.value)) - r.min) / (r.max - r.min) * 100).toFixed(2) + '%');
+  const nPed = (n) => n.toLocaleString('pt-BR') + (n === 1 ? ' pedido' : ' pedidos');
   qConta.classList.toggle('sem-preco', !planoConta);
   $('#contaForniRot').textContent = planoConta ? 'Com o ' + (nomeProduto || 'Forni') + ', plano ' + planoConta.nome : 'Com o ' + (nomeProduto || 'Forni');
-  if (!planoConta) elForni.textContent = 'Mensalidade fixa, sem comissão';
+  if (!planoConta) { elForni.textContent = 'Mensalidade fixa, sem comissão'; $('.conta-cen-tit', qConta).textContent = 'Se essa parte das vendas do app passar para o seu site, deixa de ir embora por mês:'; }
   function calcConta() {
-    const mes = CONTA.vendas * CONTA.taxa / 100, preco = planoConta ? planoConta.preco : 0;
-    return { mes, preco, maior: Math.max(mes, preco, 1), ano: (mes - preco) * 12 };
+    const v = CONTA.vendas, preco = planoConta ? planoConta.preco : 0;
+    const mes = v * CONTA.taxa / 100 + CONTA.cupons;
+    // quanto a loja deixa de pagar por real que sai do app
+    const efetivo = v > 0 ? mes / v : CONTA.taxa / 100;
+    const empate = preco > 0 && efetivo > 0 ? preco / efetivo : 0;
+    const pedidos = empate > 0 && CONTA.ticket > 0 ? Math.ceil(empate / CONTA.ticket) : 0;
+    const cen = [10, 20, 30].map((p) => { const eco = v * p / 100 * efetivo; return { p, eco, liq: eco - preco }; });
+    return { mes, preco, efetivo, empate, pedidos, cen, maior: Math.max(mes, preco, 1), maiorCen: Math.max(1, ...cen.map((c) => Math.abs(c.liq))) };
+  }
+  function pintaCenarios(c, dur, atraso) {
+    cenarios.forEach((li, i) => {
+      const x = c.cen[i];
+      if (!x) return;
+      const b = $('.cen-v', li), bar = $('.cen-barra i', li);
+      const ok = !planoConta || x.liq > 0;
+      li.classList.toggle('neg', !ok);
+      const val = planoConta ? x.liq : x.eco;
+      const fmt = (n) => (n < 0 ? '− ' : '+ ') + brl0(Math.abs(n));
+      if (atraso) setTimeout(() => { bar.style.setProperty('--s', (Math.abs(val) / c.maiorCen).toFixed(4)); contaAte(b, val, fmt, dur); }, atraso + i * 140);
+      else { bar.style.setProperty('--s', (Math.abs(val) / c.maiorCen).toFixed(4)); contaAte(b, val, fmt, dur); }
+    });
+  }
+  function pintaFica(c, dur) {
+    const rot = $('#contaFicaRot'), sub = $('#contaFicaSub');
+    fica.classList.toggle('mais-barato', !!planoConta && c.empate > CONTA.vendas);
+    if (!planoConta) { rot.textContent = 'Vai embora em um ano'; sub.textContent = 'só de comissão. Com o ' + (nomeProduto || 'Forni') + ', é uma mensalidade fixa, venda o quanto vender.'; contaAte(elAno, c.mes * 12, brl0, dur); return; }
+    if (!(c.empate > 0)) { rot.textContent = 'O plano se paga com'; elAno._v = null; elAno.textContent = '—'; sub.textContent = 'coloque a comissão do aplicativo para ver a conta'; return; }
+    const parte = CONTA.vendas > 0 ? c.empate / CONTA.vendas * 100 : 0;
+    if (c.empate > CONTA.vendas) {
+      rot.textContent = 'Com essas vendas no app, a mensalidade ainda pesa mais. A conta vira a partir de';
+      elAno._v = null; elAno.textContent = brl0(Math.ceil(c.empate / 500) * 500);
+      sub.textContent = 'por mês saindo do app para o seu site.';
+      return;
+    }
+    rot.textContent = 'O plano se paga com';
+    if (c.pedidos > 0) contaAte(elAno, c.pedidos, (n) => nPed(Math.round(n)), dur);
+    else { elAno._v = null; elAno.textContent = brl0(c.empate); }
+    sub.textContent = 'por mês saindo do app para o seu site: ' + brl0(c.empate) + ' em vendas, ' + pct(parte) + ' do que você vende lá.';
   }
   function pintaConta(dur) {
     const c = calcConta();
     contaAte(elMes, c.mes, brl0, dur);
     barApp.style.setProperty('--s', (c.mes / c.maior).toFixed(4));
-    if (planoConta) { barFixa.style.setProperty('--s', Math.max(0.012, c.preco / c.maior).toFixed(4)); contaAte(elForni, c.preco, brl0, dur); }
-    const rot = $('#contaFicaRot'), sub = $('#contaFicaSub');
-    fica.classList.toggle('mais-barato', !!planoConta && c.ano <= 0);
-    if (!planoConta) { rot.textContent = 'Vai embora em um ano'; sub.textContent = 'só de comissão. Com o ' + (nomeProduto || 'Forni') + ', é uma mensalidade fixa, venda o quanto vender.'; contaAte(elAno, c.mes * 12, brl0, dur); }
-    else if (c.ano > 0) { rot.textContent = 'Ficaria na sua loja'; sub.textContent = 'por ano, se esses pedidos viessem pelo seu site'; contaAte(elAno, c.ano, brl0, dur); }
-    else {
-      // vendendo pouco, a comissão ainda sai mais barata: a conta vira a partir de quanto
-      const vira = CONTA.taxa > 0 ? Math.ceil(c.preco / (CONTA.taxa / 100) / 500) * 500 : 0;
-      rot.textContent = 'Por enquanto, a comissão sai mais barata. A conta vira a partir de';
-      sub.textContent = 'por mês nos aplicativos. Daí para cima, o site próprio já se paga.';
-      elAno._v = null; elAno.textContent = vira ? brl0(vira) : '—';
-    }
+    if (planoConta) { barFixa.style.setProperty('--s', Math.max(0.012, c.preco / c.maior).toFixed(4)); contaAte(elForni, c.preco, brl, dur); }
+    pintaFica(c, dur);
+    pintaCenarios(c, dur, 0);
     const t = $('#cfContaTxt');
-    if (t) t.textContent = brl0(CONTA.vendas) + ' por mês, ' + pct(CONTA.taxa);
+    if (t) t.textContent = brl0(CONTA.vendas) + ' por mês, ' + pct(CONTA.taxa) + (c.pedidos ? ', empate com ' + nPed(c.pedidos) : '');
   }
   const mexeu = () => { if (!CONTA.mexeu) { CONTA.mexeu = true; $('#cfConta').hidden = false; } };
-  inVR.addEventListener('input', () => { CONTA.vendas = +inVR.value; inV.value = CONTA.vendas.toLocaleString('pt-BR'); regua(inVR); semIntro(); mexeu(); pintaConta(260); });
-  inTR.addEventListener('input', () => { CONTA.taxa = +inTR.value; inT.value = String(CONTA.taxa).replace('.', ','); regua(inTR); semIntro(); mexeu(); pintaConta(260); });
-  inV.addEventListener('input', () => { CONTA.vendas = lerReais(inV.value); inVR.value = CONTA.vendas; regua(inVR); semIntro(); mexeu(); pintaConta(260); });
-  inT.addEventListener('input', () => { CONTA.taxa = lerPct(inT.value); inTR.value = CONTA.taxa; regua(inTR); semIntro(); mexeu(); pintaConta(260); });
+  const marcaAtalho = () => atalhos.forEach((b) => b.setAttribute('aria-pressed', String(Math.abs(+b.dataset.taxa - CONTA.taxa) < 0.05)));
+  const mudou = () => { semIntro(); mexeu(); pintaConta(260); };
+  inVR.addEventListener('input', () => { CONTA.vendas = +inVR.value; inV.value = CONTA.vendas.toLocaleString('pt-BR'); regua(inVR); mudou(); });
+  inTR.addEventListener('input', () => { CONTA.taxa = +inTR.value; inT.value = String(CONTA.taxa).replace('.', ','); regua(inTR); marcaAtalho(); mudou(); });
+  inV.addEventListener('input', () => { CONTA.vendas = lerReais(inV.value); inVR.value = CONTA.vendas; regua(inVR); mudou(); });
+  inT.addEventListener('input', () => { CONTA.taxa = lerPct(inT.value); inTR.value = CONTA.taxa; regua(inTR); marcaAtalho(); mudou(); });
+  inTk.addEventListener('input', () => { CONTA.ticket = lerReais(inTk.value); mudou(); });
+  inC.addEventListener('input', () => { CONTA.cupons = lerReais(inC.value); mudou(); });
+  atalhos.forEach((b) => b.addEventListener('click', () => {
+    CONTA.taxa = +b.dataset.taxa; inT.value = String(CONTA.taxa).replace('.', ','); inTR.value = CONTA.taxa; regua(inTR); marcaAtalho();
+    EF.pulo && EF.pulo(b, 0.2); mudou();
+  }));
   inV.addEventListener('blur', () => { inV.value = CONTA.vendas.toLocaleString('pt-BR'); });
   inT.addEventListener('blur', () => { inT.value = String(CONTA.taxa).replace('.', ','); });
-  [inV, inT].forEach((el) => el.addEventListener('focus', () => requestAnimationFrame(() => el.select())));
+  inTk.addEventListener('blur', () => { inTk.value = CONTA.ticket.toLocaleString('pt-BR'); });
+  inC.addEventListener('blur', () => { inC.value = CONTA.cupons.toLocaleString('pt-BR'); });
+  [inV, inT, inTk, inC].forEach((el) => el.addEventListener('focus', () => requestAnimationFrame(() => el.select())));
   regua(inVR); regua(inTR);
-  // a cena: a comissão sobe até o total, cai para a mensalidade e sobra o que fica na loja (uma vez, ao chegar)
+  // a cena: a comissão sobe até o total, cai para a mensalidade, aparece o ponto de empate e os cenários crescem
+  // (uma vez, ao chegar)
   let introPendente = false, ioConta = null;
   function introConta() {
     introPendente = false;
@@ -196,14 +238,18 @@
         { transform: 'translateY(0) scaleX(' + sF + ')', opacity: 1, offset: 0.8 },
         { transform: 'translateY(0) scaleX(' + sF + ')', opacity: 0 }
       ], { duration: 1100, easing: 'cubic-bezier(.55,0,.85,.4)' });
-      setTimeout(() => { elForni._v = c.mes; contaAte(elForni, calcConta().preco, brl0, 700); }, 380);
+      setTimeout(() => { elForni._v = c.mes; contaAte(elForni, calcConta().preco, brl, 700); }, 380);
     }, 1050);
     setTimeout(() => {
       qConta.classList.remove('esp-fica', 'lento');
       const c2 = calcConta();
-      pintaConta(0);
-      if (c2.ano > 0 || !planoConta) { elAno._v = 0; contaAte(elAno, planoConta ? c2.ano : c2.mes * 12, brl0, 1000); }
+      elAno._v = 0;
+      pintaFica(c2, 1000);
       elAno.animate([{ transform: 'scale(.86)', opacity: 0 }, { transform: 'scale(1.04)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+      cenarios.forEach((li) => { const b = $('.cen-v', li); b._v = 0; });
+      pintaCenarios(c2, 800, 450);
+      const t = $('#cfContaTxt');
+      if (t) t.textContent = brl0(CONTA.vendas) + ' por mês, ' + pct(CONTA.taxa) + (c2.pedidos ? ', empate com ' + nPed(c2.pedidos) : '');
     }, planoConta ? 2250 : 1500);
   }
   // mexeu na régua antes de a cena começar: mostra a conta direto
@@ -249,7 +295,10 @@
     const l = ['Olá! Quero colocar a minha loja no ' + (nomeProduto || 'Forni') + '.', '', '*Nome:* ' + d.nome, '*Loja:* ' + d.loja + (d.tipo ? ' (' + NOME_TIPO_F[d.tipo] + ')' : '')];
     if (d.cidade) l.push('*Cidade:* ' + d.cidade);
     l.push('*WhatsApp:* ' + fone(d.whatsapp), '*Plano:* ' + (d.plano || 'ainda não sei'));
-    if (conta) l.push('*Pela calculadora:* vendo ' + brl0(conta.vendas) + ' por mês nos aplicativos e pago ' + pct(conta.taxa) + ' (' + brl0(conta.vendas * conta.taxa / 100) + ' por mês).');
+    if (conta) {
+      l.push('*Pela calculadora:* vendo ' + brl0(conta.vendas) + ' por mês nos aplicativos e pago ' + pct(conta.taxa) + ' de comissão' + (conta.cupons ? ' e ' + brl0(conta.cupons) + ' em cupons' : '') + ' (' + brl0(conta.vendas * conta.taxa / 100 + (conta.cupons || 0)) + ' por mês).');
+      if (conta.pedidos) l.push('*Ponto de empate:* ' + nPed(conta.pedidos) + ' de ' + brl0(conta.ticket) + ' por mês saindo do app pagam o plano' + (planoConta ? ' ' + planoConta.nome : '') + '.');
+    }
     return l.join('\n');
   }
   function mostraPronto(d, url) {
@@ -279,7 +328,7 @@
       EF.pulo && EF.pulo(fC.querySelector('.cf-anel .btn'), 0.3);
       return;
     }
-    const conta = CONTA.mexeu && fC.conta.checked ? { vendas: CONTA.vendas, taxa: CONTA.taxa } : null;
+    const conta = CONTA.mexeu && fC.conta.checked ? { vendas: CONTA.vendas, taxa: CONTA.taxa, ticket: CONTA.ticket, cupons: CONTA.cupons, pedidos: calcConta().pedidos } : null;
     const url = zapUrl(mensagem(d, conta));
     mede('form:enviou');
     // o WhatsApp abre no próprio clique (o navegador não bloqueia) e os dados vão para o portal em paralelo

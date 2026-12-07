@@ -18,6 +18,8 @@ const fs = require('fs');
 const path = require('path');
 const { geraHash, confere: confereSenha, problemaSenha, senhaProvisoria } = require('./equipe.js');
 const REC = require('./recursos.js');
+const MP = require('./mercadopago.js'); // chamadas e assinatura do webhook, iguais às do pagamento online das lojas
+const TIPOS = require('./tipos.js'); // pizzaria, hamburgueria e restaurante
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor JSONB NOT NULL);
@@ -207,9 +209,9 @@ const ESQUEMA = `
 ` + require('./enderecos.js').ESQUEMA; // base do IBGE: uma só para todas as empresas
 
 const PLANOS_INICIAIS = [
-  { codigo: 'casa', nome: 'Casa', descricao: 'Site de pedidos, gestão e entregadores pela página.', preco: 0, por_loja: false, ordem: 1, recursos: { appEntregador: false, dominioProprio: false, maxEntregadores: 3 } },
-  { codigo: 'casa-cheia', nome: 'Casa Cheia', descricao: 'Tudo do Casa, app do entregador com mapa ao vivo e domínio próprio.', preco: 0, por_loja: false, ordem: 2, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 20 } },
-  { codigo: 'rede', nome: 'Rede', descricao: 'Para grupos de lojas: tudo do Casa Cheia, painel do grupo e uma fatura só (preço por loja).', preco: 0, por_loja: true, ordem: 3, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 50, grupo: true } }
+  { codigo: 'casa', nome: 'Casa', descricao: 'Site de pedidos, gestão e entregadores pela página.', preco: 89.9, por_loja: false, ordem: 1, recursos: { appEntregador: false, dominioProprio: false, maxEntregadores: 3 } },
+  { codigo: 'casa-cheia', nome: 'Casa Cheia', descricao: 'Tudo do Casa, app do entregador com mapa ao vivo e domínio próprio.', preco: 149.9, por_loja: false, ordem: 2, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 20 } },
+  { codigo: 'rede', nome: 'Rede', descricao: 'Para grupos de lojas: tudo do Casa Cheia, painel do grupo e uma fatura só (preço por loja).', preco: 149.9, por_loja: true, ordem: 3, recursos: { appEntregador: true, dominioProprio: true, maxEntregadores: 50, grupo: true } }
 ];
 const COBRANCA_PADRAO = { diasAviso: 3, diasSuspensao: 10, testeDias: 14, diaVencimento: 10 };
 const RESERVADOS = new Set(['admin', 'grupo', 'www', 'api', 'app', 'mail', 'smtp', 'ftp', 'static', 'cdn', 'suporte', 'ajuda', 'blog', 'status', 'painel', 'gestao', 'entregador', 'motoboy', 'conheca']);
@@ -245,6 +247,8 @@ module.exports = function criaSaas(X) {
       await c.query(ESQUEMA);
       for (const p of PLANOS_INICIAIS) await c.query('INSERT INTO planos (codigo, nome, descricao, preco, por_loja, recursos, ordem) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7) ON CONFLICT (codigo) DO NOTHING', [p.codigo, p.nome, p.descricao, p.preco, p.por_loja, JSON.stringify(p.recursos), p.ordem]);
       for (const a of REC.ADICIONAIS_INICIAIS) await c.query('INSERT INTO adicionais (codigo, nome, descricao, preco, faixas, requer, tipos, teste_dias, ordem) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9) ON CONFLICT (codigo) DO NOTHING', [a.codigo, a.nome, a.descricao, a.preco, JSON.stringify(a.faixas), a.requer, JSON.stringify(a.tipos), a.testeDias, a.ordem]);
+      // tipo restaurante (06/12/2026): o Salão, que valia para pizzaria e hamburgueria, passa a valer também para ele
+      await c.query(`UPDATE adicionais SET tipos = tipos || '["restaurante"]'::jsonb WHERE codigo = 'salao' AND tipos @> '["hamburgueria"]'::jsonb AND NOT tipos @> '["restaurante"]'::jsonb`);
       if (!(await c.query("SELECT 1 FROM config WHERE chave = 'cobranca'")).rowCount) await c.query("INSERT INTO config (chave, valor) VALUES ('cobranca', $1::jsonb)", [JSON.stringify(COBRANCA_PADRAO)]);
       await semeiaOperador(c);
       // aparência do site: no começo, o operador "admin" é quem edita (a permissão se dá a outros em Operadores)
@@ -447,7 +451,7 @@ module.exports = function criaSaas(X) {
     const slug = String(b.slug || '').trim().toLowerCase();
     if (!SLUG.test(slug) || RESERVADOS.has(slug)) throw erro(400, 'Endereço inválido: use letras minúsculas, números e hífen (ex.: pizzaria-do-joao).');
     if (cache.porSlug.has(slug) || (await um('SELECT 1 FROM empresas WHERE slug = $1', [slug]))) throw erro(409, 'Já existe uma empresa com esse endereço.');
-    const tipo = b.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+    const tipo = TIPOS.valido(b.tipo);
     const modelo = modeloDe(tipo);
     if (!modelo) throw erro(400, 'O site de ' + tipo + ' ainda não está disponível nesta instalação.');
     const plano = b.planoId ? await um('SELECT * FROM planos WHERE id = $1', [+b.planoId]) : null;
@@ -499,7 +503,7 @@ module.exports = function criaSaas(X) {
   const visaoEstado = (x) => ({ codigo: x.codigo, situacao: x.situacao, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, teveTeste: !!x.teve_teste, cobrarDesde: x.cobrar_desde ? String(x.cobrar_desde).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoPor: x.pedido_por, pedidoObs: x.pedido_obs, atualizadoEm: x.atualizado_em });
   const visaoAdicional = (a) => ({ codigo: a.codigo, nome: a.nome, descricao: a.descricao, preco: +a.preco, faixas: (a.faixas || []).map((f) => ({ mesas: +f.mesas || 0, preco: +f.preco || 0 })), requer: a.requer, tipos: a.tipos || [], testeDias: a.teste_dias, ativo: a.ativo });
   const rotuloFaixa = (ad, i) => { const f = ((ad && ad.faixas) || [])[i]; return !f ? '' : +f.mesas > 0 ? 'até ' + f.mesas + ' mesas' : 'mesas sem limite'; };
-  const nomeTipo = (t) => (t === 'hamburgueria' ? 'hamburguerias' : 'pizzarias');
+  const nomeTipo = TIPOS.plural;
 
   /* ======================= módulos adicionais (Salão, Rodízio) ======================= */
   // o lojista pede na gestão: na primeira vez já ganha o teste grátis; depois, fica o pedido para o portal decidir
@@ -613,14 +617,9 @@ module.exports = function criaSaas(X) {
     const c = await lerConfig('mercadopago', null);
     if (!c || !c.ativo || !c.token) return null;
     const token = decifra(c.token);
-    return token ? { token, segredo: c.segredo ? decifra(c.segredo) : '', api: process.env.MP_API_URL || 'https://api.mercadopago.com' } : null;
+    return token ? { token, segredo: c.segredo ? decifra(c.segredo) : '', api: MP.api() } : null;
   }
-  async function mpChama(cfg, met, caminho, corpo, idem) {
-    const r = await fetch(cfg.api + caminho, { method: met, headers: Object.assign({ Authorization: 'Bearer ' + cfg.token, 'Content-Type': 'application/json' }, idem ? { 'X-Idempotency-Key': idem } : {}), body: corpo ? JSON.stringify(corpo) : undefined, signal: AbortSignal.timeout(15000) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('Mercado Pago ' + r.status + ': ' + (j.message || j.error || 'erro'));
-    return j;
-  }
+  const mpChama = MP.chama;
   // link de pagamento (Checkout Pro: o cliente escolhe Pix, boleto ou cartão); a fatura volta pelo webhook
   async function linkPagamento(f) {
     if (f.mp_link || f.situacao !== 'aberta') return f.mp_link || null;
@@ -778,16 +777,9 @@ module.exports = function criaSaas(X) {
     const cfg = await mpConfig();
     let corpo = {};
     try { corpo = await lerCorpo(req, 64 * 1024); } catch (e) { /* MP às vezes manda sem corpo */ }
-    const dataId = String(url.searchParams.get('data.id') || (corpo.data && corpo.data.id) || url.searchParams.get('id') || '');
-    const tipo = String(url.searchParams.get('type') || corpo.type || url.searchParams.get('topic') || '');
+    const { dataId, tipo } = MP.avisoDe(url, corpo);
     if (!cfg) return json(res, 200, { ignorado: 'mercado pago desligado' });
-    if (cfg.segredo) {
-      const sig = String(req.headers['x-signature'] || ''), reqId = String(req.headers['x-request-id'] || '');
-      const ts = (sig.match(/ts=([^,]+)/) || [])[1], v1 = (sig.match(/v1=([a-f0-9]+)/) || [])[1];
-      const manifesto = 'id:' + dataId.toLowerCase() + ';request-id:' + reqId + ';ts:' + ts + ';';
-      const esperado = crypto.createHmac('sha256', cfg.segredo).update(manifesto).digest('hex');
-      if (!ts || !v1 || v1.length !== esperado.length || !crypto.timingSafeEqual(Buffer.from(v1), Buffer.from(esperado))) { console.error('webhook MP: assinatura inválida'); return json(res, 401, { erro: 'assinatura inválida' }); }
-    }
+    if (cfg.segredo && !MP.confereAssinatura(cfg.segredo, req.headers, dataId)) { console.error('webhook MP: assinatura inválida'); return json(res, 401, { erro: 'assinatura inválida' }); }
     if (!/payment/.test(tipo) || !/^\d{1,30}$/.test(dataId)) return json(res, 200, { ignorado: tipo || 'sem tipo' });
     const p = await mpChama(cfg, 'GET', '/v1/payments/' + dataId);
     const m = String(p.external_reference || '').match(/^fatura:(\d+)$/);
@@ -856,7 +848,7 @@ module.exports = function criaSaas(X) {
       for (const e of es) for (const x of e._adicionais || []) if (x.pedido_em && (x.situacao === 'pedido' || x.situacao === 'teste' || (x.situacao === 'ativo' && x.faixa_pedida != null))) pedidosAtivacao.push({ empresaId: e.id, empresa: e.nome, codigo: x.codigo, faixa: x.faixa, faixaPedida: x.faixa_pedida == null ? null : x.faixa_pedida, nome: (cache.catalogo.get(x.codigo) || {}).nome || x.codigo, situacao: x.situacao, testeAte: x.teste_ate ? String(x.teste_ate).slice(0, 10) : null, pedidoEm: x.pedido_em, pedidoObs: x.pedido_obs || '' });
       pedidosAtivacao.sort((a, b) => String(b.pedidoEm).localeCompare(String(a.pedidoEm)));
       return json(res, 200, {
-        empresas: { total: es.length, ativas: es.filter((e) => e.situacao === 'ativa').length, suspensas: es.filter((e) => e.situacao === 'suspensa').length, emTeste: es.filter((e) => e.teste_ate && String(e.teste_ate).slice(0, 10) >= hoje).length, pizzarias: es.filter((e) => e.tipo === 'pizzaria').length, hamburguerias: es.filter((e) => e.tipo === 'hamburgueria').length },
+        empresas: { total: es.length, ativas: es.filter((e) => e.situacao === 'ativa').length, suspensas: es.filter((e) => e.situacao === 'suspensa').length, emTeste: es.filter((e) => e.teste_ate && String(e.teste_ate).slice(0, 10) >= hoje).length, pizzarias: es.filter((e) => e.tipo === 'pizzaria').length, hamburguerias: es.filter((e) => e.tipo === 'hamburgueria').length, restaurantes: es.filter((e) => e.tipo === 'restaurante').length },
         receita: { mensalPrevista: mensal, mensalPlanos, mensalAdicionais, recebidoMes: +mes.recebido, faturadoMes: +mes.faturado },
         atrasadas: abertas.filter((f) => String(f.vencimento).slice(0, 10) < hoje).map((f) => ({ id: f.id, descricao: f.descricao, valor: +f.valor, vencimento: String(f.vencimento).slice(0, 10), dias: difDias(String(f.vencimento).slice(0, 10), hoje), empresa: f.empresa_nome, grupo: f.grupo_nome })),
         mercadoPago: !!(await mpConfig()),
@@ -910,7 +902,8 @@ module.exports = function criaSaas(X) {
       const e = empresa(id(mt[1]));
       if (!e) throw erro(404, 'empresa não encontrada');
       const b = await lerCorpo(req, 1024);
-      const tipo = b.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+      const tipo = TIPOS.valido(b.tipo, null);
+      if (!tipo) throw erro(400, 'Tipo de loja desconhecido.');
       if (tipo === e.tipo) throw erro(400, 'A empresa já é ' + tipo + '.');
       if (e.legado) throw erro(400, 'A empresa nº 1 (a que existia antes do SaaS) não muda de tipo.');
       const modelo = modeloDe(tipo);
@@ -938,7 +931,7 @@ module.exports = function criaSaas(X) {
       if (!op.edita_sites) throw erro(403, 'Você não tem a permissão "Editar sites". Peça a um administrador em Operadores.');
       const e = empresa(id(mt[1]));
       if (!e) throw erro(404, 'empresa não encontrada');
-      const tipo = e.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria';
+      const tipo = TIPOS.valido(e.tipo);
       const loja = await X.lojas.loja(e);
       if (!mt[2] && m === 'GET') {
         const a = loja.siteAtual();
@@ -1156,7 +1149,7 @@ module.exports = function criaSaas(X) {
         if (b.mercadoPago) {
           const atual = await lerConfig('mercadopago', {}) || {};
           const mp = { ativo: !!b.mercadoPago.ativo, token: atual.token || null, segredo: atual.segredo || null, atualizadoEm: new Date().toISOString(), atualizadoPor: op.nome };
-          if (b.mercadoPago.token) { if (!/^(APP_USR|TEST)-[\w-]{20,200}$/.test(b.mercadoPago.token)) throw erro(400, 'Esse não parece um Access Token do Mercado Pago (começa com APP_USR- ou TEST-).'); mp.token = cifra(b.mercadoPago.token); }
+          if (b.mercadoPago.token) { if (!MP.TOKEN.test(b.mercadoPago.token)) throw erro(400, 'Esse não parece um Access Token do Mercado Pago (começa com APP_USR- ou TEST-).'); mp.token = cifra(b.mercadoPago.token); }
           if (b.mercadoPago.segredo !== undefined) mp.segredo = b.mercadoPago.segredo ? cifra(String(b.mercadoPago.segredo).slice(0, 200)) : null;
           if (mp.ativo && !mp.token) throw erro(400, 'Cole o Access Token para ligar o Mercado Pago.');
           await gravaConfig('mercadopago', mp);

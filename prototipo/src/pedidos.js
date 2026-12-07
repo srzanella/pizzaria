@@ -9,8 +9,9 @@
 (function () {
   'use strict';
   // empresa do SaaS: na hamburgueria os textos falam de lanche e da lanchonete (pp-empresa, posto pelo servidor)
-  const LANCHE = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent).tipo === 'hamburgueria'; } catch (e) { return false; } })();
-  const LOJA_TXT = LANCHE ? 'lanchonete' : 'pizzaria';
+  const LANCHE = (() => { try { return /^(hamburgueria|restaurante)$/.test(JSON.parse(document.getElementById('pp-empresa').textContent).tipo); } catch (e) { return false; } })();
+  const REST = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent).tipo === 'restaurante'; } catch (e) { return false; } })(); // restaurante: o visual da hamburgueria, com os textos da cozinha
+  const LOJA_TXT = REST ? 'loja' : LANCHE ? 'lanchonete' : 'pizzaria';
   let C = null; // contexto do app.js / lanches.js (dados do site, formatadores, animação)
   let servidor = false;
   const pronto = fetch('/api/status', { headers: { Accept: 'application/json' }, cache: 'no-store' })
@@ -52,9 +53,9 @@
   // os itens de um pedido feito neste aparelho, exatamente como o site mandou (ou null)
   function itensDoAparelho(token) { const x = lerLista('pp-pedidos').find((p) => p && p.token === token); return x && Array.isArray(x.itens) ? x.itens : null; }
 
-  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: LANCHE ? 'Na chapa' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
+  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: REST ? 'Finalizando' : LANCHE ? 'Na chapa' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
   // a frase curta da pílula: "Pedido #X em preparo"
-  const fraseCurta = (v) => ({ novo: 'recebido', preparo: 'em preparo', forno: LANCHE ? 'na chapa' : 'no forno', saiu: 'a caminho', pronto: 'pronto para retirar', concluido: v.modo === 'retirada' ? 'retirado' : 'entregue', cancelado: 'cancelado' })[v.status] || '';
+  const fraseCurta = (v) => ({ novo: 'recebido', preparo: 'em preparo', forno: REST ? 'finalizando' : LANCHE ? 'na chapa' : 'no forno', saiu: 'a caminho', pronto: 'pronto para retirar', concluido: v.modo === 'retirada' ? 'retirado' : 'entregue', cancelado: 'cancelado' })[v.status] || '';
   const tituloOriginal = document.title;
 
   /* ---------------- ícones ---------------- */
@@ -213,15 +214,15 @@
   /* ======================= ACOMPANHAMENTO DO CLIENTE ======================= */
   const A = { token: null, desliga: null, ultimo: null, cena: null, aviso: false, ligando: false, foco: null, relogio: 0, enche: null, etaMapa: null, moto: null, loja: null, semMapa: false };
   const PASSOS = {
-    entrega: [['novo', 'Recebido'], ['preparo', 'Em preparo'], ['forno', LANCHE ? 'Na chapa' : 'No forno'], ['saiu', 'Saiu para entrega'], ['concluido', 'Entregue']],
-    retirada: [['novo', 'Recebido'], ['preparo', 'Em preparo'], ['forno', LANCHE ? 'Na chapa' : 'No forno'], ['pronto', 'Pronto para retirar'], ['concluido', 'Retirado']]
+    entrega: [['novo', 'Recebido'], ['preparo', 'Em preparo'], ['forno', REST ? 'Finalizando' : LANCHE ? 'Na chapa' : 'No forno'], ['saiu', 'Saiu para entrega'], ['concluido', 'Entregue']],
+    retirada: [['novo', 'Recebido'], ['preparo', 'Em preparo'], ['forno', REST ? 'Finalizando' : LANCHE ? 'Na chapa' : 'No forno'], ['pronto', 'Pronto para retirar'], ['concluido', 'Retirado']]
   };
   function textosStatus(v) {
     const loja = cfg();
     return ({
       novo: ['Recebemos seu pedido!', 'Assim que a ' + LOJA_TXT + ' confirmar sua mensagem no WhatsApp, ele vai para a cozinha.'],
-      preparo: ['Seu pedido está sendo preparado', LANCHE ? 'A equipe já está montando seu lanche.' : 'A equipe já está abrindo a massa e montando sua pizza.'],
-      forno: [LANCHE ? 'Seu lanche está na chapa!' : 'Sua pizza está no forno!', LANCHE ? 'Chiando na chapa. Mais um pouquinho e fica pronto.' : 'Mais um pouquinho e fica pronta.'],
+      preparo: ['Seu pedido está sendo preparado', REST ? 'A equipe já está preparando o seu pedido.' : LANCHE ? 'A equipe já está montando seu lanche.' : 'A equipe já está abrindo a massa e montando sua pizza.'],
+      forno: [REST ? 'Seu pedido está quase pronto!' : LANCHE ? 'Seu lanche está na chapa!' : 'Sua pizza está no forno!', REST ? 'Últimos detalhes antes de sair.' : LANCHE ? 'Chiando na chapa. Mais um pouquinho e fica pronto.' : 'Mais um pouquinho e fica pronta.'],
       saiu: ['Saiu para entrega!', v.entregador ? v.entregador + ' está a caminho.' : 'Já está a caminho.'],
       pronto: ['Pronto para retirar!', 'Pode vir buscar no balcão' + (loja.endereco ? ': ' + loja.endereco : '') + '.'],
       concluido: [v.modo === 'retirada' ? 'Retirado! Bom apetite!' : 'Chegou! Bom apetite!', 'Obrigado pela preferência' + (v.nome ? ', ' + v.nome : '') + '. Volte sempre!'],
@@ -862,6 +863,7 @@
     atualizaPassos(v, mudou || !antes);
     desenhaPrevisao(v, mudou);
     desenhaAvisar();
+    if (window.PagarPP) PagarPP.desenha(box, v, A.token); // Pix ou cartão na conta da loja (pagar.js)
     document.title = tit + ' · Pedido ' + v.codigo;
     if (mudou) {
       const anuncio = $('.ac-anuncio', box);
@@ -871,6 +873,7 @@
     }
     const pil = $('#ppPilula');
     if (pil && pil.dataset.token === A.token) desenhaPilula(pil, v);
+    if (window.ExtrasPP) ExtrasPP.noAcompanhamento(box, A.token, v); // horário agendado e avaliação do pedido concluído
   }
   async function acompanhar(token) {
     await pronto;
@@ -889,6 +892,7 @@
       '<h2 class="ac-tit" id="acompTit">Buscando seu pedido…</h2><p class="ac-sub"></p>' +
       '<div class="ac-cena"></div>' +
       '<div class="ac-prev" hidden><div class="ac-anel" aria-hidden="true"><svg viewBox="0 0 48 48"><circle class="ac-anel-fundo" cx="24" cy="24" r="20"/><circle class="ac-anel-vai" cx="24" cy="24" r="20" pathLength="100"/></svg><span class="ac-anel-num"></span></div><div class="ac-prev-txt"><b class="ac-prev-tit"></b><span class="ac-prev-sub"></span></div></div>' +
+      '<div class="ac-pagar" hidden></div>' + // pagar agora (pagar.js), só no pedido pago pelo site
       '<div class="ac-passos-box"></div>' +
       '<details class="ac-itens" hidden></details>' +
       '<div class="ac-botoes"><a class="btn btn-verde ac-falar" href="#" target="_blank" rel="noopener">Falar com a ' + LOJA_TXT + '</a><button type="button" class="btn btn-ghost ac-avisar" data-ac="avisar" aria-pressed="false" hidden></button></div>' +
@@ -1034,6 +1038,7 @@
     iniciar(ctx) { C = ctx; pilula(); },
     token: tokenAleatorio,
     registrar(dados) {
+      if (window.ExtrasPP) Object.assign(dados, ExtrasPP.camposPedido(dados)); // horário agendado e saldo de fidelidade
       const corpo = JSON.stringify(dados);
       const envia = () => fetch('/api/pedidos', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: corpo });
       envia().then((r) => { if (r.status >= 500) throw new Error('servidor'); }).catch(() => setTimeout(() => envia().catch(() => {}), 4000));

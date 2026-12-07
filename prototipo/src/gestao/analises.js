@@ -65,7 +65,7 @@ PAGINAS.visao = async () => {
   const { per, j, atual, R, A, G } = await dadosPeriodo();
   const c = $('#conteudo');
   const dias = diasDoPeriodo(per.de, per.ate);
-  const LANCHES = ehLanches();
+  const LANCHES = ehLanches() || ehRestaurante();
   // só dias de funcionamento (os dias fechados faziam a linha despencar a zero); compara dia aberto com dia aberto
   const diasG = dias.filter((d) => aberto(d) || R.porDia.get(d)), diasA = diasDoPeriodo(per.ant.de, per.ant.ate).filter((d) => aberto(d) || A.porDia.get(d));
   const serieV = diasG.map((d) => (R.porDia.get(d) || {}).valor || 0), serieQ = diasG.map((d) => (R.porDia.get(d) || {}).qtd || 0);
@@ -177,17 +177,21 @@ PAGINAS.produtos = async () => {
   const c = $('#conteudo');
   if (!R.pedidos) { c.innerHTML = vazioPeriodo(per); return; }
   if (ehLanches()) { c.innerHTML = produtosLanches(R, A); return; }
+  if (ehRestaurante()) { c.innerHTML = produtosLanches(R, A).replace(/\bLanches\b/g, 'Produtos').replace(/\blanches\b/g, 'produtos').replace(/\bLanche\b/g, 'Produto').replace(/\blanche\b/g, 'produto'); return; } // mesmo painel, com as palavras do restaurante
   const sab = Array.from(R.sabores).sort((a, b) => b[1].qtd - a[1].qtd);
   const pares = Array.from(R.pares).sort((a, b) => b[1].qtd - a[1].qtd);
   const itens = Array.from(R.bebidas).sort((a, b) => b[1].qtd - a[1].qtd);
   const bordas = Array.from(R.bordas).sort((a, b) => b[1].qtd - a[1].qtd);
-  const broto = (R.tamanhos.get('broto') || {}).qtd || 0, grande = (R.tamanhos.get('grande') || {}).qtd || 0;
+  // tamanhos da loja (src/tamanhos.js), do maior para o menor; tamanho que saiu do cardápio aparece pelo id
+  const tamsV = PPPizza.tamanhos(D).map((t) => ({ id: t.id, nome: t.nome, v: (R.tamanhos.get(t.id) || {}).qtd || 0 }));
+  R.tamanhos.forEach((g, id) => { if (!tamsV.some((t) => t.id === id)) tamsV.push({ id, nome: id, v: g.qtd || 0 }); });
+  const totTam = tamsV.reduce((s, t) => s + t.v, 0), menor = tamsV[0] || { nome: 'Broto', v: 0 };
   c.innerHTML = '<div class="tiles">' + tile({ rotulo: 'Pizzas vendidas', valor: num(R.pizzas), conta: [R.pizzas, 'num'], delta: variacao(R.pizzas, A.pizzas), heroi: true }) + tile({ rotulo: 'Pizzas por pedido', valor: num(R.pizzas / R.pedidos, 2), delta: variacao(R.pizzas / R.pedidos, A.pedidos ? A.pizzas / A.pedidos : null) }) +
     tile({ rotulo: 'Meio a meio', valor: pct(R.meias / Math.max(1, R.pizzas)), sub: 'das pizzas' }) + tile({ rotulo: 'Com borda recheada', valor: pct(R.comBorda / Math.max(1, R.pizzas)), sub: 'das pizzas' }) +
-    tile({ rotulo: 'Pedidos com bebida', valor: pct(R.comBebida / R.pedidos), delta: variacao(R.comBebida / R.pedidos, A.pedidos ? A.comBebida / A.pedidos : null) }) + tile({ rotulo: 'Broto', valor: pct(broto / Math.max(1, broto + grande)), sub: num(broto) + ' brotos · ' + num(grande) + ' grandes' }) + '</div>' +
+    tile({ rotulo: 'Pedidos com bebida', valor: pct(R.comBebida / R.pedidos), delta: variacao(R.comBebida / R.pedidos, A.pedidos ? A.comBebida / A.pedidos : null) }) + tile({ rotulo: menor.nome, valor: pct(menor.v / Math.max(1, totTam)), sub: tamsV.filter((t) => t.v).map((t) => num(t.v) + ' ' + t.nome.toLowerCase()).join(' · ') || 'nenhuma pizza' }) + '</div>' +
     '<div class="grade-2">' + cartao('Sabores mais pedidos', ranking(sab.slice(0, 15).map(([n, g]) => ({ nome: n, arte: arteSabor(n), v: g.qtd, rotulo: num(g.qtd, g.qtd % 1 ? 1 : 0) + ' <small>' + brl0(g.valor) + '</small>', dica: dica(num(g.qtd, 1) + ' pizzas', n + ' · ' + brl0(g.valor) + ' em vendas (proporcional)', R.pizzas ? { txt: pct(g.qtd / R.pizzas, 1) + ' das pizzas', tom: '' } : null) })), { compacto: true }), { sub: 'meio a meio conta meia pizza para cada sabor', tabela: tabela([{ t: 'Sabor' }, { t: 'Pizzas', n: 1 }, { t: 'Vendas (proporcional)', n: 1 }], sab.map(([n, g]) => ({ cel: [esc(n), num(g.qtd, 1), brl(g.valor)] })), { compacta: true }) }) +
     '<div class="pilha">' + cartao('Combinações meio a meio', ranking(pares.slice(0, 8).map(([n, g]) => ({ nome: n, v: g.qtd, rotulo: num(g.qtd) })), { vazio: 'Nenhuma pizza meio a meio no período.' }), { sub: 'as metades que mais saem juntas' }) +
-    cartao('Tamanho e borda', '<h4 class="mini-tit">Tamanho</h4>' + partes([{ nome: 'Grande', v: grande, cor: CATEG[0] }, { nome: 'Broto', v: broto, cor: CATEG[1] }], { fmt: (v) => num(v) + ' pizzas' }) + '<h4 class="mini-tit">Bordas recheadas</h4>' + ranking(bordas.map(([n, g]) => ({ nome: n, v: g.qtd, rotulo: num(g.qtd) })), { compacto: true, vazio: 'Nenhuma borda recheada no período.' })) + '</div></div>' +
+    cartao('Tamanho e borda', '<h4 class="mini-tit">Tamanho</h4>' + partes(tamsV.slice().reverse().map((t, k) => ({ nome: t.nome, v: t.v, cor: CATEG[k % CATEG.length] })), { fmt: (v) => num(v) + ' pizzas' }) + '<h4 class="mini-tit">Bordas recheadas</h4>' + ranking(bordas.map(([n, g]) => ({ nome: n, v: g.qtd, rotulo: num(g.qtd) })), { compacto: true, vazio: 'Nenhuma borda recheada no período.' })) + '</div></div>' +
     cartao('Bebidas e acompanhamentos', ranking(itens.map(([n, g]) => ({ nome: n, sub: g.bebida ? 'bebida' : 'acompanhamento', v: g.qtd, rotulo: num(g.qtd) + ' <small>' + brl0(g.valor) + '</small>' })), { compacto: true, vazio: 'Nenhuma bebida ou acompanhamento no período.' }));
 };
 // hamburgueria: lanches (com o desenho de cada um), combos e o que vai junto

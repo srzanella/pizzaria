@@ -13,6 +13,7 @@
  * /fotos/<id> com cache longo (o id muda a cada foto nova).
  */
 const crypto = require('crypto');
+const PIZZA = require('./src/tamanhos.js');
 
 const ESQUEMA = `
   CREATE TABLE IF NOT EXISTS cardapio_versoes (
@@ -42,7 +43,7 @@ const COR = /^(#[0-9A-Fa-f]{3,8})?$/;
 /** Confere a estrutura antes de publicar. Devolve a lista de problemas (vazia = pode publicar). */
 function confere(d) { const a = confereModelo(d); return a.length >= 12 ? a : a.concat(confereSalao(d)).slice(0, 12); }
 // módulo Salão (salao.js): em cada item, onde ele aparece (canal), o preço no salão e o setor que prepara
-const LISTAS_SALAO = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+const LISTAS_SALAO = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens', 'produtos'];
 function confereSalao(d) {
   const erros = [];
   if (!d || typeof d !== 'object') return erros;
@@ -53,13 +54,15 @@ function confereSalao(d) {
     if (x.canal != null && !['todos', 'delivery', 'salao'].includes(x.canal)) erros.push(n + ': onde aparece inválido (todos, delivery ou salao)');
     if (x.setor != null && x.setor !== '' && !['cozinha', 'bar'].includes(x.setor)) erros.push(n + ': setor inválido (cozinha ou bar)');
     const ps = x.precoSalao;
-    if (ps != null && ps !== '' && (k === 'sabores' ? !(typeof ps === 'object' && ok(ps.g) && ok(ps.b)) : !ok(ps))) erros.push(n + ': preço no salão inválido');
+    if (ps != null && ps !== '' && (k === 'sabores' ? !(typeof ps === 'object' && !Array.isArray(ps) && Object.values(ps).every(ok)) : !ok(ps))) erros.push(n + ': preço no salão inválido');
   }
   return erros;
 }
 function confereModelo(d) {
   // hamburgueria: outro modelo de cardápio (lanches, adicionais, combos), conferido em cardapio-lanches.js
-  if (d && d.tipo === 'hamburgueria') return require('./cardapio-lanches.js').confere(d);
+  // (restaurante: produtos, grupos de opções e variações, conferidos em cardapio-restaurante.js; o registro é o tipos.js)
+  const outro = require('./tipos.js').confere(d);
+  if (outro) return outro;
   const erros = [];
   const e = (m) => { if (erros.length < 12) erros.push(m); };
   const lista = (v, nome) => { if (!Array.isArray(v)) { e(nome + ': lista ausente'); return []; } return v; };
@@ -78,12 +81,23 @@ function confereModelo(d) {
     preco(c.pedidoMinimo, 'Pedido mínimo', true);
     ['lojaLat', 'lojaLng'].forEach((k) => { if (c[k] != null && c[k] !== '' && !(typeof c[k] === 'number' && Math.abs(c[k]) <= 180)) e(k + ': coordenada inválida'); });
     if (!['auto', 'aberto', 'fechado'].includes(c.statusManual || 'auto')) e('Situação agora: valor inválido');
-    lista(c.tamanhos, 'Tamanhos').forEach((t, i) => { if (!t || !ID.test(String(t.id))) e('Tamanho #' + (i + 1) + ': inválido'); else texto(t.desc, 'Descrição ' + t.nome, 200); });
-    ['broto', 'grande'].forEach((t) => {
-      const ms = c.maxSabores && c.maxSabores[t], f = c.fatias && c.fatias[t];
-      if (!(Number.isInteger(ms) && ms >= 1 && ms <= 4)) e('Sabores por pizza (' + t + '): de 1 a 4');
-      if (!(Number.isInteger(f) && f >= 2 && f <= 16)) e('Fatias ' + t + ': de 2 a 16');
+    // tamanhos (src/tamanhos.js): de 1 a 8, id único; máximo de sabores e fatias no tamanho ou, no formato antigo,
+    // em config.maxSabores e config.fatias
+    const tams = lista(c.tamanhos, 'Tamanhos'), vistosT = new Set();
+    if (!tams.length) e('Tamanhos: cadastre pelo menos um');
+    if (tams.length > 8) e('Tamanhos: no máximo 8');
+    tams.forEach((t, i) => {
+      if (!t || !ID.test(String(t.id)) || t.id === 'b' || t.id === 'g') { e('Tamanho #' + (i + 1) + ': inválido'); return; }
+      if (vistosT.has(t.id)) e('Tamanhos: id repetido (' + t.id + ')');
+      vistosT.add(t.id);
+      const nt = 'Tamanho "' + (t.nome || t.id) + '"';
+      texto(t.nome, nt + ' (nome)', 30, false); texto(t.desc, nt + ' (descrição)', 200);
+      const ms = t.maxSabores != null ? t.maxSabores : c.maxSabores && c.maxSabores[t.id], f = t.fatias != null ? t.fatias : c.fatias && c.fatias[t.id];
+      if (!(Number.isInteger(ms) && ms >= 1 && ms <= 4)) e(nt + ': sabores por pizza de 1 a 4');
+      if (!(Number.isInteger(f) && f >= 2 && f <= 16)) e(nt + ': fatias de 2 a 16');
+      if (t.cm != null && t.cm !== '' && !(typeof t.cm === 'number' && t.cm >= 10 && t.cm <= 80)) e(nt + ': centímetros de 10 a 80');
     });
+    if (c.regraMeio != null && !PIZZA.REGRAS.some((r) => r.id === c.regraMeio)) e('Regra do meio a meio inválida (maior, media ou proporcional)');
   }
 
   const categorias = lista(d.categorias, 'Categorias');
@@ -97,6 +111,8 @@ function confereModelo(d) {
     texto(s.nome, n + ' (nome)', 80, false); texto(s.ing, n + ' (ingredientes)', 600);
     if (!cats.has(s.cat)) e(n + ': categoria inexistente');
     preco(s.b, n + ' (broto)', true); preco(s.g, n + ' (grande)', true);
+    if (s.precos != null && (typeof s.precos !== 'object' || Array.isArray(s.precos))) e(n + ': preços por tamanho inválidos');
+    else if (s.precos) Object.keys(s.precos).forEach((k) => preco(s.precos[k], n + ' (' + k + ')', true));
     if (s.foto != null && s.foto !== '' && !(typeof s.foto === 'string' && (/^\/fotos\/[a-f0-9]{24}$/.test(s.foto) || /^https:\/\/[^\s"'<>]{1,500}$/.test(s.foto)))) e(n + ': foto inválida');
   });
   const bordas = lista(d.bordas, 'Bordas');
@@ -137,6 +153,7 @@ function confereModelo(d) {
       if (!sl || !Number.isInteger(sl.qtd) || sl.qtd < 1 || sl.qtd > 20) e(n + ': quantidade inválida na condição');
       else (sl.sabores || []).forEach((id) => { if (!idsSabores.has(id)) e(n + ': sabor removido na condição (' + id + ')'); });
       if (sl) (sl.itens || []).forEach((id) => { if (!idsItens.has(id)) e(n + ': item removido na condição (' + id + ')'); });
+      if (sl && sl.tipo === 'pizza' && sl.tamanho && c && Array.isArray(c.tamanhos) && !c.tamanhos.some((t) => t && t.id === sl.tamanho)) e(n + ': tamanho que não existe mais na condição (' + sl.tamanho + ')');
     });
     if (!['preco_fixo', 'desconto_pct', 'desconto_valor', 'brinde', 'frete_gratis', 'borda_gratis'].includes(r.tipo)) e(n + ': recompensa inválida');
     if (r.tipo === 'desconto_pct' && !(r.valor >= 0 && r.valor <= 100)) e(n + ': percentual de 0 a 100');
@@ -221,7 +238,7 @@ module.exports = function criaCardapio(ctx) {
       const b = await lerCorpo(req, 1024);
       const l = await um('SELECT dados FROM cardapio_versoes WHERE versao = $1', [+b.versao || 0]);
       if (!l) throw erro(404, 'versão não encontrada');
-      const tipoDe = (d) => (d && d.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria');
+      const tipoDe = require('./tipos.js').doCardapio;
       if (tipoDe(l.dados) !== tipoDe(dados())) throw erro(409, 'Essa versão é de ' + tipoDe(l.dados) + ' e a loja agora é ' + tipoDe(dados()) + ': não dá para voltar para ela.');
       const v = await publica(Number.isInteger(b.base) ? b.base : -1, limpa(l.dados), s, 'volta à versão ' + b.versao);
       return json(res, 200, { versao: v, dados: dados() });

@@ -4,8 +4,9 @@
  * item, promoções, taxa de entrega e total.
  *
  * A conta é a mesma do site (src/app.js: precoPizza, unidades, casar, beneficio, calcularPromos, taxaPara), copiada
- * passo a passo para dar o mesmo resultado até no último centavo. Se mudar a regra de preço ou de promoção lá, mude
- * aqui também (o teste t_precos compara as duas contas com carrinhos sorteados).
+ * passo a passo para dar o mesmo resultado até no último centavo. O preço da pizza (tamanhos e a regra do meio a meio:
+ * maior, média ou proporcional) não é cópia: é o mesmo arquivo src/tamanhos.js, que o site também usa. Se mudar a
+ * regra de promoção lá, mude aqui também (o teste testes/precos.js compara as duas contas).
  *
  * Promoções com dia e hora: o site usa o relógio do celular do cliente, no horário de Brasília; o servidor aceita o
  * desconto se ele bater com qualquer momento entre 15 min antes e 15 min depois. Assim um relógio um
@@ -16,6 +17,7 @@
  * o aviso mostra os dois. Se ele paga o mesmo ou mais (promoção que o site não aplicou, preço que baixou depois do
  * site aberto), os valores seguem como o cliente viu.
  */
+const PIZZA = require('./src/tamanhos.js');
 const cent = (v) => Math.round((+v || 0) * 100) / 100;
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const hm = (s) => { const [h, m] = String(s || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
@@ -45,19 +47,21 @@ function criaPrecos(D) {
   const adicional = (id) => adicionais.find((a) => a.id === id);
   const borda = (id) => bordas.find((b) => b.id === id) || bordas[0] || {};
   const massa = (id) => massas.find((m) => m.id === id) || massas[0] || {};
-  const precoSabor = (s, tam) => (s ? (tam === 'broto' ? s.b : s.g) : null);
+  const precoSabor = PIZZA.precoSabor;
 
+  // tamanhos da loja e regra do meio a meio: src/tamanhos.js (a mesma conta do site, do garçom e da gestão)
   function precoPizza(p) {
-    const vals = (p.sabores || []).map((id) => precoSabor(sabor(id), p.tamanho)).filter((v) => v != null);
-    if (!vals.length) return 0;
-    return Math.max(...vals) + (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0);
+    return PIZZA.precoPizza(D, p, sabor, (borda(p.borda).preco || 0) + (massa(p.massa).preco || 0));
   }
-  // o que dá para conferir em cada linha: pizza com todos os sabores do cardápio no tamanho pedido, item que existe
+  // o que dá para conferir em cada linha: pizza num tamanho da loja, com todos os sabores do cardápio nesse tamanho e
+  // sem passar do máximo de sabores dele; item que existe
   function linha(i) {
     if (i.tipo === 'pizza') {
       const ss = i.sabores || [];
-      const ok = ss.length > 0 && ss.every((id) => precoSabor(sabor(id), i.tamanho) != null);
-      return { conhecido: ok, preco: ok ? precoPizza(i) : null };
+      const tam = PIZZA.tamanho(D, i.tamanho);
+      const ok = !!tam && ss.length > 0 && ss.every((id) => precoSabor(sabor(id), i.tamanho) != null);
+      const demais = !!tam && ss.length > tam.maxSabores;
+      return { conhecido: ok, preco: ok ? precoPizza(i) : null, tamanhoInvalido: !tam, demais, max: tam ? tam.maxSabores : 0 };
     }
     const a = adicional(i.itemId);
     return { conhecido: !!(a && a.preco != null), preco: a ? a.preco || 0 : null };
@@ -163,7 +167,9 @@ function criaPrecos(D) {
       const unit = l.conhecido ? l.preco : cent(i.valor / i.qtd); // item fora do cardápio: não dá para conferir o preço
       const esg = esgotadoNaLinha(i);
       if (esg) motivos.push(esg);
-      if (!l.conhecido) motivos.push((i.tipo === 'pizza' ? 'Pizza com sabor ou tamanho' : 'Item') + ' fora do cardápio: ' + (i.nome || '?') + (i.detalhe ? ' (' + i.detalhe + ')' : ''));
+      if (l.tamanhoInvalido) motivos.push('Tamanho fora do cardápio (' + (i.tamanho || 'nenhum') + '): ' + (i.nome || '?') + (i.detalhe ? ' (' + i.detalhe + ')' : ''));
+      else if (!l.conhecido) motivos.push((i.tipo === 'pizza' ? 'Pizza com sabor ou tamanho' : 'Item') + ' fora do cardápio: ' + (i.nome || '?') + (i.detalhe ? ' (' + i.detalhe + ')' : ''));
+      if (l.demais) motivos.push('Pizza com ' + (i.sabores || []).length + ' sabores, acima do máximo do tamanho (' + l.max + '): ' + (i.nome || '?') + (i.detalhe ? ' (' + i.detalhe + ')' : ''));
       return { i, unit, valor: cent(unit * i.qtd) };
     });
     const units = [];

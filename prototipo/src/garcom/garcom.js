@@ -68,7 +68,7 @@
   const raiz = $('#raiz');
   const admin = () => !!(E.S && E.S.eu && E.S.eu.admin);
   const meuNome = () => (E.S && E.S.eu && E.S.eu.nome) || (E.eu && E.eu.nome) || '';
-  const pizzaria = () => !E.S || !E.S.loja || E.S.loja.tipo !== 'hamburgueria';
+  const pizzaria = () => !E.S || !E.S.loja || !['hamburgueria', 'restaurante'].includes(E.S.loja.tipo);
   const mesaPorId = (id) => (E.S ? E.S.mesas.find((m) => m.id === id) : null);
   // rodízio "passando nas mesas" (SALAO.md): o garçom anda com a pizza na mão e a mesa mostra um sinal
   const modeloRodizio = () => (E.S && E.S.config && E.S.config.rodizio && E.S.config.rodizio.modelo) || 'pedido';
@@ -861,6 +861,17 @@
   // produtos do salão em listas simples: { k: tipo, id, nome, sub, preco (texto), cat, esg }
   function catalogo(D) {
     const cats = [], prods = [];
+    if (D.tipo === 'restaurante') { // produtos com tamanho (variação) e grupos de opções
+      const ps = (D.produtos || []).filter(ativo);
+      for (const c of D.categorias || []) if (ps.some((x) => x.cat === c.id)) cats.push({ id: 'p:' + c.id, nome: c.nome });
+      for (const x of ps) {
+        const vs = (x.variacoes || []).filter(ativo), pr = vs.length ? Math.min(...vs.map((v) => +v.preco || 0)) : x.preco;
+        if (pr == null) continue;
+        prods.push({ k: 'produto', id: x.id, nome: x.nome, sub: x.desc || '', preco: (vs.length > 1 && vs.some((v) => v.preco !== vs[0].preco) ? 'a partir de ' : '') + brl(pr), cat: (D.categorias || []).some((c) => c.id === x.cat) ? 'p:' + x.cat : 'p:outros', esg: !!x.esgotado });
+      }
+      if (prods.some((p) => p.cat === 'p:outros')) cats.push({ id: 'p:outros', nome: 'Outros' });
+      return { cats, prods };
+    }
     if (D.tipo === 'hamburgueria') {
       for (const c of D.categorias || []) {
         const l = (D.lanches || []).filter((x) => ativo(x) && x.cat === c.id);
@@ -873,10 +884,11 @@
       for (const x of combos) prods.push({ k: 'combo', id: x.id, nome: x.nome, sub: x.desc || '', preco: brl(x.preco), cat: 'combos', esg: !!x.esgotado });
       for (const x of (D.itens || []).filter(ativo)) prods.push({ k: 'item', id: x.id, nome: x.nome, sub: x.desc || '', preco: brl(x.preco), valor: x.preco, cat: 'i:' + (x.grupo || x.tipo || 'Outros'), esg: !!x.esgotado });
     } else {
-      const tams = (D.config && D.config.tamanhos) || [{ id: 'grande', nome: 'Grande' }];
+      const tams = PPPizza.tamanhos(D);
+      const ini = (t) => { const n = t.nome || t.id; return tams.filter((x) => (x.nome || x.id).charAt(0) === n.charAt(0)).length > 1 ? n.slice(0, 3) : n.charAt(0); }; // M, G, F (Gra, Gig)
       for (const c of D.categorias || []) if ((D.sabores || []).some((s) => ativo(s) && s.cat === c.id)) cats.push({ id: 's:' + c.id, nome: c.nome });
       for (const s of (D.sabores || []).filter(ativo)) {
-        const pr = tams.map((t) => { const v = t.id === 'broto' ? s.b : s.g; return v != null ? (t.nome || t.id).charAt(0) + ' ' + num2(v) : ''; }).filter(Boolean).join(' · ');
+        const pr = tams.map((t) => { const v = PPPizza.precoSabor(s, t.id); return v != null ? ini(t) + ' ' + num2(v) : ''; }).filter(Boolean).join(' · ');
         if (!pr) continue;
         prods.push({ k: 'sabor', id: s.id, nome: s.nome, sub: s.ing || '', preco: pr, cat: (D.categorias || []).some((c) => c.id === s.cat) ? 's:' + s.cat : 's:outros', esg: !!s.esgotado });
       }
@@ -886,16 +898,19 @@
     for (const p of prods) if (p.cat.startsWith('i:') && !cats.some((c) => c.id === p.cat)) cats.push({ id: p.cat, nome: p.cat.slice(2) });
     return { cats, prods };
   }
-  // preço de uma linha (prévia, igual à conta do site: pizza = sabor mais caro + borda + massa)
+  const opcaoDe = (D, gid, id) => (((D.grupos || []).find((g) => g.id === gid) || {}).opcoes || []).find((o) => o.id === id);
+  // preço de uma linha (prévia, igual à conta do site: pizza = sabores pela regra do meio a meio da loja + borda + massa)
   function precoUnit(D, l) {
     if (l.tipo === 'pizza') {
-      const vals = l.sabores.map((id) => { const s = (D.sabores || []).find((x) => x.id === id); return s ? (l.tamanho === 'broto' ? s.b : s.g) : null; }).filter((v) => v != null);
-      if (!vals.length) return 0;
       const b = (D.bordas || []).find((x) => x.id === l.borda) || {}, m = (D.massas || []).find((x) => x.id === l.massa) || {};
-      return Math.max(...vals) + (b.preco || 0) + (m.preco || 0);
+      return PPPizza.precoPizza(D, l, (id) => (D.sabores || []).find((x) => x.id === id), (b.preco || 0) + (m.preco || 0));
     }
     if (l.tipo === 'lanche') return ((D.lanches || []).find((x) => x.id === l.lancheId) || {}).preco || 0;
     if (l.tipo === 'combo') return ((D.combos || []).find((x) => x.id === l.comboId) || {}).preco || 0;
+    if (l.tipo === 'produto') {
+      const p = (D.produtos || []).find((x) => x.id === l.produtoId) || {}, v = (p.variacoes || []).find((x) => x.id === l.variacaoId);
+      return (v ? +v.preco || 0 : +p.preco || 0) + (l.opcoes || []).reduce((t, o) => t + (+(opcaoDe(D, o.grupoId, o.id) || {}).preco || 0) * o.qtd, 0);
+    }
     const lista = D.tipo === 'hamburgueria' ? D.itens || [] : D.adicionais || [];
     return (lista.find((x) => x.id === l.itemId) || {}).preco || 0;
   }
@@ -910,6 +925,10 @@
       if ((D.massas || []).length > 1) partes.push('massa ' + String(acha(D.massas, l.massa).nome || '').toLowerCase());
       return { nome: 'Pizza ' + nomeTam(D, l.tamanho), detalhe: partes.join(' · ') };
     }
+    if (l.tipo === 'produto') {
+      const p = acha(D.produtos, l.produtoId), v = acha(p.variacoes, l.variacaoId);
+      return { nome: p.nome || 'Produto', detalhe: [v.nome].concat((l.opcoes || []).map((o) => { const x = opcaoDe(D, o.grupoId, o.id) || {}; return (o.qtd > 1 ? o.qtd + 'x ' : '') + (x.nome || o.id); })).filter(Boolean).join(' · ') };
+    }
     if (l.tipo === 'lanche') return { nome: acha(D.lanches, l.lancheId).nome || 'Lanche', detalhe: '' };
     if (l.tipo === 'combo') return { nome: acha(D.combos, l.comboId).nome || 'Combo', detalhe: [acha(D.lanches, l.lancheId).nome, acha(D.itens, l.acompanhamentoId).nome, acha(D.itens, l.bebidaId).nome].filter(Boolean).join(' · ') };
     return { nome: acha(D.tipo === 'hamburgueria' ? D.itens : D.adicionais, l.itemId).nome || 'Item', detalhe: '' };
@@ -918,6 +937,7 @@
   function paraServidor(D, l) {
     const d = descreve(D, l), valor = cent(precoUnit(D, l) * l.qtd);
     if (l.tipo === 'pizza') return { qtd: l.qtd, tipo: 'pizza', nome: d.nome, detalhe: d.detalhe, obs: l.obs || '', valor, sabores: l.sabores.slice(), tamanho: l.tamanho, borda: l.borda, massa: l.massa };
+    if (l.tipo === 'produto') return { qtd: l.qtd, tipo: 'produto', nome: d.nome, detalhe: d.detalhe, obs: l.obs || '', valor, produtoId: l.produtoId, variacaoId: l.variacaoId || undefined, opcoes: (l.opcoes || []).map((o) => ({ grupoId: o.grupoId, id: o.id, qtd: o.qtd })) };
     if (l.tipo === 'lanche') return { qtd: l.qtd, tipo: 'lanche', nome: d.nome, detalhe: '', obs: l.obs || '', valor, lancheId: l.lancheId, tira: [], adicionais: [] };
     if (l.tipo === 'combo') return { qtd: l.qtd, tipo: 'combo', nome: d.nome, detalhe: d.detalhe, obs: l.obs || '', valor, lancheId: l.lancheId, comboId: l.comboId, acompanhamentoId: l.acompanhamentoId, bebidaId: l.bebidaId, tira: [], adicionais: [] };
     return { qtd: l.qtd, tipo: 'item', nome: d.nome, obs: l.obs || '', valor, itemId: l.itemId };
@@ -934,12 +954,12 @@
     const mudouCarrinho = () => { car.token = novoToken(); car.codigo = novoCodigo(); }; // carrinho diferente = pedido novo
     const L = { vista: 'lista', cat: (cats[0] || {}).id, busca: '', pizza: null, combo: null, erro: '', enviando: false };
     const mesa = E.mesaConta || mesaPorId(c.mesaId) || {};
-    const tams = ((D.config && D.config.tamanhos) || [{ id: 'grande', nome: 'Grande' }]);
-    const maxSab = (t) => Math.max(1, ((D.config && D.config.maxSabores) || {})[t] || 1);
-    const precoTam = (s, t) => (s ? (t === 'broto' ? s.b : s.g) : null);
+    const tams = PPPizza.tamanhos(D); // src/tamanhos.js: tamanhos da loja, máximo de sabores e preço por tamanho
+    const maxSab = (t) => PPPizza.maxSabores(D, t);
+    const precoTam = PPPizza.precoSabor;
     const sabor = (id) => (D.sabores || []).find((x) => x.id === id);
     const totalCar = () => car.itens.reduce((t, l) => t + precoUnit(D, l) * l.qtd, 0);
-    const qtdNoCar = (k, id) => car.itens.filter((l) => (k === 'sabor' ? l.tipo === 'pizza' && l.sabores.includes(id) : k === 'item' ? l.itemId === id : k === 'lanche' ? l.tipo === 'lanche' && l.lancheId === id : l.comboId === id)).reduce((t, l) => t + l.qtd, 0);
+    const qtdNoCar = (k, id) => car.itens.filter((l) => (k === 'produto' ? l.tipo === 'produto' && l.produtoId === id : k === 'sabor' ? l.tipo === 'pizza' && l.sabores.includes(id) : k === 'item' ? l.itemId === id : k === 'lanche' ? l.tipo === 'lanche' && l.lancheId === id : l.comboId === id)).reduce((t, l) => t + l.qtd, 0);
 
     function poeNoCarrinho(l) {
       mudouCarrinho();
@@ -973,7 +993,7 @@
       const preco = precoUnit(D, P);
       return topoFolha('Pizza') + '<div class="folha-corpo">' +
         '<div class="grupo"><p class="gc-rot">Tamanho</p><div class="opcoes">' + tams.map((t) => { const ok = P.sabores.every((id) => precoTam(sabor(id), t.id) != null); return '<button data-tam="' + esc(t.id) + '" aria-pressed="' + (P.tamanho === t.id) + '"' + (ok ? '' : ' disabled') + '>' + esc(t.nome) + (t.desc ? '<small>' + esc(t.desc) + '</small>' : '') + '</button>'; }).join('') + '</div></div>' +
-        '<div class="grupo"><p class="gc-rot">Sabores (até ' + max + ')</p><div class="sabores-esc">' + P.sabores.map((id, i) => '<div class="sabor-esc"><span>' + esc((sabor(id) || {}).nome || id) + ' · ' + num2(precoTam(sabor(id), P.tamanho)) + '</span>' + (P.sabores.length > 1 ? '<button data-tira-sab="' + i + '" aria-label="Tirar sabor">×</button>' : '') + '</div>').join('') + '</div>' +
+        '<div class="grupo"><p class="gc-rot">Sabores (até ' + max + (max > 1 ? ' · meio a meio: ' + esc(PPPizza.infoRegra(D).curto) : '') + ')</p><div class="sabores-esc">' + P.sabores.map((id, i) => '<div class="sabor-esc"><span>' + esc((sabor(id) || {}).nome || id) + ' · ' + num2(precoTam(sabor(id), P.tamanho)) + '</span>' + (P.sabores.length > 1 ? '<button data-tira-sab="' + i + '" aria-label="Tirar sabor">×</button>' : '') + '</div>').join('') + '</div>' +
         (P.sabores.length < max ? (P.escolhendo ? '<label class="busca-g"><span aria-hidden="true">🔍</span><input type="search" placeholder="Outro sabor" value="' + esc(P.busca || '') + '" data-busca-sab aria-label="Buscar outro sabor"></label><div class="prods" data-lista-sab>' + outrosSabores() + '</div>'
           : '<button class="btn bloco" data-escolher>+ Outro sabor (meio a meio)</button>') : '') + '</div>' +
         ((D.bordas || []).length > 1 ? '<div class="grupo"><p class="gc-rot">Borda</p><div class="opcoes">' + D.bordas.filter((b) => ativo(b) && !b.esgotado).map((b) => '<button data-borda="' + esc(b.id) + '" aria-pressed="' + (P.borda === b.id) + '">' + esc(b.nome) + (b.preco ? '<small>+ ' + num2(b.preco) + '</small>' : '') + '</button>').join('') + '</div></div>' : '') +
@@ -996,6 +1016,26 @@
         passo('qtd', 'Quantidade', K.qtd, 1, 99) + '</div>' +
         '<div class="folha-pe"><div class="linha-btns"><button class="btn" data-v="lista">Voltar</button><button class="btn prim" data-add-combo' + (pronto ? '' : ' disabled') + '>Adicionar · ' + brl((k.preco || 0) * K.qtd) + '</button></div></div>';
     }
+    // restaurante: tamanho (variação) e grupos de opções (mínimo, máximo, até N de cada opção)
+    const produto = (id) => (D.produtos || []).find((x) => x.id === id) || {};
+    const gruposDe = (p) => (p.grupos || []).map((gid) => (D.grupos || []).find((g) => g.id === gid)).filter(Boolean);
+    const somaGrupo = (P, g) => Object.values(P.sel[g.id] || {}).reduce((t, q) => t + q, 0);
+    const faltaGrupo = (P) => gruposDe(produto(P.produtoId)).find((g) => somaGrupo(P, g) < (g.min || 0));
+    const linhaProduto = (P) => ({ tipo: 'produto', produtoId: P.produtoId, variacaoId: P.variacaoId || '', opcoes: Object.entries(P.sel).flatMap(([gid, ops]) => Object.entries(ops).filter(([, q]) => q > 0).map(([id, q]) => ({ grupoId: gid, id, qtd: q }))), obs: (P.obs || '').trim(), qtd: P.qtd });
+    function vistaProduto() {
+      const P = L.prod, p = produto(P.produtoId), vs = (p.variacoes || []).filter(ativo);
+      const falta = faltaGrupo(P);
+      return topoFolha(esc(p.nome || 'Produto')) + '<div class="folha-corpo">' +
+        (vs.length ? '<div class="grupo"><p class="gc-rot">Tamanho</p><div class="opcoes">' + vs.map((v) => '<button data-var="' + esc(v.id) + '" aria-pressed="' + (P.variacaoId === v.id) + '"' + (v.esgotado ? ' disabled' : '') + '>' + esc(v.nome) + '<small>' + num2(v.preco) + '</small></button>').join('') + '</div></div>' : '') +
+        gruposDe(p).map((g) => {
+          const n = somaGrupo(P, g), max = g.max || 0, regra = (g.min ? 'escolha ' + (g.min === max ? g.min : g.min + ' a ' + max) : 'até ' + max) + (g.min ? ' · obrigatório' : ' · opcional');
+          return '<div class="grupo"><p class="gc-rot">' + esc(g.nome) + ' <small>(' + regra + ' · ' + n + '/' + max + ')</small></p><div class="opcoes">' +
+            (g.opcoes || []).filter(ativo).map((o) => { const q = (P.sel[g.id] || {})[o.id] || 0; return '<button data-opc="' + esc(g.id) + '|' + esc(o.id) + '" aria-pressed="' + (q > 0) + '"' + (o.esgotado ? ' disabled' : '') + '>' + (q > 1 ? q + 'x ' : '') + esc(o.nome) + (o.esgotado ? '<small>esgotado</small>' : +o.preco ? '<small>+ ' + num2(o.preco) + '</small>' : '') + '</button>'; }).join('') + '</div></div>';
+        }).join('') +
+        '<label class="grupo"><span class="gc-rot">Observação</span><input class="campo" data-obs maxlength="300" placeholder="Ex.: sem cebola" value="' + esc(P.obs) + '"></label>' +
+        passo('qtd', 'Quantidade', P.qtd, 1, 99) + '</div>' +
+        '<div class="folha-pe"><div class="linha-btns"><button class="btn" data-v="lista">Voltar</button><button class="btn prim" data-add-produto' + (falta ? ' disabled' : '') + '>' + (falta ? 'Falta: ' + esc(falta.nome) : 'Adicionar · ' + brl(precoUnit(D, linhaProduto(P)) * P.qtd)) + '</button></div></div>';
+    }
     function vistaCarrinho() {
       return topoFolha('Pedido da mesa ' + esc(mesa.numero)) + '<div class="folha-corpo">' +
         (car.itens.length ? car.itens.map((l, i) => { const d = descreve(D, l); return '<div class="linha-car"><div class="lc-topo"><span class="n">' + esc(d.nome) + (d.detalhe ? '<small>' + esc(d.detalhe) + '</small>' : '') + '</span><span class="v">' + brl(precoUnit(D, l) * l.qtd) + '</span></div>' +
@@ -1007,7 +1047,7 @@
         '<div class="folha-pe"><div class="linha-btns"><button class="btn" data-v="lista">Continuar</button><button class="btn prim" data-enviar' + (car.itens.length && !L.enviando ? '' : ' disabled') + '>' + (L.enviando ? 'Enviando…' : 'Enviar · ' + brl(totalCar())) + '</button></div></div>';
     }
     function pinta(foco) {
-      f.innerHTML = L.vista === 'pizza' ? vistaPizza() : L.vista === 'combo' ? vistaCombo() : L.vista === 'carrinho' ? vistaCarrinho() : vistaLista();
+      f.innerHTML = L.vista === 'pizza' ? vistaPizza() : L.vista === 'produto' ? vistaProduto() : L.vista === 'combo' ? vistaCombo() : L.vista === 'carrinho' ? vistaCarrinho() : vistaLista();
       if (foco) { const i = f.querySelector(foco); if (i) { i.focus(); const v = i.value; i.value = ''; i.value = v; } }
       desenhaBarra();
     }
@@ -1018,7 +1058,7 @@
       const t = e.target;
       if (t.hasAttribute('data-busca')) { L.busca = t.value; f.querySelector('[data-lista]').innerHTML = listaProdutos(); f.querySelector('.cats').hidden = !!L.busca.trim(); }
       else if (t.hasAttribute('data-busca-sab')) { L.pizza.busca = t.value; f.querySelector('[data-lista-sab]').innerHTML = outrosSabores(); }
-      else if (t.hasAttribute('data-obs')) (L.vista === 'pizza' ? L.pizza : L.combo).obs = t.value;
+      else if (t.hasAttribute('data-obs')) (L.vista === 'pizza' ? L.pizza : L.vista === 'produto' ? L.prod : L.combo).obs = t.value;
       else if (t.dataset.obsLinha !== undefined) { const l = car.itens[+t.dataset.obsLinha]; if (l) { l.obs = t.value; mudouCarrinho(); } }
       else if (t.hasAttribute('data-obs-geral')) { car.obs = t.value; mudouCarrinho(); }
     };
@@ -1034,6 +1074,32 @@
         f.querySelector('[data-lista]').innerHTML = listaProdutos();
         f.querySelector('.folha-pe').outerHTML = rodape();
         return desenhaBarra();
+      }
+      if (d.p === 'produto') {
+        const p = produto(d.id), vs = (p.variacoes || []).filter((v) => ativo(v) && !v.esgotado);
+        if (!vs.length && !gruposDe(p).length) {
+          poeNoCarrinho({ tipo: 'produto', produtoId: d.id, variacaoId: '', opcoes: [], obs: '', qtd: 1 });
+          avisa('+1 ' + (p.nome || ''));
+          f.querySelector('[data-lista]').innerHTML = listaProdutos();
+          f.querySelector('.folha-pe').outerHTML = rodape();
+          return desenhaBarra();
+        }
+        L.prod = { produtoId: d.id, variacaoId: (vs[0] || {}).id || '', sel: {}, obs: '', qtd: 1 };
+        L.vista = 'produto'; return pinta();
+      }
+      if (d.var) { L.prod.variacaoId = d.var; return pinta(); }
+      if (d.opc) {
+        const [gid, oid] = d.opc.split('|'), g = (D.grupos || []).find((x) => x.id === gid) || {}, P = L.prod;
+        const s = P.sel[gid] || (P.sel[gid] = {}), q = s[oid] || 0, max = g.max || 0, n = somaGrupo(P, g);
+        if (max === 1) { P.sel[gid] = q ? {} : { [oid]: 1 }; } // escolha única: troca
+        else if (q && (q >= (g.maxOpcao || 1) || n >= max)) delete s[oid]; // no limite: o toque tira
+        else if (n < max) s[oid] = q + 1;
+        else avisa('Máximo de ' + max + ' em ' + (g.nome || 'opções') + '.');
+        return pinta();
+      }
+      if (t.hasAttribute('data-add-produto')) {
+        poeNoCarrinho(linhaProduto(L.prod));
+        avisa('Adicionado.'); L.vista = 'lista'; return pinta();
       }
       if (d.p === 'combo') {
         const k = (D.combos || []).find((x) => x.id === d.id) || {};
@@ -1054,7 +1120,7 @@
       if (d.borda) { L.pizza.borda = d.borda; return pinta(); }
       if (d.massa) { L.pizza.massa = d.massa; return pinta(); }
       if (d.campo) { L.combo[d.campo] = d.id; return pinta(); }
-      if (d.passo === 'qtd') { const o = L.vista === 'pizza' ? L.pizza : L.combo; o.qtd = Math.max(1, Math.min(99, o.qtd + +d.d)); return pinta(); }
+      if (d.passo === 'qtd') { const o = L.vista === 'pizza' ? L.pizza : L.vista === 'produto' ? L.prod : L.combo; o.qtd = Math.max(1, Math.min(99, o.qtd + +d.d)); return pinta(); }
       if (d.passo && d.passo.startsWith('l')) {
         const i = +d.passo.slice(1), l = car.itens[i];
         if (l) { l.qtd = Math.max(0, Math.min(99, l.qtd + +d.d)); if (!l.qtd) car.itens.splice(i, 1); mudouCarrinho(); }
