@@ -28,6 +28,7 @@ const zlib = require('zlib');
 const { Pool, types } = require('pg');
 const { gerarDemo } = require('./demo.js');
 const criaPrecos = require('./precos.js');
+const PIZZA = require('./src/tamanhos.js');
 
 const FUSO = 'America/Sao_Paulo';
 const CORTE_HORAS = 5; // pedido feito até as 5h da manhã entra no fechamento do dia anterior
@@ -253,7 +254,7 @@ module.exports = function criaLoja(L) {
   // o cardápio inteiro, como a gestão publicou (com os itens só do salão)
   function dadosSiteCompleto() { atualizaCacheSite(); return cacheSite.completo; }
   // Módulo Salão: cada item do cardápio diz onde aparece (canal: todos | delivery | salao) e pode ter outro preço no
-  // salão (precoSalao: número; no sabor, { g, b }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
+  // salão (precoSalao: número; no sabor, { <tamanho>: valor }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
   // cardápio do salão, sem promoções do delivery e sem pedido mínimo.
   const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
   const temPreco = (v) => v != null && v !== '' && Number.isFinite(+v);
@@ -264,7 +265,7 @@ module.exports = function criaLoja(L) {
       d[k] = base[k].filter((x) => !x || !x.canal || x.canal === 'todos' || (canal === 'salao' ? x.canal === 'salao' : x.canal === 'delivery'));
       if (canal === 'salao') d[k] = d[k].map((x) => {
         if (!x || x.precoSalao == null || x.precoSalao === '') return x;
-        if (k === 'sabores') { const n = Object.assign({}, x); if (temPreco(x.precoSalao.g)) n.g = +x.precoSalao.g; if (temPreco(x.precoSalao.b)) n.b = +x.precoSalao.b; return n; }
+        if (k === 'sabores') return PIZZA.saborNoSalao(x, base); // por tamanho (src/tamanhos.js); lê também o { g, b } antigo
         return temPreco(x.precoSalao) ? Object.assign({}, x, { preco: +x.precoSalao }) : x;
       });
     }
