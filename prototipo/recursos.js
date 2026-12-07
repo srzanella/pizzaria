@@ -19,10 +19,10 @@ const ADICIONAIS_INICIAIS = [
   {
     codigo: 'salao', nome: 'Salão', ordem: 1, requer: null, tipos: ['pizzaria', 'hamburgueria'], testeDias: 30, preco: 0,
     descricao: 'Pedidos na mesa pelo QR Code e pelo tablet, página do garçom, mapa de mesas, conta com taxa de serviço e relatórios do salão.',
-    faixas: [{ mesas: 15, preco: 0 }, { mesas: 40, preco: 0 }, { mesas: 0, preco: 0 }]
+    faixas: [{ mesas: 15, preco: 59.9 }, { mesas: 40, preco: 89.9 }, { mesas: 0, preco: 129.9 }]
   },
   {
-    codigo: 'rodizio', nome: 'Rodízio', ordem: 2, requer: 'salao', tipos: ['pizzaria'], testeDias: 30, preco: 0,
+    codigo: 'rodizio', nome: 'Rodízio', ordem: 2, requer: 'salao', tipos: ['pizzaria'], testeDias: 30, preco: 49.9,
     descricao: 'Rodízio de pizza: preço por pessoa (adulto e criança), sabores pedidos pela mesa e a cozinha vendo os pedidos agrupados.',
     faixas: []
   }
