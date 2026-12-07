@@ -227,6 +227,7 @@ async function publicaCD(forcar) {
 PAGINAS.cardapio = async () => {
   const c = $('#conteudo');
   // hamburgueria: outro cardápio (lanches, adicionais, combos), editado em cardapio-lanches.js
+  if (EMPRESA.tipo === 'restaurante') { if (typeof paginaCardapioRestaurante === 'function') return paginaCardapioRestaurante(); c.innerHTML = '<div class="alerta">O editor de cardápio de restaurante não está nesta versão.</div>'; return; }
   if (EMPRESA.tipo === 'hamburgueria') { if (typeof paginaCardapioLanches === 'function') return paginaCardapioLanches(); c.innerHTML = '<div class="alerta">O editor de cardápio de hamburgueria não está nesta versão.</div>'; return; }
   if (!E.usuario.admin) { c.innerHTML = '<div class="alerta">Só administradores editam o cardápio. Peça a quem cuida da loja.</div>'; return; }
   if (!CD.carregado) await carregaCardapio();

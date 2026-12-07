@@ -302,7 +302,7 @@ const ARTES_VAZIO = {
     '<path class="vz-traco-claro" d="M36 44q16-3 34 2M36 56q16-3 34 2M36 68q12-2 24 1M92 44q16-5 34-2M92 56q16-5 34-2M92 68q12-4 24-2"/>'
 };
 // 'pedidos' e 'cozinha' mudam com o tipo de loja: caixa de pizza ou saco de lanche, forno ou chapa
-const arteVazio = (k) => '<svg class="vz" viewBox="0 0 160 120" aria-hidden="true" focusable="false">' + (ARTES_VAZIO[k === 'pedidos' ? (ehLanches() ? 'saco' : 'caixa') : k === 'cozinha' ? (ehLanches() ? 'chapa' : 'forno') : k] || ARTES_VAZIO.caixa) + '</svg>';
+const arteVazio = (k) => '<svg class="vz" viewBox="0 0 160 120" aria-hidden="true" focusable="false">' + (ARTES_VAZIO[k === 'pedidos' ? (ehLanches() || ehRestaurante() ? 'saco' : 'caixa') : k === 'cozinha' ? (ehLanches() ? 'chapa' : 'forno') : k] || ARTES_VAZIO.caixa) + '</svg>';
 // o: { arte, titulo, texto (HTML), acoes (HTML), compacto, classe }
 function vazio(o) {
   return '<div class="vazio-ilu' + (o.compacto ? ' compacto' : '') + (o.classe ? ' ' + o.classe : '') + '">' + arteVazio(o.arte) +
