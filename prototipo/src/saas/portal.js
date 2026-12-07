@@ -46,7 +46,8 @@
   /* módulos adicionais (Salão, Rodízio): nomes, faixas e situação numa empresa */
   const hojeSP = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const diaMes = (d) => (d ? String(d).slice(8, 10) + '/' + String(d).slice(5, 7) : '');
-  const NOME_TIPO = { pizzaria: 'Pizzaria', hamburgueria: 'Hamburgueria' };
+  const NOME_TIPO = { pizzaria: 'Pizzaria', hamburgueria: 'Hamburgueria', restaurante: 'Restaurante' };
+  const PLURAL_TIPO = { pizzaria: 'pizzarias', hamburgueria: 'hamburguerias', restaurante: 'restaurantes' };
   const rotuloFaixa = (ad, i) => { const f = ad && (ad.faixas || [])[+i || 0]; return !f ? '' : +f.mesas > 0 ? 'até ' + f.mesas + ' mesas' : 'mesas sem limite'; };
   const precoAd = (ad, i) => (ad && (ad.faixas || []).length ? +((ad.faixas[Math.min(ad.faixas.length - 1, +i || 0)] || {}).preco || 0) : +((ad && ad.preco) || 0));
   const precoTxt = (v) => (+v > 0 ? brl(v) + '/mês' : 'sem preço definido');
@@ -144,7 +145,7 @@
     // quebra da previsão (planos × adicionais), se o servidor mandar
     const quebra = r.mensalPlanos != null && r.mensalAdicionais != null ? 'planos ' + brl(r.mensalPlanos) + ' + adicionais ' + brl(r.mensalAdicionais) : 'planos (sem grupo) e módulos adicionais';
     $('#conteudo').innerHTML = '<div class="tiles">' +
-      [['Empresas ativas', e.ativas, e.total + ' no total · ' + e.pizzarias + ' pizzaria(s), ' + e.hamburguerias + ' hamburgueria(s)'], ['Em teste grátis', e.emTeste, 'ainda sem cobrança'], ['Suspensas', e.suspensas, 'site fora do ar'], ['Receita mensal prevista', brl(r.mensalPrevista), quebra], ['Recebido no mês', brl(r.recebidoMes), 'de ' + brl(r.faturadoMes) + ' faturado']]
+      [['Empresas ativas', e.ativas, e.total + ' no total · ' + e.pizzarias + ' pizzaria(s), ' + e.hamburguerias + ' hamburgueria(s)' + (e.restaurantes ? ', ' + e.restaurantes + ' restaurante(s)' : '')], ['Em teste grátis', e.emTeste, 'ainda sem cobrança'], ['Suspensas', e.suspensas, 'site fora do ar'], ['Receita mensal prevista', brl(r.mensalPrevista), quebra], ['Recebido no mês', brl(r.recebidoMes), 'de ' + brl(r.faturadoMes) + ' faturado']]
         .map(([t, v, s]) => '<div class="tile"><span class="tile-rot">' + esc(t) + '</span><span class="tile-val">' + esc(v) + '</span><span class="tile-sub">' + esc(s) + '</span></div>').join('') +
       '<a class="tile pt-tile-link' + (pa.length ? ' alerta-tile' : '') + '" href="#/adicionais"><span class="tile-rot">Pedidos de ativação</span><span class="tile-val">' + pa.length + '</span><span class="tile-sub">' + (pa.length ? 'Salão e Rodízio · decidir em Adicionais' : 'nenhum esperando') + '</span></a></div>' +
       (pa.length ? '<section class="card"><div class="card-topo"><div><h3>Pedidos de ativação</h3><p>Lojistas que pediram um módulo adicional pela gestão.</p></div><a class="btn sm" href="#/adicionais">Decidir</a></div><div class="tab-wrap"><table class="tab"><thead><tr><th>Empresa</th><th>Módulo</th><th>Quando</th><th>Situação</th></tr></thead><tbody>' +
@@ -170,7 +171,7 @@
       $('#ptLista').innerHTML = l.length ? l.map((e) => {
         const g = S.grupos.find((x) => x.id === e.grupoId);
         return '<tr class="clicavel-linha" data-ir="#/empresas/' + e.id + '" tabindex="0"><td><b>' + esc(e.nome) + '</b><br><small>' + esc(e.dominios.length ? e.dominios.find((d) => d.principal) ? e.dominios.find((d) => d.principal).dominio : e.dominios[0].dominio : e.subdominio) + '</small></td>' +
-          '<td>' + (e.tipo === 'hamburgueria' ? 'Hamburgueria' : 'Pizzaria') + '</td><td>' + esc(e.plano ? e.plano.nome : '—') + (g ? '<br><small>Grupo ' + esc(g.nome) + '</small>' : '') + '</td><td>' + chipSit(e.situacao) + (e.testeAte && e.testeAte >= new Date().toISOString().slice(0, 10) ? ' <span class="st">teste até ' + dataBR(e.testeAte) + '</span>' : '') + '</td><td>' + esc(e.responsavel || '—') + '</td></tr>';
+          '<td>' + (NOME_TIPO[e.tipo] || 'Pizzaria') + '</td><td>' + esc(e.plano ? e.plano.nome : '—') + (g ? '<br><small>Grupo ' + esc(g.nome) + '</small>' : '') + '</td><td>' + chipSit(e.situacao) + (e.testeAte && e.testeAte >= new Date().toISOString().slice(0, 10) ? ' <span class="st">teste até ' + dataBR(e.testeAte) + '</span>' : '') + '</td><td>' + esc(e.responsavel || '—') + '</td></tr>';
       }).join('') : '<tr><td colspan="5" class="vazio">Nenhuma empresa com esse filtro.</td></tr>';
     };
     c.innerHTML = '<section class="card"><div class="barra"><label class="busca"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="ptBusca" placeholder="Buscar empresa" value="' + esc(filtroEmp.busca) + '"></label>' +
@@ -189,7 +190,7 @@
     const c = $('#conteudo');
     c.innerHTML = '<a class="link" href="#/empresas">← Empresas</a><form class="card" id="fEmp"><h3>Nova empresa</h3><p class="nota">O sistema cria o banco de dados da empresa, o primeiro administrador (com senha provisória) e um cardápio modelo, com o modo teste ligado até a empresa conferir tudo.</p>' +
       '<div class="fld-duplo">' + fld('Nome da empresa', inp('nome', '', 'required maxlength="80" autocomplete="off"')) + fld('Endereço no ' + esc(S.produto), '<div class="pt-slug">' + inp('slug', '', 'required pattern="[a-z0-9][a-z0-9-]{0,28}[a-z0-9]?" maxlength="30"') + '<span>.' + esc(S.dominio) + '</span></div>', 'letras minúsculas, números e hífen') +
-      fld('Tipo de cozinha', sel('tipo', 'pizzaria', [['pizzaria', 'Pizzaria'], ['hamburgueria', 'Hamburgueria']])) + fld('Plano', sel('planoId', (S.planos.find((p) => p.codigo === 'casa') || {}).id || '', opPlanos())) +
+      fld('Tipo de cozinha', sel('tipo', 'pizzaria', [['pizzaria', 'Pizzaria'], ['hamburgueria', 'Hamburgueria'], ['restaurante', 'Restaurante (lanchonete, marmita, porções, açaí)']])) + fld('Plano', sel('planoId', (S.planos.find((p) => p.codigo === 'casa') || {}).id || '', opPlanos())) +
       fld('Grupo', sel('grupoId', '', opGrupos())) + fld('Teste grátis (dias)', inp('testeDias', '', 'type="number" min="0" max="90" placeholder="padrão de Cobrança"')) +
       fld('Responsável', inp('responsavel', '', 'maxlength="80"')) + fld('Email (faturas e avisos)', inp('email', '', 'type="email" maxlength="120"')) +
       fld('WhatsApp que recebe os pedidos', inp('telefone', '', 'inputmode="tel" placeholder="(16) 99999-0000"')) + fld('CPF ou CNPJ', inp('documento', '', 'maxlength="20"')) +
@@ -221,8 +222,8 @@
     if (!abas.some(([a]) => a === abaEmp)) abaEmp = 'dados';
     const sd = j.saude || {};
     c.innerHTML = '<a class="link" href="#/empresas">← Empresas</a>' +
-      '<section class="card"><div class="card-topo"><div><h3>' + esc(e.nome) + ' ' + chipSit(e.situacao) + (e.legado ? ' <span class="st">empresa nº 1 (migrada)</span>' : '') + '</h3><p>' + (e.tipo === 'hamburgueria' ? 'Hamburgueria' : 'Pizzaria') + ' · ' + esc(e.plano ? 'plano ' + e.plano.nome : 'sem plano') + (e.motivo ? ' · motivo: ' + esc(e.motivo === 'pagamento' ? 'falta de pagamento' : e.motivo) : '') + '</p></div>' +
-      '<div class="linha-form"><a class="btn sm" href="' + esc(e.site) + '" target="_blank" rel="noopener">Abrir o site ↗</a><button class="btn sm" type="button" id="empEntrar">Entrar na gestão</button>' + (admin() && !e.legado && e.situacao !== 'cancelada' ? '<button class="btn sm" type="button" id="empTipo">Mudar para ' + (e.tipo === 'hamburgueria' ? 'pizzaria' : 'hamburgueria') + '</button>' : '') +
+      '<section class="card"><div class="card-topo"><div><h3>' + esc(e.nome) + ' ' + chipSit(e.situacao) + (e.legado ? ' <span class="st">empresa nº 1 (migrada)</span>' : '') + '</h3><p>' + (NOME_TIPO[e.tipo] || 'Pizzaria') + ' · ' + esc(e.plano ? 'plano ' + e.plano.nome : 'sem plano') + (e.motivo ? ' · motivo: ' + esc(e.motivo === 'pagamento' ? 'falta de pagamento' : e.motivo) : '') + '</p></div>' +
+      '<div class="linha-form"><a class="btn sm" href="' + esc(e.site) + '" target="_blank" rel="noopener">Abrir o site ↗</a><button class="btn sm" type="button" id="empEntrar">Entrar na gestão</button>' + (admin() && !e.legado && e.situacao !== 'cancelada' ? '<button class="btn sm" type="button" id="empTipo">Mudar o tipo…</button>' : '') +
       (admin() ? (e.situacao === 'ativa' ? '<button class="btn sm perigo" type="button" data-sit="suspensa">Suspender</button>' : '<button class="btn sm prim" type="button" data-sit="ativa">Reativar</button>') + (e.situacao !== 'cancelada' && !e.legado ? '<button class="btn sm perigo" type="button" data-sit="cancelada">Cancelar</button>' : '') : '') + '</div></div>' +
       '<div class="tiles">' + [['Pedidos (30 dias)', sd.erro ? '—' : sd.pedidos30], ['Último pedido', sd.ultimoPedido ? quando(sd.ultimoPedido) : '—'], ['Usuários da equipe', sd.equipe != null ? sd.equipe : '—'], ['Banco', esc(e.banco) + (sd.bancoMB != null ? ' · ' + sd.bancoMB + ' MB' : '')], ['Cardápio', sd.cardapioVersao ? 'versão ' + sd.cardapioVersao : 'do arquivo']].map(([t, v]) => '<div class="tile"><span class="tile-rot">' + t + '</span><span class="tile-val" style="font-size:17px">' + v + '</span></div>').join('') + '</div>' +
       (sd.erro ? '<div class="alerta">Banco da empresa sem resposta: ' + esc(sd.erro) + '</div>' : '') + '</section>' +
@@ -235,7 +236,11 @@
     });
     const bt = $('#empTipo');
     if (bt) bt.addEventListener('click', async () => {
-      const para = e.tipo === 'hamburgueria' ? 'pizzaria' : 'hamburgueria';
+      const outros = Object.keys(NOME_TIPO).filter((t) => t !== e.tipo);
+      const resp = prompt('Mudar ' + e.nome + ' para qual tipo?\n' + outros.map((t, i) => (i + 1) + ' = ' + NOME_TIPO[t]).join('\n'), '1');
+      if (resp === null) return;
+      const para = outros[(+resp || 0) - 1] || outros.find((t) => t === String(resp).trim().toLowerCase());
+      if (!para) { toast('Tipo inválido.'); return; }
       if (!confirm('Mudar ' + e.nome + ' para ' + para + '?\n\nO site passa a ser o de ' + para + ' e o cardápio vira o modelo de ' + para + ' (o atual fica no histórico de versões da gestão, sem poder voltar para ele). Continuam: nome, WhatsApp, contato, endereço, horários, taxas de entrega, pedido mínimo, marca, equipe, pedidos e clientes.')) return;
       bt.disabled = true; bt.textContent = 'Trocando…';
       try { await api('POST', '/api/portal/empresas/' + id + '/tipo', { tipo: para }); toast('Pronto: ' + e.nome + ' agora é ' + para + '. Ajuste o cardápio na gestão dela.'); detalheEmpresa(id); }
@@ -312,7 +317,7 @@
       const faixa = x ? +x.faixa || 0 : 0;
       const opFaixas = (ad.faixas || []).map((f, i) => [i, rotuloFaixa(ad, i) + ' · ' + precoTxt(f.preco)]);
       let corpo = '<p class="nota">' + esc(ad.descricao) + '</p>';
-      if (!serve) corpo += '<p class="nota">Não está disponível para ' + (e.tipo === 'hamburgueria' ? 'hamburguerias' : 'pizzarias') + '.</p>';
+      if (!serve) corpo += '<p class="nota">Não está disponível para ' + (PLURAL_TIPO[e.tipo] || 'pizzarias') + '.</p>';
       if (x && x.pedidoEm) corpo += '<div class="alerta">Pedido pela gestão em ' + quando(x.pedidoEm) + (x.pedidoPor ? ' por ' + esc(x.pedidoPor) : '') + (x.pedidoObs ? ': “' + esc(x.pedidoObs) + '”' : '') + '.</div>';
       if (ad.codigo === 'salao' && x && x.situacao !== 'desligado') corpo += '<div class="fld"><span>Mesas ativas × limite da faixa (' + esc(rotuloFaixa(ad, faixa)) + ')</span>' + barraUso(uso ? uso.mesas : null, r.mesas || null, 'mesas') + '</div>';
       if (x && x.situacao !== 'desligado') corpo += '<p class="nota">Preço: <b>' + precoTxt(precoAd(ad, faixa)) + '</b>' + (temFaixas ? ' (' + esc(rotuloFaixa(ad, faixa)) + ')' : '') + (x.situacao === 'teste' ? ' · grátis até o fim do teste' : '') + '.</p>';
@@ -408,7 +413,7 @@
     const c = t.cores, sel = t.id === AP.dados.tema;
     return '<button type="button" class="ap-tema' + (sel ? ' sel' : '') + '" data-tema="' + t.id + '" aria-pressed="' + sel + '" style="background:' + c.fundo + ';color:' + c.texto + '">' +
       '<span class="ap-tema-topo" style="border-color:' + (t.escuro ? '#ffffff22' : '#00000014') + '"><b style="font-family:\'' + esc(t.display) + '\',serif;color:' + c.principal + '">' + esc(AP.marca.nome || AP.emp.nome) + '</b><i style="background:' + c.destaque + '"></i></span>' +
-      '<span class="ap-tema-titulo" style="font-family:\'' + esc(t.display) + '\',serif">' + (AP.tipo === 'hamburgueria' ? 'Lanche do seu jeito.' : 'Monte do seu jeito.') + '</span>' +
+      '<span class="ap-tema-titulo" style="font-family:\'' + esc(t.display) + '\',serif">' + (AP.tipo === 'hamburgueria' ? 'Lanche do seu jeito.' : AP.tipo === 'restaurante' ? 'Comida boa, do seu jeito.' : 'Monte do seu jeito.') + '</span>' +
       '<span class="ap-tema-pe"><span class="ap-tema-btn" style="background:' + c.destaque + ';color:' + (t.escuro || c.destaque === '#FFB800' || c.destaque === '#FFD23F' || c.destaque === '#FFC531' || c.destaque === '#E8B04A' || c.destaque === '#C9A55C' ? '#111' : '#fff') + ';font-family:\'' + esc(t.corpo) + '\',sans-serif">Pedir</span><span class="ap-tema-nome" style="font-family:\'' + esc(t.corpo) + '\',sans-serif">' + esc(t.nome) + '</span></span></button>';
   }
   function campoHtml(sid, c, v) {
@@ -606,7 +611,7 @@
     // 2) catálogo: um cartão por módulo
     const linhaFaixa = (f) => '<tr data-faixa><td><input class="campo" type="number" min="0" max="9999" name="fMesas" value="' + (+f.mesas || 0) + '" style="width:110px"></td><td><input class="campo" type="number" min="0" step="0.01" name="fPreco" value="' + (+f.preco || 0) + '" style="width:130px"></td><td><button type="button" class="link perigo" data-faixa-tira>tirar</button></td></tr>';
     const card = (ad) => '<form class="card" data-ad-form="' + ad.codigo + '"><div class="card-topo"><h3>' + esc(ad.nome) + ' ' + (ad.ativo ? '<span class="st st-saiu">no catálogo</span>' : '<span class="st">fora do catálogo</span>') + '</h3><small>' + j.empresas.filter((x) => x.codigo === ad.codigo && x.ligado).length + ' empresa(s) usando</small></div>' +
-      '<p class="nota">Para ' + (ad.tipos || []).map((t) => (t === 'hamburgueria' ? 'hamburguerias' : 'pizzarias')).join(' e ') + (ad.requer ? ' · exige o ' + esc(nomeAd(ad.requer)) : '') + '.</p>' +
+      '<p class="nota">Para ' + (ad.tipos || []).map((t) => PLURAL_TIPO[t] || t).join(', ').replace(/, ([^,]*)$/, ' e $1') + (ad.requer ? ' · exige o ' + esc(nomeAd(ad.requer)) : '') + '.</p>' +
       '<div class="fld-duplo">' + fld('Nome', inp('nome', ad.nome, 'maxlength="40" required')) + fld('Dias de teste grátis', inp('testeDias', ad.testeDias, 'type="number" min="0" max="120"')) + '</div>' +
       fld('Descrição (aparece para o lojista)', '<textarea class="campo" name="descricao" maxlength="400" rows="3">' + esc(ad.descricao) + '</textarea>') +
       ((ad.faixas || []).length || ad.codigo === 'salao'
@@ -716,17 +721,17 @@
       fld('Frase do topo', inp('frase', cf.frase, 'maxlength="160" placeholder="Seu delivery com *a cara da sua casa.*"'), 'Use *assim* para destacar um trecho. Vazio = a frase padrão.') +
       '<div class="fld-duplo">' + fld('WhatsApp comercial', inp('whatsapp', cf.whatsapp, 'inputmode="tel" autocomplete="off" placeholder="' + esc(foneBR(j.whatsappPadrao)) + '"'), 'Recebe o formulário da página. Vazio = ' + esc(foneBR(j.whatsappPadrao)) + '.') + fld('Email comercial', inp('email', cf.email, 'type="email" autocomplete="off" placeholder="contato@seudominio.com.br"')) + '</div>' +
       fld('Plano recomendado', sel('destaque', cf.destaque || '', [['', 'Automático: o do meio' + (j.destaqueAgora && !cf.destaque ? ' (' + ((j.planos.find((p) => p.codigo === j.destaqueAgora) || {}).nome || '') + ')' : '')], ['-', 'Nenhum']].concat(j.planos.map((p) => [p.codigo, p.nome]))), 'Ganha o selo "Recomendado" nos preços e entra na conta da comissão.') +
-      '<div class="fld-duplo">' + fld('Pizzaria da vitrine', sel('pizzaria', cf.pizzaria || '', opc(j.opcoes.pizzaria))) + fld('Hamburgueria da vitrine', sel('hamburgueria', cf.hamburgueria || '', opc(j.opcoes.hamburgueria))) + '</div>' +
+      '<div class="fld-duplo">' + fld('Pizzaria da vitrine', sel('pizzaria', cf.pizzaria || '', opc(j.opcoes.pizzaria))) + fld('Hamburgueria da vitrine', sel('hamburgueria', cf.hamburgueria || '', opc(j.opcoes.hamburgueria))) + '</div>' + (j.opcoes.restaurante ? fld('Restaurante da vitrine', sel('restaurante', cf.restaurante || '', opc(j.opcoes.restaurante))) : '') +
       '<label class="check"><input type="checkbox" name="simulador"' + (cf.simulador ? ' checked' : '') + '> Simulador ao vivo: pedidos de demonstração chegando enquanto alguém olha</label>' +
       '<p class="erro" id="vitErro" role="alert"></p><div class="linha-form"><button class="btn prim" type="submit">Salvar</button></div></form>' +
-      '<section class="card"><h3>Vitrine agora</h3><dl class="pt-dl"><dt>Pizzaria</dt><dd>' + est('pizzaria') + '</dd><dt>Hamburgueria</dt><dd>' + est('hamburgueria') + '</dd></dl>' +
+      '<section class="card"><h3>Vitrine agora</h3><dl class="pt-dl"><dt>Pizzaria</dt><dd>' + est('pizzaria') + '</dd><dt>Hamburgueria</dt><dd>' + est('hamburgueria') + '</dd><dt>Restaurante</dt><dd>' + est('restaurante') + '</dd></dl>' +
       '<p class="nota">Use empresas criadas só para isso (Empresas → Nova empresa), sem plano pago. Tudo o que está nelas aparece para quem abre a demonstração; no site delas, o pedido e a conta de cliente ficam desligados (o cliente vê a mensagem que a loja receberia); o simulador cria pedidos de mentira e refaz o histórico de 90 dias uma vez por dia. A empresa nº 1 e empresas com pedido de verdade não podem ser vitrine.</p></section></div>';
     $('#fVit').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const f = ev.target, b = formDe(f), bt = f.querySelector('button[type="submit"]');
       bt.disabled = true; $('#vitErro').textContent = '';
       try {
-        await api('PUT', '/api/portal/vitrine', { produto: b.produto, frase: b.frase, whatsapp: b.whatsapp, email: b.email, destaque: b.destaque, pizzaria: b.pizzaria ? +b.pizzaria : null, hamburgueria: b.hamburgueria ? +b.hamburgueria : null, simulador: f.simulador.checked });
+        await api('PUT', '/api/portal/vitrine', { produto: b.produto, frase: b.frase, whatsapp: b.whatsapp, email: b.email, destaque: b.destaque, pizzaria: b.pizzaria ? +b.pizzaria : null, hamburgueria: b.hamburgueria ? +b.hamburgueria : null, restaurante: b.restaurante ? +b.restaurante : null, simulador: f.simulador.checked });
         toast('Vitrine salva.'); PAG.vitrine();
       } catch (er) { $('#vitErro').textContent = er.message; bt.disabled = false; }
     });

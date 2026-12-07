@@ -1,0 +1,1289 @@
+{
+ "tipo": "restaurante",
+ "versao": 1,
+ "config": {
+  "nome": "Seu Restaurante",
+  "whatsapp": "11999999999",
+  "telefoneFixo": "",
+  "instagram": "",
+  "endereco": "Rua Exemplo, 100 - Centro, São Paulo - SP",
+  "cepLoja": "",
+  "lojaLat": null,
+  "lojaLng": null,
+  "pedidoMinimo": 15,
+  "tempoEntrega": "30 a 45 min",
+  "tempoRetirada": "15 a 20 min",
+  "modoTeste": true,
+  "statusManual": "auto"
+ },
+ "horarios": [
+  {
+   "dia": 0,
+   "aberto": true,
+   "abre": "11:00",
+   "fecha": "16:00"
+  },
+  {
+   "dia": 1,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  },
+  {
+   "dia": 2,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  },
+  {
+   "dia": 3,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  },
+  {
+   "dia": 4,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  },
+  {
+   "dia": 5,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  },
+  {
+   "dia": 6,
+   "aberto": true,
+   "abre": "10:30",
+   "fecha": "22:00"
+  }
+ ],
+ "entrega": {
+  "faixas": [
+   {
+    "ateKm": 3,
+    "taxa": 4
+   },
+   {
+    "ateKm": 6,
+    "taxa": 7
+   },
+   {
+    "ateKm": 10,
+    "taxa": 11
+   }
+  ],
+  "bairros": [
+   {
+    "nome": "Bairro exemplo A (ajuste na gestão)",
+    "km": 2
+   },
+   {
+    "nome": "Bairro exemplo B (ajuste na gestão)",
+    "km": 5
+   },
+   {
+    "nome": "Bairro exemplo C (ajuste na gestão)",
+    "km": 9
+   }
+  ]
+ },
+ "categorias": [
+  {
+   "id": "prato-dia",
+   "nome": "Prato do dia",
+   "desc": "Cada dia um prato da casa, com arroz, feijão e salada."
+  },
+  {
+   "id": "combos",
+   "nome": "Combos",
+   "destaque": true
+  },
+  {
+   "id": "marmitas",
+   "nome": "Monte sua marmita",
+   "desc": "Escolha a proteína e os acompanhamentos."
+  },
+  {
+   "id": "executivos",
+   "nome": "Pratos executivos"
+  },
+  {
+   "id": "porcoes",
+   "nome": "Porções"
+  },
+  {
+   "id": "lanches",
+   "nome": "Lanches"
+  },
+  {
+   "id": "salgados",
+   "nome": "Salgados e pastéis"
+  },
+  {
+   "id": "acai",
+   "nome": "Açaí"
+  },
+  {
+   "id": "bebidas",
+   "nome": "Bebidas"
+  },
+  {
+   "id": "sobremesas",
+   "nome": "Sobremesas"
+  }
+ ],
+ "grupos": [
+  {
+   "id": "g-proteina",
+   "nome": "Escolha a proteína",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "frango",
+     "nome": "Frango grelhado",
+     "preco": 0
+    },
+    {
+     "id": "bife",
+     "nome": "Bife acebolado",
+     "preco": 0
+    },
+    {
+     "id": "calabresa",
+     "nome": "Calabresa acebolada",
+     "preco": 0
+    },
+    {
+     "id": "linguica",
+     "nome": "Linguiça toscana",
+     "preco": 0
+    },
+    {
+     "id": "ovo",
+     "nome": "Omelete",
+     "preco": 0
+    },
+    {
+     "id": "tilapia",
+     "nome": "Filé de tilápia",
+     "preco": 3
+    },
+    {
+     "id": "picanha",
+     "nome": "Picanha fatiada",
+     "preco": 7
+    }
+   ]
+  },
+  {
+   "id": "g-proteina2",
+   "nome": "Escolha até 2 proteínas",
+   "min": 1,
+   "max": 2,
+   "opcoes": [
+    {
+     "id": "frango",
+     "nome": "Frango grelhado",
+     "preco": 0
+    },
+    {
+     "id": "bife",
+     "nome": "Bife acebolado",
+     "preco": 0
+    },
+    {
+     "id": "calabresa",
+     "nome": "Calabresa acebolada",
+     "preco": 0
+    },
+    {
+     "id": "linguica",
+     "nome": "Linguiça toscana",
+     "preco": 0
+    },
+    {
+     "id": "ovo",
+     "nome": "Omelete",
+     "preco": 0
+    },
+    {
+     "id": "tilapia",
+     "nome": "Filé de tilápia",
+     "preco": 3
+    },
+    {
+     "id": "picanha",
+     "nome": "Picanha fatiada",
+     "preco": 7
+    }
+   ]
+  },
+  {
+   "id": "g-acomp",
+   "nome": "Acompanhamentos",
+   "min": 2,
+   "max": 4,
+   "opcoes": [
+    {
+     "id": "arroz",
+     "nome": "Arroz branco",
+     "preco": 0
+    },
+    {
+     "id": "integral",
+     "nome": "Arroz integral",
+     "preco": 0
+    },
+    {
+     "id": "feijao",
+     "nome": "Feijão carioca",
+     "preco": 0
+    },
+    {
+     "id": "feijao-preto",
+     "nome": "Feijão preto",
+     "preco": 0
+    },
+    {
+     "id": "farofa",
+     "nome": "Farofa da casa",
+     "preco": 0
+    },
+    {
+     "id": "pure",
+     "nome": "Purê de batata",
+     "preco": 0
+    },
+    {
+     "id": "macarrao",
+     "nome": "Macarrão alho e óleo",
+     "preco": 0
+    },
+    {
+     "id": "fritas",
+     "nome": "Batata frita",
+     "preco": 3
+    },
+    {
+     "id": "salada",
+     "nome": "Salada verde",
+     "preco": 0
+    },
+    {
+     "id": "vinagrete",
+     "nome": "Vinagrete",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-salada",
+   "nome": "Quer salada à parte?",
+   "min": 0,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "salada-mista",
+     "nome": "Salada mista (alface, tomate e cebola)",
+     "preco": 4
+    },
+    {
+     "id": "salada-maionese",
+     "nome": "Salada de maionese",
+     "preco": 5
+    }
+   ]
+  },
+  {
+   "id": "g-molhos",
+   "nome": "Molhos",
+   "min": 0,
+   "max": 2,
+   "opcoes": [
+    {
+     "id": "maionese",
+     "nome": "Maionese da casa",
+     "preco": 0
+    },
+    {
+     "id": "ketchup",
+     "nome": "Ketchup",
+     "preco": 0
+    },
+    {
+     "id": "barbecue",
+     "nome": "Barbecue",
+     "preco": 1
+    },
+    {
+     "id": "alho",
+     "nome": "Molho de alho",
+     "preco": 1
+    }
+   ]
+  },
+  {
+   "id": "g-adic-lanche",
+   "nome": "Adicionais",
+   "min": 0,
+   "max": 5,
+   "maxOpcao": 2,
+   "opcoes": [
+    {
+     "id": "bacon",
+     "nome": "Bacon",
+     "preco": 4
+    },
+    {
+     "id": "ovo",
+     "nome": "Ovo",
+     "preco": 2
+    },
+    {
+     "id": "queijo",
+     "nome": "Queijo extra",
+     "preco": 3
+    },
+    {
+     "id": "catupiry",
+     "nome": "Catupiry",
+     "preco": 3
+    },
+    {
+     "id": "presunto",
+     "nome": "Presunto extra",
+     "preco": 2
+    }
+   ]
+  },
+  {
+   "id": "g-pastel",
+   "nome": "Sabor do pastel",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "carne",
+     "nome": "Carne",
+     "preco": 0
+    },
+    {
+     "id": "queijo",
+     "nome": "Queijo",
+     "preco": 0
+    },
+    {
+     "id": "pizza",
+     "nome": "Pizza (queijo, presunto e tomate)",
+     "preco": 0
+    },
+    {
+     "id": "frango",
+     "nome": "Frango com catupiry",
+     "preco": 2
+    },
+    {
+     "id": "palmito",
+     "nome": "Palmito",
+     "preco": 2,
+     "esgotado": true
+    }
+   ]
+  },
+  {
+   "id": "g-salgado",
+   "nome": "Sabor",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "frango",
+     "nome": "Frango",
+     "preco": 0
+    },
+    {
+     "id": "frango-catupiry",
+     "nome": "Frango com catupiry",
+     "preco": 1
+    },
+    {
+     "id": "carne",
+     "nome": "Carne",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-acai-gratis",
+   "nome": "Complementos (até 4, sem custo)",
+   "min": 0,
+   "max": 4,
+   "opcoes": [
+    {
+     "id": "granola",
+     "nome": "Granola",
+     "preco": 0
+    },
+    {
+     "id": "banana",
+     "nome": "Banana",
+     "preco": 0
+    },
+    {
+     "id": "leite-po",
+     "nome": "Leite em pó",
+     "preco": 0
+    },
+    {
+     "id": "condensado",
+     "nome": "Leite condensado",
+     "preco": 0
+    },
+    {
+     "id": "pacoca",
+     "nome": "Paçoca",
+     "preco": 0
+    },
+    {
+     "id": "amendoim",
+     "nome": "Amendoim",
+     "preco": 0
+    },
+    {
+     "id": "mel",
+     "nome": "Mel",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-acai-pagos",
+   "nome": "Adicionais",
+   "min": 0,
+   "max": 6,
+   "maxOpcao": 2,
+   "opcoes": [
+    {
+     "id": "morango",
+     "nome": "Morango",
+     "preco": 3
+    },
+    {
+     "id": "kiwi",
+     "nome": "Kiwi",
+     "preco": 3.5
+    },
+    {
+     "id": "nutella",
+     "nome": "Nutella",
+     "preco": 5
+    },
+    {
+     "id": "ninho",
+     "nome": "Creme de Ninho",
+     "preco": 3
+    },
+    {
+     "id": "bis",
+     "nome": "Bis picado",
+     "preco": 3
+    }
+   ]
+  },
+  {
+   "id": "g-suco-sabor",
+   "nome": "Sabor do suco",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "laranja",
+     "nome": "Laranja",
+     "preco": 0
+    },
+    {
+     "id": "limao",
+     "nome": "Limão",
+     "preco": 0
+    },
+    {
+     "id": "maracuja",
+     "nome": "Maracujá",
+     "preco": 0
+    },
+    {
+     "id": "abacaxi",
+     "nome": "Abacaxi com hortelã",
+     "preco": 0
+    },
+    {
+     "id": "acerola",
+     "nome": "Acerola",
+     "preco": 0
+    },
+    {
+     "id": "morango",
+     "nome": "Morango",
+     "preco": 2
+    }
+   ]
+  },
+  {
+   "id": "g-acucar",
+   "nome": "Como prefere?",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "com",
+     "nome": "Com açúcar",
+     "preco": 0
+    },
+    {
+     "id": "sem",
+     "nome": "Sem açúcar",
+     "preco": 0
+    },
+    {
+     "id": "adocante",
+     "nome": "Com adoçante",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-refri",
+   "nome": "Qual refrigerante?",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "coca",
+     "nome": "Coca-Cola",
+     "preco": 0
+    },
+    {
+     "id": "coca-zero",
+     "nome": "Coca-Cola Zero",
+     "preco": 0
+    },
+    {
+     "id": "guarana",
+     "nome": "Guaraná Antarctica",
+     "preco": 0
+    },
+    {
+     "id": "fanta",
+     "nome": "Fanta Laranja",
+     "preco": 0
+    },
+    {
+     "id": "sprite",
+     "nome": "Sprite",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-bebida-combo",
+   "nome": "Bebida do combo",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "refri",
+     "nome": "Refrigerante lata",
+     "preco": 0
+    },
+    {
+     "id": "suco",
+     "nome": "Suco natural 300 ml",
+     "preco": 2
+    },
+    {
+     "id": "agua",
+     "nome": "Água sem gás",
+     "preco": 0
+    }
+   ]
+  },
+  {
+   "id": "g-sobremesa-combo",
+   "nome": "Sobremesa do combo",
+   "min": 1,
+   "max": 1,
+   "opcoes": [
+    {
+     "id": "pudim",
+     "nome": "Pudim",
+     "preco": 0
+    },
+    {
+     "id": "mousse",
+     "nome": "Mousse de maracujá",
+     "preco": 0
+    },
+    {
+     "id": "brigadeiro",
+     "nome": "Brigadeiro de colher",
+     "preco": 0
+    }
+   ]
+  }
+ ],
+ "produtos": [
+  {
+   "id": "dia-bife",
+   "nome": "Bife acebolado",
+   "cat": "prato-dia",
+   "desc": "Bife de alcatra acebolado, arroz, feijão, fritas e salada.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    1
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "dia-frango-molho",
+   "nome": "Frango ao molho",
+   "cat": "prato-dia",
+   "desc": "Sobrecoxa ao molho de tomate, arroz, feijão, purê e salada.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    2
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "dia-feijoada",
+   "nome": "Feijoada completa",
+   "cat": "prato-dia",
+   "desc": "Feijoada com arroz, couve, farofa, torresmo e laranja.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    3,
+    6
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "dia-strogonoff",
+   "nome": "Strogonoff de frango",
+   "cat": "prato-dia",
+   "desc": "Strogonoff cremoso, arroz branco, batata palha e salada.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    4
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "dia-peixe",
+   "nome": "Peixe frito",
+   "cat": "prato-dia",
+   "desc": "Filé de tilápia empanado, arroz, feijão, purê e vinagrete.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    5
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "dia-lasanha",
+   "nome": "Lasanha à bolonhesa",
+   "cat": "prato-dia",
+   "desc": "Lasanha de carne com molho de tomate e queijo gratinado, com salada.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 19.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 24.9
+    }
+   ],
+   "grupos": [
+    "g-salada"
+   ],
+   "dias": [
+    0
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "combo-almoco",
+   "nome": "Combo almoço",
+   "cat": "combos",
+   "desc": "Marmita P com uma proteína e até quatro acompanhamentos, bebida e sobremesa. Preço fechado.",
+   "preco": 32.9,
+   "grupos": [
+    "g-proteina",
+    "g-acomp",
+    "g-bebida-combo",
+    "g-sobremesa-combo"
+   ],
+   "novo": true,
+   "ilustra": "marmita"
+  },
+  {
+   "id": "combo-lanche",
+   "nome": "Combo lanche",
+   "cat": "combos",
+   "desc": "X-salada, porção pequena de fritas e refrigerante lata.",
+   "preco": 29.9,
+   "grupos": [
+    "g-adic-lanche",
+    "g-refri"
+   ],
+   "ilustra": "lanche"
+  },
+  {
+   "id": "combo-familia",
+   "nome": "Marmitas para a família",
+   "cat": "combos",
+   "desc": "Quatro marmitas G iguais: escolha até duas proteínas e os acompanhamentos.",
+   "preco": 89.9,
+   "grupos": [
+    "g-proteina2",
+    "g-acomp"
+   ],
+   "ilustra": "marmita"
+  },
+  {
+   "id": "marmita",
+   "nome": "Marmitex monte seu prato",
+   "cat": "marmitas",
+   "desc": "Escolha uma proteína e de dois a quatro acompanhamentos.",
+   "preco": 18.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Marmita P",
+     "preco": 18.9
+    },
+    {
+     "id": "g",
+     "nome": "Marmita G",
+     "preco": 23.9
+    }
+   ],
+   "grupos": [
+    "g-proteina",
+    "g-acomp",
+    "g-salada"
+   ],
+   "novo": true,
+   "ilustra": "marmita"
+  },
+  {
+   "id": "marmita-dupla",
+   "nome": "Marmitex dupla proteína",
+   "cat": "marmitas",
+   "desc": "Para quem tem fome: até duas proteínas e os acompanhamentos que quiser.",
+   "preco": 26.9,
+   "grupos": [
+    "g-proteina2",
+    "g-acomp"
+   ],
+   "ilustra": "marmita"
+  },
+  {
+   "id": "marmita-fit",
+   "nome": "Marmita fit",
+   "cat": "marmitas",
+   "desc": "Frango grelhado, arroz integral, legumes no vapor e salada.",
+   "preco": 22.9,
+   "ilustra": "salada"
+  },
+  {
+   "id": "parmegiana",
+   "nome": "Parmegiana de frango",
+   "cat": "executivos",
+   "desc": "Filé empanado com molho e queijo gratinado, arroz e fritas.",
+   "preco": 34.9,
+   "variacoes": [
+    {
+     "id": "individual",
+     "nome": "Individual",
+     "preco": 34.9
+    },
+    {
+     "id": "dois",
+     "nome": "Para dois",
+     "preco": 59.9
+    }
+   ],
+   "ilustra": "prato"
+  },
+  {
+   "id": "tilapia",
+   "nome": "Tilápia grelhada",
+   "cat": "executivos",
+   "desc": "Filé de tilápia grelhado, arroz com brócolis e legumes.",
+   "preco": 36.9,
+   "ilustra": "prato"
+  },
+  {
+   "id": "strogonoff-carne",
+   "nome": "Strogonoff de carne",
+   "cat": "executivos",
+   "desc": "Tiras de alcatra no creme, arroz branco e batata palha.",
+   "preco": 38.9,
+   "ilustra": "prato"
+  },
+  {
+   "id": "caldo-feijao",
+   "nome": "Caldo de feijão",
+   "cat": "executivos",
+   "desc": "Com bacon, calabresa e cheiro-verde. 500 ml.",
+   "preco": 16.9,
+   "ilustra": "caldo"
+  },
+  {
+   "id": "batata",
+   "nome": "Batata frita",
+   "cat": "porcoes",
+   "desc": "Sequinha e crocante.",
+   "preco": 19.9,
+   "variacoes": [
+    {
+     "id": "p",
+     "nome": "Pequena (300 g)",
+     "preco": 19.9
+    },
+    {
+     "id": "m",
+     "nome": "Média (500 g)",
+     "preco": 29.9
+    },
+    {
+     "id": "g",
+     "nome": "Grande (800 g)",
+     "preco": 39.9
+    }
+   ],
+   "grupos": [
+    "g-molhos"
+   ],
+   "ilustra": "porcao"
+  },
+  {
+   "id": "mandioca",
+   "nome": "Mandioca frita",
+   "cat": "porcoes",
+   "desc": "Porção de 500 g com manteiga de garrafa.",
+   "preco": 27.9,
+   "grupos": [
+    "g-molhos"
+   ],
+   "ilustra": "porcao"
+  },
+  {
+   "id": "isca-frango",
+   "nome": "Isca de frango",
+   "cat": "porcoes",
+   "desc": "Tiras de frango empanadas, 500 g.",
+   "preco": 36.9,
+   "grupos": [
+    "g-molhos"
+   ],
+   "ilustra": "porcao"
+  },
+  {
+   "id": "calabresa",
+   "nome": "Calabresa acebolada",
+   "cat": "porcoes",
+   "desc": "Com pão francês fatiado.",
+   "preco": 32.9,
+   "ilustra": "porcao",
+   "esgotado": true
+  },
+  {
+   "id": "misto",
+   "nome": "Misto quente",
+   "cat": "lanches",
+   "desc": "Pão de forma na chapa, presunto e queijo.",
+   "preco": 11.9,
+   "grupos": [
+    "g-adic-lanche"
+   ],
+   "ilustra": "lanche"
+  },
+  {
+   "id": "x-salada",
+   "nome": "X-salada",
+   "cat": "lanches",
+   "desc": "Hambúrguer, queijo, alface, tomate e maionese no pão de hambúrguer.",
+   "preco": 19.9,
+   "grupos": [
+    "g-adic-lanche"
+   ],
+   "ilustra": "lanche"
+  },
+  {
+   "id": "bauru",
+   "nome": "Bauru",
+   "cat": "lanches",
+   "desc": "Pão francês, rosbife, queijo derretido, tomate e picles.",
+   "preco": 22.9,
+   "grupos": [
+    "g-adic-lanche"
+   ],
+   "ilustra": "lanche"
+  },
+  {
+   "id": "coxinha",
+   "nome": "Coxinha",
+   "cat": "salgados",
+   "desc": "Massa de batata, frita na hora.",
+   "preco": 7.5,
+   "grupos": [
+    "g-salgado"
+   ],
+   "ilustra": "salgado"
+  },
+  {
+   "id": "pastel",
+   "nome": "Pastel",
+   "cat": "salgados",
+   "desc": "Pastel de feira, massa fina e crocante.",
+   "preco": 9.9,
+   "grupos": [
+    "g-pastel"
+   ],
+   "ilustra": "pastel"
+  },
+  {
+   "id": "esfiha",
+   "nome": "Esfiha de carne",
+   "cat": "salgados",
+   "desc": "Esfiha aberta, carne temperada com limão.",
+   "preco": 6.9,
+   "ilustra": "salgado"
+  },
+  {
+   "id": "pao-queijo",
+   "nome": "Pão de queijo (6 un.)",
+   "cat": "salgados",
+   "preco": 9.5,
+   "ilustra": "salgado"
+  },
+  {
+   "id": "acai-copo",
+   "nome": "Açaí no copo",
+   "cat": "acai",
+   "desc": "Açaí cremoso batido na hora. Até 4 complementos sem custo.",
+   "preco": 16.9,
+   "variacoes": [
+    {
+     "id": "300",
+     "nome": "300 ml",
+     "preco": 16.9
+    },
+    {
+     "id": "500",
+     "nome": "500 ml",
+     "preco": 22.9
+    },
+    {
+     "id": "700",
+     "nome": "700 ml",
+     "preco": 28.9
+    }
+   ],
+   "grupos": [
+    "g-acai-gratis",
+    "g-acai-pagos"
+   ],
+   "novo": true,
+   "ilustra": "acai"
+  },
+  {
+   "id": "acai-tigela",
+   "nome": "Tigela de açaí",
+   "cat": "acai",
+   "desc": "500 ml de açaí com granola, banana e mel.",
+   "preco": 24.9,
+   "grupos": [
+    "g-acai-pagos"
+   ],
+   "ilustra": "acai"
+  },
+  {
+   "id": "suco",
+   "nome": "Suco natural",
+   "cat": "bebidas",
+   "desc": "Feito na hora com a fruta.",
+   "preco": 8.9,
+   "variacoes": [
+    {
+     "id": "300",
+     "nome": "300 ml",
+     "preco": 8.9
+    },
+    {
+     "id": "500",
+     "nome": "500 ml",
+     "preco": 12.9
+    }
+   ],
+   "grupos": [
+    "g-suco-sabor",
+    "g-acucar"
+   ],
+   "sugestao": true,
+   "ilustra": "suco",
+   "setor": "bar"
+  },
+  {
+   "id": "refri-lata",
+   "nome": "Refrigerante lata",
+   "cat": "bebidas",
+   "desc": "350 ml.",
+   "preco": 6.5,
+   "grupos": [
+    "g-refri"
+   ],
+   "sugestao": true,
+   "ilustra": "refri",
+   "setor": "bar"
+  },
+  {
+   "id": "refri-2l",
+   "nome": "Refrigerante 2 litros",
+   "cat": "bebidas",
+   "preco": 14.9,
+   "grupos": [
+    "g-refri"
+   ],
+   "ilustra": "refri",
+   "setor": "bar"
+  },
+  {
+   "id": "agua",
+   "nome": "Água mineral",
+   "cat": "bebidas",
+   "desc": "500 ml.",
+   "preco": 4,
+   "variacoes": [
+    {
+     "id": "sem",
+     "nome": "Sem gás",
+     "preco": 4
+    },
+    {
+     "id": "com",
+     "nome": "Com gás",
+     "preco": 4.5
+    }
+   ],
+   "sugestao": true,
+   "ilustra": "agua",
+   "setor": "bar"
+  },
+  {
+   "id": "cafe",
+   "nome": "Café coado",
+   "cat": "bebidas",
+   "preco": 4.5,
+   "ilustra": "cafe",
+   "setor": "bar"
+  },
+  {
+   "id": "pudim",
+   "nome": "Pudim de leite",
+   "cat": "sobremesas",
+   "desc": "Fatia generosa com calda de caramelo.",
+   "preco": 9.9,
+   "sugestao": true,
+   "ilustra": "sobremesa"
+  },
+  {
+   "id": "mousse",
+   "nome": "Mousse de maracujá",
+   "cat": "sobremesas",
+   "preco": 8.9,
+   "sugestao": true,
+   "ilustra": "sobremesa"
+  },
+  {
+   "id": "brigadeiro",
+   "nome": "Brigadeiro de colher",
+   "cat": "sobremesas",
+   "preco": 7.9,
+   "ilustra": "sobremesa"
+  }
+ ],
+ "promocoes": [
+  {
+   "id": "promo-bemvindo",
+   "nome": "Cupom BEMVINDO",
+   "descricao": "10% de desconto em pedidos a partir de R$ 40 com o cupom BEMVINDO.",
+   "ativa": true,
+   "quando": {
+    "dias": [],
+    "horaIni": "",
+    "horaFim": "",
+    "dataIni": "",
+    "dataFim": "",
+    "canal": "todos",
+    "cupom": "BEMVINDO"
+   },
+   "condicao": {
+    "tipo": "valor",
+    "valorMin": 40
+   },
+   "recompensa": {
+    "valor": 10,
+    "itemId": "",
+    "tipo": "desconto_pct"
+   },
+   "regras": {
+    "acumula": false,
+    "prioridade": 1,
+    "maxPorPedido": 1
+   }
+  },
+  {
+   "id": "promo-frete",
+   "nome": "Frete grátis acima de R$ 80",
+   "descricao": "Pedidos a partir de R$ 80 não pagam entrega.",
+   "ativa": true,
+   "quando": {
+    "dias": [],
+    "horaIni": "",
+    "horaFim": "",
+    "dataIni": "",
+    "dataFim": "",
+    "canal": "entrega",
+    "cupom": ""
+   },
+   "condicao": {
+    "tipo": "valor",
+    "valorMin": 80
+   },
+   "recompensa": {
+    "valor": 0,
+    "itemId": "",
+    "tipo": "frete_gratis"
+   },
+   "regras": {
+    "acumula": true,
+    "prioridade": 2,
+    "maxPorPedido": 1
+   }
+  },
+  {
+   "id": "promo-pudim",
+   "nome": "Pudim de brinde acima de R$ 120",
+   "descricao": "Pedidos a partir de R$ 120 ganham um pudim.",
+   "ativa": false,
+   "quando": {
+    "dias": [],
+    "horaIni": "",
+    "horaFim": "",
+    "dataIni": "",
+    "dataFim": "",
+    "canal": "todos",
+    "cupom": ""
+   },
+   "condicao": {
+    "tipo": "valor",
+    "valorMin": 120
+   },
+   "recompensa": {
+    "valor": 0,
+    "itemId": "pudim",
+    "tipo": "brinde"
+   },
+   "regras": {
+    "acumula": true,
+    "prioridade": 3,
+    "maxPorPedido": 1
+   }
+  }
+ ]
+}

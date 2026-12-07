@@ -313,7 +313,7 @@ function badgeNovos(pulou) {
 /* ======================= pedidos: ações comuns ======================= */
 // pedido de mesa (módulo Salão): preparo → forno → pronto para servir → servido; nunca "saiu para entrega"
 const PROXIMO = (p) => ({ novo: 'preparo', preparo: 'forno', forno: p.modo === 'entrega' ? 'saiu' : 'pronto', saiu: 'concluido', pronto: 'concluido' }[p.status] || null);
-const rotuloAcao = (p, st) => (p.modo === 'mesa' ? { preparo: 'Confirmar', forno: ehLanches() ? 'Pôr na chapa' : 'Pôr no forno', pronto: 'Pronto p/ servir', concluido: 'Servido' } : { preparo: 'Confirmar', forno: 'Pôr no forno', saiu: 'Saiu p/ entrega', pronto: 'Pronto p/ retirar', concluido: p.modo === 'entrega' ? 'Entregue' : 'Retirado' })[st] || NOME_STATUS[st];
+const rotuloAcao = (p, st) => (p.modo === 'mesa' ? { preparo: 'Confirmar', forno: ehRestaurante() ? 'Finalizar' : ehLanches() ? 'Pôr na chapa' : 'Pôr no forno', pronto: 'Pronto p/ servir', concluido: 'Servido' } : { preparo: 'Confirmar', forno: 'Pôr no forno', saiu: 'Saiu p/ entrega', pronto: 'Pronto p/ retirar', concluido: p.modo === 'entrega' ? 'Entregue' : 'Retirado' })[st] || NOME_STATUS[st];
 const nomeStatus = (p, st) => { st = st || p.status; return p.modo === 'mesa' && st === 'pronto' ? 'Pronto p/ servir' : p.modo === 'mesa' && st === 'concluido' ? 'Servido' : NOME_STATUS[st] || st; };
 // a cobrança do rodízio (linha da conta, já concluída) não é pedido da cozinha; a bebida (setor bar) não vai para a TV
 const naCozinha = (p) => !p.cobrancaRodizio && !emEspera(p); // agendado antes da hora fica na faixa "Agendados" (extras.js)
@@ -343,7 +343,7 @@ function mensagemStatus(p, st) {
   return ({
     novo: 'Oi, ' + nome + '! Recebemos seu pedido ' + p.codigo + ' 🍕 Já já confirmamos por aqui.',
     preparo: 'Oi, ' + nome + '! Seu pedido ' + p.codigo + ' foi confirmado e já está sendo preparado 🍕' + prev + '\nAcompanhe: ' + link,
-    forno: nome + ', seu pedido ' + p.codigo + ' está no forno! 🔥' + prev + '\nAcompanhe: ' + link,
+    forno: nome + ', seu pedido ' + p.codigo + (ehRestaurante() ? ' está quase pronto! 🍽️' : ' está no forno! 🔥') + prev + '\nAcompanhe: ' + link,
     saiu: nome + ', seu pedido ' + p.codigo + ' saiu para entrega! 🛵' + (p.entregador ? ' Quem leva é o ' + p.entregador + '.' : '') + prev + '\nAcompanhe: ' + link,
     pronto: nome + ', seu pedido ' + p.codigo + ' está pronto para retirada 🍕\nEstamos em ' + ((D.config || {}).endereco || 'nosso balcão') + '.',
     concluido: 'Obrigado pela preferência, ' + nome + '! Bom apetite 🍕\nSe puder, conta pra gente o que achou: ' + link,
@@ -465,7 +465,7 @@ const COLUNAS = [
 // coluna vazia: desenho pequeno e o que vai aparecer ali
 const VAZIO_COL = {
   novos: () => vazio({ arte: 'pedidos', compacto: true, titulo: 'Nenhum pedido novo', texto: 'Quando chegar, toca o sino e o cartão cai aqui.', acoes: '<a class="btn sm" href="/" target="_blank" rel="noopener">Ver o site ↗</a>' }),
-  cozinha: () => vazio({ arte: 'cozinha', compacto: true, titulo: ehLanches() ? 'Chapa livre' : 'Forno livre', texto: 'Os pedidos confirmados vêm para cá.', acoes: '<a class="btn sm" href="#/tv">' + icone('tv') + 'Modo TV da cozinha</a>' }),
+  cozinha: () => vazio({ arte: 'cozinha', compacto: true, titulo: ehRestaurante() ? 'Cozinha livre' : ehLanches() ? 'Chapa livre' : 'Forno livre', texto: 'Os pedidos confirmados vêm para cá.', acoes: '<a class="btn sm" href="#/tv">' + icone('tv') + 'Modo TV da cozinha</a>' }),
   rua: () => vazio({ arte: 'moto', compacto: true, titulo: 'Ninguém na rua', texto: 'Saiu para entrega ou pronto no balcão.', acoes: '<a class="btn sm" href="#/entregadores">' + icone('moto') + 'Entregadores</a>' }),
   feitos: () => vazio({ arte: 'feito', compacto: true, titulo: 'Nada concluído ainda', texto: 'Os entregues e retirados de hoje ficam aqui.', acoes: '<a class="btn sm" href="#/fechamento">' + icone('fechamento') + 'Fechamento do dia</a>' })
 };
@@ -522,7 +522,7 @@ function htmlCartaoMesa(p) {
   return '<article class="k-cartao k-mesa st-' + p.status + atraso + (p.setor === 'bar' ? ' k-bar' : '') + '" data-id="' + p.id + '">' +
     '<header><button type="button" class="k-cod" data-acao="abrir-pedido" data-id="' + p.id + '">' + esc(p.codigo) + '</button><span class="tag mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</span>' +
     (p.setor === 'bar' ? '<span class="tag bar">bar</span>' : '') + (p.rodizio ? '<span class="tag rod">rodízio</span>' : '') + (p.mesa && p.mesa.primeiro ? '<span class="tag primeiro" title="A conta foi aberta pelo cliente agora: confira se a mesa está ocupada">1º pedido da mesa</span>' : '') +
-    (p.status === 'forno' ? '<span class="tag forno">' + (ehLanches() ? 'na chapa' : 'no forno') + '</span>' : '') + '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
+    (p.status === 'forno' ? '<span class="tag forno">' + (ehRestaurante() ? 'finalizando' : ehLanches() ? 'na chapa' : 'no forno') + '</span>' : '') + '<time class="k-hora">' + hhmm(p.criadoEm) + (aberto ? ' · ' + tempoRel(min) : '') + '</time></header>' +
     '<div class="k-cli"><b>' + esc(p.apelido ? p.apelido : 'Mesa ' + (p.mesa ? p.mesa.numero : '')) + '</b><span class="chip-modo">' + icone('mesa') + esc(NOME_CANAL[p.canal] || 'Mesa') + '</span></div><p class="k-itens">' + esc(resumoItens(p)) + '</p>' + (p.obs ? '<p class="obs">Obs.: ' + esc(p.obs) + '</p>' : '') +
     '<footer><b>' + (p.rodizio ? 'rodízio' : brl(p.total)) + '</b><span>na conta da mesa</span></footer>' +
     (aberto && prox ? '<div class="k-acoes"><button type="button" class="btn prim sm" data-acao="avancar" data-id="' + p.id + '" data-para="' + prox + '">' + esc(rotuloAcao(p, prox)) + '</button></div>' : '') + '</article>';
@@ -627,7 +627,7 @@ TITULOS.tv = 'Modo TV';
 const TV = { relogio: null, trava: null, quieto: null, teclas: null };
 const COLS_TV = [
   { id: 'novos', titulo: 'Novos', status: ['novo'], vazio: ['pedidos', 'Nenhum pedido novo', 'O sino toca quando chegar.'] },
-  { id: 'cozinha', titulo: 'Na cozinha', status: ['preparo', 'forno'], vazio: ['cozinha', ehLanches() ? 'Chapa livre' : 'Forno livre', 'Nada em preparo agora.'] },
+  { id: 'cozinha', titulo: 'Na cozinha', status: ['preparo', 'forno'], vazio: ['cozinha', ehRestaurante() ? 'Cozinha livre' : ehLanches() ? 'Chapa livre' : 'Forno livre', 'Nada em preparo agora.'] },
   { id: 'rua', titulo: 'Saiu ou pronto', status: ['saiu', 'pronto'], vazio: ['moto', 'Ninguém na rua', 'Nada esperando no balcão.'] }
 ];
 const tomTempo = (m) => (m >= 50 ? 't-atraso' : m >= 35 ? 't-atencao' : m >= 20 ? 't-meio' : 't-ok');
@@ -687,7 +687,7 @@ function htmlCartaoTV(p) {
   const itens = (p.itens || []).slice(0, 5).map((i) => '<li><b>' + i.qtd + 'x</b> ' + esc(nomeItem(i)) + (i.detalhe ? '<small>' + esc(i.detalhe) + '</small>' : '') + (i.obs ? '<small class="tv-obs-i">' + esc(i.obs) + '</small>' : '') + '</li>').join('') + ((p.itens || []).length > 5 ? '<li class="tv-mais">+ ' + ((p.itens || []).length - 5) + ' itens</li>' : '');
   return '<article class="tv-card tvs-' + p.status + ' ' + tomTempo(min) + '" data-id="' + p.id + '">' +
     '<div class="tv-card-topo"><b class="tv-cod">' + esc(p.codigo) + '</b>' + tagAgenda(p) + '<span class="tv-tempo" title="desde o pedido, às ' + hhmm(p.criadoEm) + '"><b>' + min + '</b> min</span></div>' +
-    '<p class="tv-cli">' + (p.modo === 'mesa' ? '<b class="tv-mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</b>' + (p.apelido ? ' <span>' + esc(p.apelido) + '</span>' : '') + (p.mesa && p.mesa.primeiro ? ' <span class="tv-primeiro">1º pedido</span>' : '') : esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>') + (p.status === 'forno' ? '<em class="tv-st">' + (ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">' + (p.modo === 'mesa' ? 'servir' : 'pronto') + '</em>' : '') + '</p>' +
+    '<p class="tv-cli">' + (p.modo === 'mesa' ? '<b class="tv-mesa">Mesa ' + esc(p.mesa ? p.mesa.numero : '?') + '</b>' + (p.apelido ? ' <span>' + esc(p.apelido) + '</span>' : '') + (p.mesa && p.mesa.primeiro ? ' <span class="tv-primeiro">1º pedido</span>' : '') : esc(primeiroNome(p.cliente.nome)) + ' <span>' + (p.modo === 'entrega' ? icone('moto') + (p.endereco && p.endereco.bairro ? esc(p.endereco.bairro) : 'Entrega') : icone('loja') + 'Retirada') + '</span>') + (p.status === 'forno' ? '<em class="tv-st">' + (ehRestaurante() ? 'finalizando' : ehLanches() ? 'na chapa' : 'no forno') + '</em>' : p.status === 'pronto' ? '<em class="tv-st">' + (p.modo === 'mesa' ? 'servir' : 'pronto') + '</em>' : '') + '</p>' +
     '<ul class="tv-itens">' + itens + '</ul>' + (p.obs ? '<p class="tv-obs">' + esc(p.obs) + '</p>' : '') + '</article>';
 }
 function desenhaTV(soTempo) {
@@ -896,13 +896,14 @@ const assinaHorarios = (hs) => (hs || []).slice().sort((a, b) => a.dia - b.dia).
 // horários dos cardápios modelo (build.js: data.json para pizzaria, lanches/modelo.json para hamburgueria)
 const HORARIOS_MODELO = {
   pizzaria: '0:1:18:00-23:00|1:0:18:00-23:20|2:1:18:00-23:20|3:1:18:00-23:20|4:0:18:00-23:20|5:1:18:00-23:20|6:0:18:00-23:20',
-  hamburgueria: '0:1:18:00-23:30|1:0:18:00-23:00|2:1:18:00-23:00|3:1:18:00-23:00|4:1:18:00-23:00|5:1:18:00-00:30|6:1:18:00-00:30'
+  hamburgueria: '0:1:18:00-23:30|1:0:18:00-23:00|2:1:18:00-23:00|3:1:18:00-23:00|4:1:18:00-23:00|5:1:18:00-00:30|6:1:18:00-00:30',
+  restaurante: '0:1:11:00-16:00|1:1:10:30-22:00|2:1:10:30-22:00|3:1:10:30-22:00|4:1:10:30-22:00|5:1:10:30-22:00|6:1:10:30-22:00'
 };
 const LISTA_PASSOS = () => [
   { id: 'logo', titulo: 'Envie o logo', texto: 'Vai no topo do site, no login e no app do entregador.', href: '#/configuracoes/marca', feito: (d) => !!(d.marca && d.marca.marca && (d.marca.marca.logoH || d.marca.marca.logoQ)) },
   { id: 'zap', titulo: 'Ponha o WhatsApp da loja', texto: 'É para ele que o site manda cada pedido.', href: '#/configuracoes/loja', feito: (d) => { const w = String((d.loja && d.loja.efetivo.whatsapp) || '').replace(/\D/g, ''); return w.length >= 10 && w !== '11999999999'; } },
-  { id: 'horarios', titulo: 'Revise os horários', texto: 'Fora do horário o site mostra "fechado" e não envia pedido.', href: '#/cardapio/horarios', feito: (d) => pref.get('passo-horarios', false) || !!(d.pub && assinaHorarios(d.pub.horarios) !== HORARIOS_MODELO[ehLanches() ? 'hamburgueria' : 'pizzaria']) },
-  { id: 'cardapio', titulo: 'Revise e publique o cardápio', texto: ehLanches() ? 'Lanches, combos, adicionais e preços: o site muda na hora.' : 'Sabores, bordas, bebidas e preços: o site muda na hora.', href: '#/cardapio', feito: (d) => !!(d.versoes && d.versoes.some((v) => v.versao > 1 && v.por !== 'Sistema')) },
+  { id: 'horarios', titulo: 'Revise os horários', texto: 'Fora do horário o site mostra "fechado" e não envia pedido.', href: '#/cardapio/horarios', feito: (d) => pref.get('passo-horarios', false) || !!(d.pub && assinaHorarios(d.pub.horarios) !== HORARIOS_MODELO[ehRestaurante() ? 'restaurante' : ehLanches() ? 'hamburgueria' : 'pizzaria']) },
+  { id: 'cardapio', titulo: 'Revise e publique o cardápio', texto: ehRestaurante() ? 'Produtos, tamanhos, opções e preços: o site muda na hora.' : ehLanches() ? 'Lanches, combos, adicionais e preços: o site muda na hora.' : 'Sabores, bordas, bebidas e preços: o site muda na hora.', href: '#/cardapio', feito: (d) => !!(d.versoes && d.versoes.some((v) => v.versao > 1 && v.por !== 'Sistema')) },
   { id: 'entrega', titulo: 'Endereço da loja e área de entrega', texto: 'Daqui sai a distância e a taxa de cada entrega.', href: '#/cardapio/entrega', feito: (d) => { const c = (d.pub && d.pub.config) || {}; return !!String(c.endereco || '').trim() && !/rua exemplo/i.test(c.endereco) && ((d.pub.entrega || {}).faixas || []).length > 0; } },
   { id: 'pedido', titulo: 'Faça um pedido de teste', texto: 'Peça pelo site como um cliente e veja o cartão cair no quadro.', href: '/', externo: true, feito: (d) => d.temPedido },
   { id: 'producao', titulo: 'Saia do modo teste', texto: 'No modo teste o site aceita pedidos a qualquer hora. Desligue antes de divulgar.', href: '#/configuracoes/loja', feito: (d) => !!(d.loja && d.loja.efetivo.modoTeste === false) }

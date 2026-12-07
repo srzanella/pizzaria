@@ -37,7 +37,7 @@ const crypto = require('crypto');
 const { gerarDemo } = require('./demo.js');
 
 const MODOS_FOTO = ['detalhe', 'cartao', 'desligado'];
-const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, simulador: true, destaque: '' };
+const PADRAO = { produto: '', frase: '', whatsapp: '', email: '', pizzaria: null, hamburgueria: null, restaurante: null, simulador: true, destaque: '' };
 const ZAP_PADRAO = '17992301855'; // WhatsApp comercial informado em 04/12/2026; o portal → Vitrine troca
 const SITUACOES = ['novo', 'conversando', 'cliente', 'descartado']; // interessados: em que pé está a conversa
 const TIPOS_LOJA = ['pizzaria', 'hamburgueria', 'as duas'];
@@ -126,7 +126,7 @@ function pedidosDeLanche(d) {
 // a vitrine fica sempre aberta: o histórico e os pedidos do simulador saem de um cardápio aberto todo dia
 const todoDiaAberto = (d) => Object.assign({}, d, { horarios: [0, 1, 2, 3, 4, 5, 6].map((dia) => ({ dia, aberto: true, abre: '18:00', fecha: '23:30' })) });
 // a lista serve para o tipo de cozinha? (o gerador de demonstração pode ainda não saber fazer lanche)
-const listaServe = (lista, tipo) => Array.isArray(lista) && lista.length > 0 && lista.some((p) => (p.itens || []).some((i) => (tipo === 'hamburgueria' ? i.tipo === 'lanche' || i.tipo === 'combo' : i.tipo === 'pizza')));
+const listaServe = (lista, tipo) => Array.isArray(lista) && lista.length > 0 && lista.some((p) => (p.itens || []).some((i) => (tipo === 'hamburgueria' ? i.tipo === 'lanche' || i.tipo === 'combo' : tipo === 'restaurante' ? i.tipo === 'produto' : i.tipo === 'pizza')));
 
 module.exports = function criaVitrine(V) {
   // V: { pool, um, todos, erro, json, lerCorpo, cookies, ipDe, seguro, limite, paginaSimples, saas, temas, obtemLoja,
@@ -162,8 +162,7 @@ module.exports = function criaVitrine(V) {
   }
   const ehVitrine = (e) => {
     if (!e) return false;
-    const a = vitrineDe('pizzaria'), b = vitrineDe('hamburgueria');
-    return (!!a && a.id === e.id) || (!!b && b.id === e.id);
+    return ['pizzaria', 'hamburgueria', 'restaurante'].some((t) => { const v = vitrineDe(t); return !!v && v.id === e.id; });
   };
 
   /* ======================= quem está olhando (o simulador só cria pedido com alguém vendo) ======================= */
@@ -595,7 +594,7 @@ module.exports = function criaVitrine(V) {
   let simulando = false;
   async function simula() {
     if (simulando || !cfg.simulador) return;
-    const alvos = [vitrineDe('pizzaria'), vitrineDe('hamburgueria')].filter(Boolean);
+    const alvos = [vitrineDe('pizzaria'), vitrineDe('hamburgueria'), vitrineDe('restaurante')].filter(Boolean);
     if (!alvos.length) return;
     simulando = true;
     let c = null, travou = false;
@@ -620,7 +619,7 @@ module.exports = function criaVitrine(V) {
     const cat = V.temas.catalogo(), dq = codigoDestaque();
     return {
       nome: nomeProduto(), neutro: NEUTRO, frase: cfg.frase || '', whatsapp: zap(cfg.whatsapp) || zap(ZAP_PADRAO), email: cfg.email || '', teste: testeDias,
-      vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')) },
+      vitrine: { pizzaria: empresaPublica(vitrineDe('pizzaria')), hamburgueria: empresaPublica(vitrineDe('hamburgueria')), restaurante: empresaPublica(vitrineDe('restaurante')) },
       catalogo: { familias: cat.familias || [], temas: (cat.temas || []).map((t) => ({ id: t.id, familia: t.familia, nome: t.nome, descricao: t.descricao, cores: t.cores, escuro: !!t.escuro })) },
       planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome, descricao: p.descricao, preco: +p.preco || 0, porLoja: !!p.por_loja, recursos: p.recursos || {}, destaque: p.codigo === dq })),
       origem: origemProduto()
@@ -846,7 +845,7 @@ module.exports = function criaVitrine(V) {
     const es = saas.listaEmpresas().filter((e) => !e.legado && !e.padrao && e.situacao !== 'cancelada').sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
     const opcao = (e) => ({ id: e.id, nome: e.nome, slug: e.slug, site: saas.siteUrlDe(e) });
     const estado = {};
-    for (const tipo of ['pizzaria', 'hamburgueria']) {
+    for (const tipo of ['pizzaria', 'hamburgueria', 'restaurante']) {
       const e = vitrineDe(tipo);
       if (!e) { estado[tipo] = null; continue; }
       try {
@@ -858,7 +857,7 @@ module.exports = function criaVitrine(V) {
     return {
       config: Object.assign({}, PADRAO, cfg), produtoAmbiente: ENV_PRODUTO, paginaProduto: origemProduto() + '/', whatsappPadrao: ZAP_PADRAO,
       planos: planos.map((p) => ({ codigo: p.codigo, nome: p.nome })), destaqueAgora: codigoDestaque(),
-      opcoes: { pizzaria: es.filter((e) => e.tipo === 'pizzaria').map(opcao), hamburgueria: es.filter((e) => e.tipo === 'hamburgueria').map(opcao) },
+      opcoes: { pizzaria: es.filter((e) => e.tipo === 'pizzaria').map(opcao), hamburgueria: es.filter((e) => e.tipo === 'hamburgueria').map(opcao), restaurante: es.filter((e) => e.tipo === 'restaurante').map(opcao) },
       estado
     };
   }
@@ -880,11 +879,11 @@ module.exports = function criaVitrine(V) {
       if (m && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)) throw erro(400, 'Email comercial inválido.');
       novo.email = m;
     }
-    for (const tipo of ['pizzaria', 'hamburgueria']) {
+    for (const tipo of ['pizzaria', 'hamburgueria', 'restaurante']) {
       if (b[tipo] === undefined) continue;
       if (!b[tipo]) { novo[tipo] = null; continue; }
       const e = saas.empresa(+b[tipo]);
-      if (!e || e.tipo !== tipo) throw erro(400, 'Escolha uma ' + tipo + ' para a vitrine.');
+      if (!e || e.tipo !== tipo) throw erro(400, 'Escolha ' + (tipo === 'restaurante' ? 'um ' : 'uma ') + tipo + ' para a vitrine.');
       if (e.legado || e.padrao) throw erro(400, e.nome + ' é a empresa nº 1: a vitrine precisa ser uma empresa só de demonstração.');
       if (e.situacao === 'cancelada') throw erro(400, e.nome + ' está cancelada.');
       if (await temPedidoDeVerdade(e)) throw erro(400, e.nome + ' tem pedidos de verdade. A vitrine precisa ser uma empresa só de demonstração: crie uma nova em Empresas.');
@@ -893,7 +892,7 @@ module.exports = function criaVitrine(V) {
     if (b.simulador !== undefined) novo.simulador = !!b.simulador;
     if (b.destaque !== undefined) novo.destaque = b.destaque === '-' ? '-' : planos.some((p) => p.codigo === b.destaque) ? b.destaque : '';
     await V.pool.query("INSERT INTO config (chave, valor) VALUES ('vitrine', $1::jsonb) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor", [JSON.stringify(novo)]);
-    saas.registra('operador:' + op.login, 'vitrine.config', null, { produto: novo.produto, pizzaria: novo.pizzaria, hamburgueria: novo.hamburgueria, simulador: novo.simulador });
+    saas.registra('operador:' + op.login, 'vitrine.config', null, { produto: novo.produto, pizzaria: novo.pizzaria, hamburgueria: novo.hamburgueria, restaurante: novo.restaurante, simulador: novo.simulador });
     await carrega();
     diaFeito.clear(); // vitrine nova: a manutenção do dia (histórico) roda já no próximo giro
     setTimeout(simula, 500).unref();

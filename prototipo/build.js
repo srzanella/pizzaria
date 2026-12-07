@@ -114,6 +114,11 @@ const editorLanches = () => {
   const e = g('cardapio-lanches.js');
   return e.includes('/*@@desenho-lanche@@*/') ? e.replace('/*@@desenho-lanche@@*/', () => ler('lanches/desenho-lanche.js')) : e;
 };
+// editor do cardápio de RESTAURANTE (mesmo escopo; leva as ilustrações e o cardápio modelo do botão "Começar pelo modelo")
+const editorRestaurante = () => {
+  if (!fs.existsSync(path.join(src, 'gestao', 'cardapio-restaurante.js'))) return '';
+  return ler('restaurante/ilustra.js') + '\nconst MODELO_RESTAURANTE = ' + JSON.stringify(JSON.parse(ler('restaurante/modelo.json'))).replace(/</g, '\\u003c') + ';\n' + g('cardapio-restaurante.js');
+};
 const cssLanches = () => (fs.existsSync(path.join(src, 'gestao', 'cardapio-lanches.css')) ? '<style>' + g('cardapio-lanches.css') + '</style>' : '');
 const dadosGestao = JSON.parse(data);
 delete dadosGestao.usuarios;
@@ -123,7 +128,7 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
   '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js', 'extras.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js', 'extras.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + editorRestaurante() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 
@@ -184,6 +189,20 @@ if (fs.existsSync(path.join(src, 'lanches', 'modelo.json'))) {
   Object.assign(mh.config, { modoTeste: true, statusManual: 'auto' });
   fs.writeFileSync(path.join(dist, 'modelos', 'hamburgueria.json'), JSON.stringify(mh));
   console.log('dist/lanches.html gerado:', (corpoLanches.length / 1024).toFixed(0) + ' KB · dist/modelos/hamburgueria.json gerado');
+}
+// Site de RESTAURANTE (dist/restaurante.html, a página da hamburgueria com os produtos e grupos de opções) e o modelo
+// de cardápio dele (build-restaurante.js)
+if (fs.existsSync(path.join(src, 'restaurante', 'modelo.json'))) {
+  const modeloRest = JSON.parse(ler('restaurante/modelo.json'));
+  const corpoRest = FORNI.substitui(require('./build-restaurante.js')({ src, logos: { h: '', v: '', selo: '' }, dados: modeloRest }), 'lanches/pagina.html');
+  fs.writeFileSync(path.join(dist, 'restaurante.html'), '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
+    '<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>' +
+    corpoRest + '</body></html>\n');
+  const mr = JSON.parse(JSON.stringify(modeloRest));
+  mr.versao = 1;
+  Object.assign(mr.config, { modoTeste: true, statusManual: 'auto' });
+  fs.writeFileSync(path.join(dist, 'modelos', 'restaurante.json'), JSON.stringify(mr));
+  console.log('dist/restaurante.html gerado:', (corpoRest.length / 1024).toFixed(0) + ' KB · dist/modelos/restaurante.json gerado');
 }
 
 // Templates do site (TEMAS.md): o catálogo, a lista de seções e o CSS de cada template vão para dist/temas; o

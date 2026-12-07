@@ -257,7 +257,7 @@ module.exports = function criaLoja(L) {
   // Módulo Salão: cada item do cardápio diz onde aparece (canal: todos | delivery | salao) e pode ter outro preço no
   // salão (precoSalao: número; no sabor, { <tamanho>: valor }). O site de delivery nunca vê os itens "só no salão"; a mesa vê o
   // cardápio do salão, sem promoções do delivery e sem pedido mínimo.
-  const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens'];
+  const LISTAS_CANAL = ['sabores', 'bordas', 'massas', 'adicionais', 'lanches', 'combos', 'itens', 'produtos'];
   const temPreco = (v) => v != null && v !== '' && Number.isFinite(+v);
   function paraCanal(base, canal) {
     const d = Object.assign({}, base);
@@ -283,7 +283,7 @@ module.exports = function criaLoja(L) {
   let cachePrecosSalao = { dados: null, p: null };
   function precosSalao() {
     const d = dadosSalao();
-    if (cachePrecosSalao.dados !== d) cachePrecosSalao = { dados: d, p: d.tipo === 'hamburgueria' ? require('./precos-lanches.js')(d) : criaPrecos(d) };
+    if (cachePrecosSalao.dados !== d) cachePrecosSalao = { dados: d, p: require('./tipos.js').precos(d) }; // a conta de cada tipo de loja (tipos.js)
     return cachePrecosSalao.p;
   }
   let cacheArquivo = { mtime: -1, dados: {} };
@@ -341,7 +341,7 @@ module.exports = function criaLoja(L) {
   function siteEfetivo(override) {
     const d = override || site.dados;
     if (!d && L.legado) return null;
-    return L.temas.efetivo(d, L.empresa.tipo === 'hamburgueria' ? 'hamburgueria' : 'pizzaria', marca.valores);
+    return L.temas.efetivo(d, require('./tipos.js').valido(L.empresa.tipo), marca.valores);
   }
   async function publicaSite(dados, por, nota, base) {
     const c = await pool.connect();
@@ -394,7 +394,7 @@ module.exports = function criaLoja(L) {
   function precos() {
     const d = dadosSite();
     // hamburgueria: lanches, adicionais e combos têm outra conta (precos-lanches.js), com o mesmo contrato
-    if (cachePrecos.dados !== d) cachePrecos = { dados: d, p: d.tipo === 'hamburgueria' ? require('./precos-lanches.js')(d) : criaPrecos(d) };
+    if (cachePrecos.dados !== d) cachePrecos = { dados: d, p: require('./tipos.js').precos(d) }; // restaurante: precos-restaurante.js
     return cachePrecos.p;
   }
   const lerConfig = async (k, padrao) => { const l = await um('SELECT valor FROM config WHERE chave = $1', [k]); return l ? l.valor : padrao; };
@@ -500,7 +500,7 @@ module.exports = function criaLoja(L) {
     if (!modo) throw erro(400, 'modo inválido');
     const itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 60).map((i) => ({
       qtd: Math.max(1, Math.min(99, Math.round(+i.qtd) || 1)),
-      tipo: ['pizza', 'lanche', 'combo'].includes(i.tipo) ? i.tipo : 'item',
+      tipo: ['pizza', 'lanche', 'combo', 'produto'].includes(i.tipo) ? i.tipo : 'item',
       nome: txt(i.nome, 120),
       detalhe: txt(i.detalhe, 300),
       obs: txt(i.obs, 300),
@@ -517,7 +517,11 @@ module.exports = function criaLoja(L) {
       adicionais: (i.tipo === 'lanche' || i.tipo === 'combo') && Array.isArray(i.adicionais) ? i.adicionais.slice(0, 20).map((a) => ({ id: txt(a && a.id, 60), qtd: Math.max(1, Math.min(10, Math.round(+(a && a.qtd)) || 1)) })).filter((a) => a.id) : undefined,
       ponto: (i.tipo === 'lanche' || i.tipo === 'combo') && ['mal', 'ponto', 'bem'].includes(i.ponto) ? i.ponto : undefined,
       acompanhamentoId: i.tipo === 'combo' && i.acompanhamentoId ? txt(i.acompanhamentoId, 60) : undefined,
-      bebidaId: i.tipo === 'combo' && i.bebidaId ? txt(i.bebidaId, 60) : undefined
+      bebidaId: i.tipo === 'combo' && i.bebidaId ? txt(i.bebidaId, 60) : undefined,
+      // restaurante: produto com variação (tamanho) e opções dos grupos (precos-restaurante.js confere mínimo, máximo e preço)
+      produtoId: i.tipo === 'produto' && i.produtoId ? txt(i.produtoId, 60) : undefined,
+      variacaoId: i.tipo === 'produto' && i.variacaoId ? txt(i.variacaoId, 60) : undefined,
+      opcoes: i.tipo === 'produto' && Array.isArray(i.opcoes) ? i.opcoes.slice(0, 60).map((o) => ({ grupoId: txt(o && o.grupoId, 60), id: txt(o && o.id, 60), qtd: Math.max(1, Math.min(30, Math.round(+(o && o.qtd)) || 1)) })).filter((o) => o.grupoId && o.id) : undefined
     })).filter((i) => i.nome);
     if (!itens.length) throw erro(400, 'pedido sem itens');
     const nome = txt(b.cliente && b.cliente.nome, 80);

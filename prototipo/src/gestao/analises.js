@@ -65,7 +65,7 @@ PAGINAS.visao = async () => {
   const { per, j, atual, R, A, G } = await dadosPeriodo();
   const c = $('#conteudo');
   const dias = diasDoPeriodo(per.de, per.ate);
-  const LANCHES = ehLanches();
+  const LANCHES = ehLanches() || ehRestaurante();
   // só dias de funcionamento (os dias fechados faziam a linha despencar a zero); compara dia aberto com dia aberto
   const diasG = dias.filter((d) => aberto(d) || R.porDia.get(d)), diasA = diasDoPeriodo(per.ant.de, per.ant.ate).filter((d) => aberto(d) || A.porDia.get(d));
   const serieV = diasG.map((d) => (R.porDia.get(d) || {}).valor || 0), serieQ = diasG.map((d) => (R.porDia.get(d) || {}).qtd || 0);
@@ -177,6 +177,7 @@ PAGINAS.produtos = async () => {
   const c = $('#conteudo');
   if (!R.pedidos) { c.innerHTML = vazioPeriodo(per); return; }
   if (ehLanches()) { c.innerHTML = produtosLanches(R, A); return; }
+  if (ehRestaurante()) { c.innerHTML = produtosLanches(R, A).replace(/\bLanches\b/g, 'Produtos').replace(/\blanches\b/g, 'produtos').replace(/\bLanche\b/g, 'Produto').replace(/\blanche\b/g, 'produto'); return; } // mesmo painel, com as palavras do restaurante
   const sab = Array.from(R.sabores).sort((a, b) => b[1].qtd - a[1].qtd);
   const pares = Array.from(R.pares).sort((a, b) => b[1].qtd - a[1].qtd);
   const itens = Array.from(R.bebidas).sort((a, b) => b[1].qtd - a[1].qtd);

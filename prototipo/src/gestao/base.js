@@ -5,6 +5,7 @@ const LOGOS = JSON.parse(document.getElementById('pp-logos').textContent);
 // a empresa (SaaS): { id, slug, nome, tipo: 'pizzaria' | 'hamburgueria', produto, legado }, posta pelo servidor
 const EMPRESA = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent); } catch (e) { return { tipo: 'pizzaria', legado: true }; } })();
 const ehLanches = () => EMPRESA.tipo === 'hamburgueria' || D.tipo === 'hamburgueria';
+const ehRestaurante = () => EMPRESA.tipo === 'restaurante' || D.tipo === 'restaurante'; // restaurante: produtos com grupos de opções (cardapio-restaurante.js)
 // A gestão tem o visual próprio, igual para todas as empresas: o servidor não manda o CSS do template do site para ela
 // (loja.js, comCardapio com semTema). Se algum caminho ainda mandar, ele sai aqui, senão um template escuro deixava o
 // topo ilegível e as gavetas claras sobre cartões escuros.
@@ -38,7 +39,7 @@ const primeiroNome = (n) => String(n || '').trim().split(/\s+/)[0] || 'Cliente';
 const iniciais = (n) => String(n || '?').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-const NOME_STATUS = { novo: 'Novo', preparo: 'Em preparo', forno: 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto p/ retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
+const NOME_STATUS = { novo: 'Novo', preparo: 'Em preparo', forno: ehRestaurante() ? 'Finalizando' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto p/ retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
 const NOME_PAG = { pix: 'Pix', credito: 'Crédito', debito: 'Débito', dinheiro: 'Dinheiro', vale: 'Vale-refeição', outro: 'Outro' };
 // mesa, tablet e garçom: pedidos do salão (módulo Salão, salao.js no servidor)
 const NOME_CANAL = { site: 'Site', whatsapp: 'WhatsApp', telefone: 'Telefone', balcao: 'Balcão', mesa: 'QR da mesa', tablet: 'Tablet', garcom: 'Garçom' };
@@ -131,7 +132,9 @@ function calcula(rows, faixas) {
   const bebidaNomes = new Set((D.adicionais || []).concat(D.itens || []).filter((a) => a.tipo === 'bebida').map((a) => a.nome)); // pizzaria: adicionais; hamburgueria: itens
   // hamburgueria: a linha de análise só traz o nome do item; o cardápio diz se é lanche, combo ou bebida/acompanhamento
   // (nome que não está no cardápio de hoje, numa hamburgueria, é um lanche que mudou de nome)
-  const LANCHES = ehLanches(), nomesItem = new Set((D.itens || []).map((x) => x.nome)), nomesCombo = new Set((D.combos || []).map((x) => x.nome));
+  // restaurante: as sugestões (bebidas, sobremesas) contam como itens e os produtos das categorias de destaque como combos
+  const REST = ehRestaurante(), catDestaque = new Set((D.categorias || []).filter((c) => c && c.destaque).map((c) => c.id));
+  const LANCHES = ehLanches() || REST, nomesItem = new Set((REST ? (D.produtos || []).filter((x) => x.sugestao) : D.itens || []).map((x) => x.nome)), nomesCombo = new Set((REST ? (D.produtos || []).filter((x) => catDestaque.has(x.cat)) : D.combos || []).map((x) => x.nome));
   for (const p of rows) {
     if (p.s === 'cancelado') { R.cancelados++; soma(R.motivos, p.mo || 'sem motivo', { qtd: 1, valor: p.tot }); continue; }
     R.pedidos++; R.vendas += p.tot; R.descontos += p.des || 0; R.taxas += p.tx || 0;

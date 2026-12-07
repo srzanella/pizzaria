@@ -4,8 +4,9 @@
 (function () {
   'use strict';
   // empresa do SaaS: na hamburgueria os textos falam de lanche e da lanchonete (pp-empresa, posto pelo servidor)
-  const LANCHE = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent).tipo === 'hamburgueria'; } catch (e) { return false; } })();
-  const LOJA_TXT = LANCHE ? 'lanchonete' : 'pizzaria';
+  const LANCHE = (() => { try { return /^(hamburgueria|restaurante)$/.test(JSON.parse(document.getElementById('pp-empresa').textContent).tipo); } catch (e) { return false; } })();
+  const REST = (() => { try { return JSON.parse(document.getElementById('pp-empresa').textContent).tipo === 'restaurante'; } catch (e) { return false; } })(); // restaurante: o visual da hamburgueria, com os textos da cozinha
+  const LOJA_TXT = REST ? 'loja' : LANCHE ? 'lanchonete' : 'pizzaria';
   let C = null;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -14,7 +15,7 @@
   const anima = () => !!(C && C.anima);
   const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
   const inicial = (n) => (primeiro(n)[0] || '?').toUpperCase();
-  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: LANCHE ? 'Na chapa' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
+  const NOME_STATUS = { novo: 'Recebido', preparo: 'Em preparo', forno: REST ? 'Finalizando' : LANCHE ? 'Na chapa' : 'No forno', saiu: 'Saiu para entrega', pronto: 'Pronto para retirar', concluido: 'Concluído', cancelado: 'Cancelado' };
   // lanche desenhado em camadas (o mesmo do acompanhamento), para quando o site não manda um desenho
   const BURGER = '<svg viewBox="-80 -60 160 120" aria-hidden="true"><path d="M-54 22h108a7 7 0 0 1-7 12H-47a7 7 0 0 1-7-12z" fill="#D69440"/><rect x="-58" y="5" width="116" height="18" rx="9" fill="#5E2E16"/><path d="M-56 4h112l-9 13-9-8-11 12-10-11-12 12-11-11-11 11-11-12-10 11-11-12-7 8z" fill="#F4C430"/>' +
     '<path d="M-60 -2c8-7 14 5 22-1s14 6 22-1 14 6 22-1 14 6 22-1 13 5 22-1v8H-60z" fill="#4FA83D"/><rect x="-44" y="-9" width="36" height="8" rx="4" fill="#D63A2B"/><rect x="6" y="-9" width="36" height="8" rx="4" fill="#D63A2B"/>' +

@@ -17,7 +17,7 @@
 const SEM_PLANO = Object.freeze({ appEntregador: false, dominioProprio: false, grupo: false, maxEntregadores: 3 });
 const ADICIONAIS_INICIAIS = [
   {
-    codigo: 'salao', nome: 'Salão', ordem: 1, requer: null, tipos: ['pizzaria', 'hamburgueria'], testeDias: 30, preco: 0,
+    codigo: 'salao', nome: 'Salão', ordem: 1, requer: null, tipos: ['pizzaria', 'hamburgueria', 'restaurante'], testeDias: 30, preco: 0,
     descricao: 'Pedidos na mesa pelo QR Code e pelo tablet, página do garçom, mapa de mesas, conta com taxa de serviço e relatórios do salão.',
     faixas: [{ mesas: 15, preco: 0 }, { mesas: 40, preco: 0 }, { mesas: 0, preco: 0 }]
   },
