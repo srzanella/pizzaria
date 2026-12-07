@@ -45,6 +45,7 @@ function montaLanches({ src, logos, dados } = {}) {
     '\n<script>\n' + ler('site-tema.js') + '\n' + ler('fotos-produto.js').replace('PP_FOTOS_CSS', () => JSON.stringify(ler('fotos-produto.css'))) + '\n</script>' + // aparência do site (template, seções e textos): antes do app
     '\n<script>\n' + ler('pedidos.js') + '\n</script>' +
     '\n<script>\n' + ler('mapa-local.js') + '\n</script>' +
+    '\n<script>\n' + ler('extras.js') + '\n</script>' + // pedido agendado, avaliações e fidelidade
     '\n<script>\n' + ler('conta.js') + '\n</script>' +
     '\n<script>\n' + ler('mesa.js') + '\n</script>' + // modo mesa (QR Code na mesa e tablet): só age nas páginas /m/<código> e /tablet
     '\n<script>\n' + app.replace(MARCADOR, () => DESENHO_DO_TOPO) + '\n</script>\n';

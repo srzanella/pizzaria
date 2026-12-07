@@ -1648,7 +1648,8 @@
   function totais() {
     const pr = calcularPromos({ modo: CK.modo, taxa: CK.taxa, cupom: CK.cupom });
     const taxa = CK.modo === 'entrega' && !pr.freteGratis ? CK.taxa || 0 : 0;
-    return Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    const T = Object.assign(pr, { taxa, total: Math.max(0, pr.sub - pr.desconto) + taxa });
+    return window.ExtrasPP && !BALCAO && !MESA ? ExtrasPP.totais(T) : T; // saldo de fidelidade (extras.js)
   }
   function abrirGaveta(passo) {
     CK.passo = CART.length ? passo || 0 : 0; CK.enviado = null; CK.auto = false;
@@ -1713,6 +1714,7 @@
     }
     if (MESA) return p === 'confirmar' ? MESA.bloqueio() : null; // na mesa não há entrega nem pagamento
     if (p === 'dados' || p === 'confirmar') { const e = erroEntrega() || erroPagamento(); if (e) return e; }
+    if (p === 'confirmar' && window.ExtrasPP) { const ex = ExtrasPP.erroConfirmar(podePedir()); if (ex !== undefined) return ex; } // agendamento (extras.js)
     if (p === 'confirmar' && !podePedir()) return 'Estamos fechados agora. ' + statusAgora().texto + '.';
     return null;
   }
@@ -1951,6 +1953,7 @@
       linhaResumo(ICO.pessoa, CK.nome.trim() || 'Seu nome', foneFmt(CK.fone), 'ir-dados') + '</div>';
     h += '<div class="info-box"><div class="resumo-linhas">' + CART.map((l) => '<div><span>' + l.qtd + 'x ' + (l.tipo === 'pizza' ? 'Pizza ' + esc(nomeTam(l.tamanho)) + ' · ' + esc(descPizza(l)) + (l.obs ? ' · Obs.: ' + esc(l.obs) : '') : esc((adicional(l.itemId) || { nome: 'Item' }).nome)) + '</span><span class="num">' + brl(precoLinha(l) * l.qtd) + '</span></div>').join('') + '</div><button class="link-acao" type="button" data-ck="ir-pedido" style="justify-self:start;margin-top:6px">Alterar itens</button></div>';
     h += '<div class="resumo-linhas"><div><span>Subtotal</span><span class="num">' + brl(T.sub) + '</span></div>' + T.aplic.map((a) => '<div class="desc"><span>' + esc(a.nome) + '</span><span class="num">' + (a.brinde ? 'brinde' : a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</span></div>').join('') + (CK.modo === 'entrega' ? '<div><span>Entrega</span><span class="num">' + (T.freteGratis ? 'grátis' : brl(T.taxa)) + '</span></div>' : '') + '<div style="font-weight:800;font-size:18px"><span>Total</span><span class="num">' + brl(T.total) + '</span></div></div>';
+    if (window.ExtrasPP && !BALCAO) h += ExtrasPP.htmlCheckout(T); // quando (agora ou agendado) e saldo de fidelidade
     h += '<label class="campo-rot"><span>Observação geral do pedido <small>(opcional)</small></span><textarea id="ckObsGeral" maxlength="300" placeholder="Ex.: interfone quebrado, chamar no portão">' + esc(CK.obsGeral) + '</textarea></label>';
     if (!BALCAO) h += '<div class="ck-como">' + ICO.zap + '<p><b>Toque em Concluir no WhatsApp:</b> a mensagem já vai pronta e a gente confirma por lá.</p></div>';
     return h;
@@ -2033,6 +2036,7 @@
     L.push('🍕 *NOVO PEDIDO — via site ' + location.hostname + '*');
     L.push('_Mensagem gerada pelo sistema de pedidos do site_');
     L.push('Pedido ' + (codigo || '(gerado ao enviar)') + ' · ' + (CK.modo === 'retirada' ? 'Retirada' : 'Entrega' + (CK.km != null ? ' · ' + CK.km.toFixed(1).replace('.', ',') + ' km' : '')));
+    if (window.ExtrasPP) ExtrasPP.linhaAgenda(L);
     L.push('');
     L.push('*Itens*');
     CART.forEach((l) => {
@@ -3223,6 +3227,7 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: true, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, anima, toast });
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if ($('#gaveta').classList.contains('aberto') && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);
