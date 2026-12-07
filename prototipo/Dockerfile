@@ -5,7 +5,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DADOS=/app/dados
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY server.js loja.js saas.js salao.js recursos.js forni.js temas.js vitrine.js push.js demo.js contas.js entregadores.js email.js enderecos.js importa-ibge.js equipe.js precos.js cardapio.js cardapio-lanches.js precos-lanches.js tipos.js cardapio-restaurante.js precos-restaurante.js demo-restaurante.js ./
+COPY server.js loja.js saas.js salao.js recursos.js forni.js temas.js vitrine.js push.js demo.js contas.js entregadores.js email.js enderecos.js importa-ibge.js equipe.js precos.js cardapio.js cardapio-lanches.js precos-lanches.js tipos.js cardapio-restaurante.js precos-restaurante.js demo-restaurante.js mercadopago.js pagamentos.js segredos.js whatsapp.js agenda.js avaliacoes.js fidelidade.js ./
 COPY src/tamanhos.js ./src/
 COPY dist/ ./dist/
 RUN mkdir -p /app/dados && chown node:node /app/dados
