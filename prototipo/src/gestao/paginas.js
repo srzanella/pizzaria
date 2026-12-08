@@ -784,7 +784,9 @@ PAGINAS.clientes = async () => {
   const cont = (f) => ativos.filter(f).length;
   const recorr = ativos.filter((x) => x.pedidos >= 2).length;
   const ltv = ativos.length ? ativos.reduce((s, x) => s + x.gasto, 0) / ativos.length : 0;
-  const SEG_CHIPS = [['todos', 'Todos', ativos.length], ['vip', 'VIP', cont((x) => x.flags.vip)], ['frequente', 'Frequentes', cont((x) => x.flags.frequente)], ['novo', 'Novos', cont((x) => x.flags.novo)], ['risco', 'Em risco', cont((x) => x.flags.risco)], ['inativo', 'Inativos', cont((x) => x.flags.inativo)], ['conta', 'Com conta no site', cont((x) => x.flags.conta)], ['semFone', 'Sem telefone', cont((x) => x.flags.semFone)]];
+  // segmentos = os quadros do 9box (base.js → segmentaClientes; o que fazer com cada um fica no Marketing)
+  const SEG_CHIPS = [['todos', 'Todos', ativos.length]].concat(Object.keys(SEGMENTOS).filter((id) => id !== 'cancelou').map((id) => [id, SEGMENTOS[id][0], cont((x) => x.box === id)]).filter((x) => x[2] > 0 || x[0] === filtroCli.seg), [['novo', 'Novos (30 dias)', cont((x) => x.flags.novo)], ['conta', 'Com conta no site', cont((x) => x.flags.conta)], ['semFone', 'Sem telefone', cont((x) => x.flags.semFone)]]);
+  if (!SEG_CHIPS.some((x) => x[0] === filtroCli.seg)) filtroCli.seg = 'todos';
   let contas = [];
   try { contas = (await api('GET', '/api/contas')).contas; } catch (e) { /* segue sem a base de cadastros */ }
   c.innerHTML = '<div class="pg-w"><div class="tiles">' +
@@ -792,7 +794,7 @@ PAGINAS.clientes = async () => {
     tile({ rotulo: 'Novos (30 dias)', valor: num(cont((x) => x.flags.novo)), sub: 'primeiro pedido no último mês' }) +
     tile({ rotulo: 'Voltaram a pedir', valor: pct(ativos.length ? recorr / ativos.length : 0), sub: num(recorr) + ' clientes com 2 pedidos ou mais', ajuda: 'Parcela dos clientes que já pediram mais de uma vez.' }) +
     tile({ rotulo: 'Valor por cliente', valor: brl(ltv), sub: 'gasto médio de cada cliente desde o primeiro pedido' }) +
-    tile({ rotulo: 'Em risco', valor: num(cont((x) => x.flags.risco)), sub: 'bons clientes sumidos há 31 a 60 dias', ajuda: SEGMENTOS.risco[1] + '. Vale um contato.' }) +
+    tile({ rotulo: 'Fãs esfriando ou perdidos', valor: num(cont((x) => x.box === 'alto-esfriando' || x.box === 'alto-sumido')), sub: 'quem mais gasta e passou do ritmo de sempre', ajuda: 'Quadros "Fã esfriando" e "Fã perdido" do 9box. Em Marketing → Clientes 9box está o que fazer com eles.' }) +
     tile({ rotulo: 'Contas no site', valor: num(contas.length), sub: num(contas.filter((x) => x.ofertas).length) + ' aceitam promoções · ' + num(contas.filter((x) => !x.pedidos).length) + ' ainda sem pedido', ajuda: 'Clientes que entraram no site com o celular (código por email) ou com o Google.' }) + '</div>' +
     (contas.length ? '<details class="card contas-base"><summary><b>Base de cadastros do site</b> <span class="nota">' + num(contas.length) + ' contas · as mais recentes primeiro</span></summary><div class="barra"><div class="barra-dir"><button type="button" class="btn sm" id="csvContas">' + icone('baixar') + 'Planilha de quem aceita promoções</button></div></div>' +
       '<div class="tab-wrap"><table class="tab compacta"><thead><tr><th>Nome</th><th>Email</th><th>Celular</th><th>Entrou com</th><th>Desde</th><th class="n">Pedidos</th><th>Promoções</th></tr></thead><tbody>' +
@@ -846,21 +848,24 @@ async function abreCliente(chave) {
     '<div class="gav-corpo"><p class="gav-sub">' + (x.fone ? esc(x.fone) + ' · ' : '') + esc([x.bairro, x.cidade].filter(Boolean).join(', ') || 'retira no balcão') + ' · cliente desde ' + esc(dataBR(x.primeiro)) + '</p>' +
     '<div class="gav-acoes">' + (zap ? '<a class="btn zap" href="https://wa.me/' + zap + '?text=' + encodeURIComponent('Oi, ' + primeiroNome(x.nome) + '! Aqui é da ' + nomeLoja() + '. ') + '" target="_blank" rel="noopener">' + icone('zap') + 'Conversar</a>' : '') +
     '<button type="button" class="btn prim" id="novoParaCli">+ Novo pedido</button></div>' +
+    (x.pedidos && NOVE_DICA(x.segmento) ? '<p class="nota"><b>' + esc(SEGMENTOS[x.segmento][0]) + ':</b> ' + esc(NOVE_DICA(x.segmento)) + '</p>' : '') +
     '<div class="mini-tiles"><div><span>Pedidos</span><b>' + x.pedidos + '</b></div><div><span>Gasto total</span><b>' + brl(x.gasto) + '</b></div><div><span>Ticket médio</span><b>' + brl(x.ticket) + '</b></div><div><span>Último pedido</span><b>' + esc(diasRel(x.semPedir)) + '</b></div><div><span>Pede a cada</span><b>' + (x.freq != null ? Math.round(x.freq) + ' dias' : '—') + '</b></div><div><span>Cancelados</span><b>' + x.cancelados + '</b></div></div>' +
     (x.sabores && x.sabores.length ? '<section class="bloco"><h4>Sabores favoritos</h4><p class="chips">' + x.sabores.map((s) => '<span class="chip estatico">' + esc(nomeSabor(s)) + '</span>').join('') + '</p></section>' : '') +
     (enderecos.length ? '<section class="bloco"><h4>Endereços usados</h4>' + enderecos.map((e) => '<p>' + esc(e) + '</p>').join('') + '</section>' : '') +
     (x.conta ? '<section class="bloco form"><h4>Conta no site</h4><p><b>' + esc(x.conta.email) + '</b> · entrou com ' + (x.conta.google ? 'o Google' : 'código por email') + ' · desde ' + esc(dataBR(String(x.conta.desde).slice(0, 10))) + ' · último acesso ' + esc(diasRel(difDias(String(x.conta.acesso).slice(0, 10), E.hoje))) + ' · promoções: ' + (x.conta.ofertas ? 'aceita' : 'não') + '</p>' +
       '<label class="check"><input type="checkbox" id="contaHist"' + (x.conta.historico ? ' checked' : '') + '> Mostrar na conta os pedidos antigos com este telefone</label><p class="nota">Ligue só depois de confirmar com o cliente que o celular é dele: a conta passa a ver endereços e itens desses pedidos.</p>' +
       '<button type="button" class="link perigo" id="contaTiraFone">Tirar este celular da conta (cadastrado por outra pessoa)</button></section>' : '') +
+    blocoMkCliente(x) + // aniversário, "não quer campanhas" e cupom (marketing.js)
     '<section class="bloco form"><h4>Etiquetas e notas</h4><div class="tags-ed" id="tagsEd">' + (x.tags || []).map((t) => '<span class="tag ed">' + esc(t) + '<button type="button" aria-label="Remover ' + esc(t) + '" data-tira="' + esc(t) + '">×</button></span>').join('') + '<input class="tag-in" id="tagIn" placeholder="+ etiqueta" maxlength="24" list="sugTags"></div>' +
     '<datalist id="sugTags">' + ['VIP', 'Aniversariante', 'Reclamou', 'Prefere retirar', 'Paga no Pix', 'Pede todo fim de semana', 'Alergia'].map((t) => '<option value="' + t + '">').join('') + '</datalist>' +
     '<label class="rot">Notas<textarea class="campo" id="notasCli" maxlength="2000" placeholder="Preferências, aniversário, observações para o atendimento…">' + esc(x.notas || '') + '</textarea></label><small class="salvo" id="salvoCli"></small></section>' +
     '<section class="bloco"><h4>Pedidos (' + j.pedidos.length + ')</h4><ul class="hist-ped">' + j.pedidos.map((p) => '<li><button type="button" data-acao="abrir-pedido" data-id="' + p.id + '"><span><b>' + esc(dataBR(p.dia)) + '</b> · ' + esc(p.codigo) + '<small>' + esc(resumoItens(p)) + '</small></span><span class="dir"><b>' + brl(p.total) + '</b><span class="st st-' + p.status + '">' + esc(NOME_STATUS[p.status]) + '</span></span></button></li>').join('') + '</ul></section></div>';
   let tags = (x.tags || []).slice();
   const salva = async (campos) => {
-    try { const r = await api('PATCH', '/api/clientes/' + encodeURIComponent(chave), campos); tags = r.tags; const s = $('#salvoCli'); if (s) s.textContent = 'Salvo ' + hhmm(new Date().toISOString()); if (daLista) { daLista.tags = r.tags; daLista.notas = r.notas; } }
+    try { const r = await api('PATCH', '/api/clientes/' + encodeURIComponent(chave), campos); tags = r.tags; x.nascimento = r.nascimento; if (daLista) daLista.nascimento = r.nascimento; const s = $('#salvoCli'); if (s) s.textContent = 'Salvo ' + hhmm(new Date().toISOString()); if (daLista) { daLista.tags = r.tags; daLista.notas = r.notas; } }
     catch (e) { toast(e.message); }
   };
+  ligaMkCliente(x, chave, salva);
   const redesenhaTags = () => { $('#tagsEd').querySelectorAll('.tag.ed').forEach((t) => t.remove()); $('#tagIn').insertAdjacentHTML('beforebegin', tags.map((t) => '<span class="tag ed">' + esc(t) + '<button type="button" aria-label="Remover ' + esc(t) + '" data-tira="' + esc(t) + '">×</button></span>').join('')); };
   $('#tagIn').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ',') return;

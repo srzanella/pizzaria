@@ -35,7 +35,7 @@ module.exports = function contas(ctx) {
   function foneOk(f) { let d = String(f || '').replace(/\D/g, ''); if (d.length >= 12 && d.startsWith('55')) d = d.slice(2); return d.length === 10 || d.length === 11 ? d : null; }
   const formataFone = (d) => (d.length === 11 ? '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7) : '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6));
   function mascara(e) { const [u, d] = String(e).split('@'); return (u.length <= 2 ? u[0] + '•••' : u.slice(0, 2) + '•'.repeat(Math.max(3, Math.min(6, u.length - 2)))) + '@' + d; }
-  const visaoConta = (c) => ({ nome: c.nome, email: c.email || '', fone: c.fone || '', enderecos: c.enderecos || [], ofertas: !!c.ofertas, google: !!c.google_sub, origem: c.origem, desde: c.criado_em });
+  const visaoConta = (c) => ({ nome: c.nome, email: c.email || '', fone: c.fone || '', enderecos: c.enderecos || [], ofertas: !!c.ofertas, google: !!c.google_sub, origem: c.origem, desde: c.criado_em, nascimento: c.nascimento || '' });
 
   /* ---------------- sessão (cookie pp_conta; no banco só o hash do token) ---------------- */
   async function contaDe(req) {
@@ -313,6 +313,11 @@ module.exports = function contas(ctx) {
         }
       }
       if (b.ofertas !== undefined) c = await um('UPDATE contas SET ofertas = $2::boolean, ofertas_em = CASE WHEN $2::boolean THEN now() ELSE ofertas_em END WHERE id = $1 RETURNING *', [c.id, !!b.ofertas]);
+      if (b.nascimento !== undefined) { // aniversário (Marketing): o cliente põe; vazio apaga
+        const n = require('./marketing.js').nascimentoValido(b.nascimento);
+        if (n === undefined) throw erro(400, 'Data de aniversário inválida (use dia/mês, ex.: 25/03).');
+        c = await um('UPDATE contas SET nascimento = $2 WHERE id = $1 RETURNING *', [c.id, n]);
+      }
       if (b.enderecos !== undefined) c = await um('UPDATE contas SET enderecos = $2::jsonb WHERE id = $1 RETURNING *', [c.id, JSON.stringify(limpaEnderecos(b.enderecos))]);
       return json(res, 200, { conta: visaoConta(c) });
     }

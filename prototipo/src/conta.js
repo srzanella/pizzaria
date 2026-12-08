@@ -362,6 +362,8 @@
     box.innerHTML = '<form class="ct-form" id="ctFormDados" novalidate><label class="campo-rot">Nome<input class="campo" id="ctDNome" autocomplete="name" maxlength="80" value="' + esc(c.nome) + '"></label>' +
       '<label class="campo-rot">Celular (WhatsApp)<input class="campo num" id="ctDFone" inputmode="tel" autocomplete="tel" placeholder="(16) 99999-9999" value="' + esc(c.fone) + '"></label>' +
       '<label class="campo-rot">Email<input class="campo" value="' + esc(c.email) + '" disabled></label>' +
+      // aniversário (opcional): a loja pode mandar um mimo na semana (Marketing → Campanhas)
+      '<label class="campo-rot">Aniversário <small>(opcional, dia/mês)</small><input class="campo num" id="ctDNasc" inputmode="numeric" maxlength="5" placeholder="25/03" value="' + esc(c.nascimento ? c.nascimento.slice(-2) + '/' + c.nascimento.slice(-5, -3) : '') + '"></label>' +
       '<label class="ct-check"><input type="checkbox" id="ctDOfertas"' + (c.ofertas ? ' checked' : '') + '><span>Quero receber promoções da ' + LOJA_TXT + ' por email</span></label>' +
       '<p class="ct-erro" id="ctErro" role="alert"></p><button class="btn btn-verde ct-largo" type="submit">Salvar alterações</button></form>' +
       '<div class="ct-sair"><button type="button" class="btn btn-ghost ct-largo" data-ct="sair">Sair da conta</button><button type="button" class="link-acao perigo" data-ct="excluir">Excluir minha conta</button></div>';
@@ -452,12 +454,13 @@
         if (v.replace(/\D/g, '').length < 10) { erroEm('Digite o celular com DDD.'); return; }
         if (await salvaConta({ fone: v })) terminaEntrada(false);
       } else if (f.id === 'ctFormDados') {
-        const ok = await salvaConta({ nome: $('#ctDNome').value.trim(), fone: $('#ctDFone').value.trim(), ofertas: $('#ctDOfertas').checked }, 'Dados salvos.');
+        const ok = await salvaConta({ nome: $('#ctDNome').value.trim(), fone: $('#ctDFone').value.trim(), ofertas: $('#ctDOfertas').checked, nascimento: ($('#ctDNasc') || {}).value || '' }, 'Dados salvos.');
         if (ok) { const t = $('#conta .ct-perfil h2'); if (t) t.textContent = 'Olá, ' + (primeiro(K.conta.nome) || 'cliente'); const av = $('#conta .ct-av'); if (av) av.textContent = inicial(K.conta.nome); }
       }
     });
     box.addEventListener('input', (e) => {
       const t = e.target;
+      if (t.id === 'ctDNasc') { const d = t.value.replace(/\D/g, '').slice(0, 4); t.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; return; }
       if (t.id === 'ctCodigo') {
         const v = t.value.replace(/\D/g, '').slice(0, 6);
         if (t.value !== v) t.value = v;

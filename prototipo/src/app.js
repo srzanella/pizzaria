@@ -1846,7 +1846,7 @@
     T.aplic.forEach((a) => { h += '<div class="promo-aplicada">' + ICO.festa + '<span>' + esc(a.nome) + (a.brinde ? ' · ' + esc((adicional(a.brinde) || {}).nome) + ' grátis' : '') + '</span><b class="num">' + (a.tipo === 'frete_gratis' ? 'frete grátis' : '−' + brl(a.valor)) + '</b></div>'; });
     if (T.dica) h += '<div class="barra-promo"><p>' + ICO.presente + '<span>' + esc(T.dica.texto) + '</span></p><div class="trilho"><div class="enche" style="width:' + Math.round(T.dica.pct * 100) + '%"></div></div>' + (T.dica.pid ? '<button class="link-acao" type="button" data-dica="1">Adicionar agora</button>' : '') + '</div>';
     if (subtotal() < (D.config.pedidoMinimo || 0)) h += '<div class="info-box">Pedido mínimo de <b>' + brl(D.config.pedidoMinimo) + '</b> em produtos. Faltam ' + brl(D.config.pedidoMinimo - subtotal()) + '.</div>';
-    if (D.promocoes.some((p) => p.ativa && p.quando.cupom)) h += '<label class="campo-rot">Tem cupom?<input class="campo" id="ckCupom" value="' + esc(CK.cupom) + '" placeholder="Digite o código" autocomplete="off"></label>';
+    if (D.promocoes.some((p) => p.ativa && p.quando.cupom) || (window.ExtrasPP && !BALCAO && ExtrasPP.aceitaCupom())) h += '<label class="campo-rot">Tem cupom?<input class="campo" id="ckCupom" value="' + esc(CK.cupom) + '" placeholder="Digite o código" autocomplete="off">' + (window.ExtrasPP ? ExtrasPP.notaCupom() : '') + '</label>';
     h += '<button class="btn btn-ghost" type="button" data-ck="outra">+ Montar outra pizza</button>';
     return h + htmlCombina();
   }
@@ -1857,14 +1857,16 @@
   }
   // "Combina com…": acompanhamentos e bebidas em cartões desenhados; um toque põe no pedido, nada é obrigatório
   function htmlCombina() {
-    const grupos = [['acompanhamento', 'Pra acompanhar'], ['bebida', 'Pra beber']].map(([tipo, rot]) => [rot, D.adicionais.filter((a) => a.tipo === tipo && a.ativo !== false)]).filter(([, l]) => l.length);
+    // os destaques da loja e os mais pedidos primeiro (Marketing → Venda adicional)
+    const ord = (l) => (window.ExtrasPP && !BALCAO ? ExtrasPP.ordena(l) : l);
+    const grupos = [['acompanhamento', 'Pra acompanhar'], ['bebida', 'Pra beber']].map(([tipo, rot]) => [rot, ord(D.adicionais.filter((a) => a.tipo === tipo && a.ativo !== false))]).filter(([, l]) => l.length);
     if (!grupos.length) return '';
     return '<section class="combina" aria-labelledby="ckCombina"><div class="combina-cab"><h4 id="ckCombina">Combina com…</h4><span>opcional</span></div>' +
       grupos.map(([rot, itens]) => (grupos.length > 1 ? '<p class="combina-sub">' + rot + '</p>' : '') + '<div class="combina-trilho" role="list" aria-label="' + rot + '">' + itens.map(cartaoCombina).join('') + '</div>').join('') + '</section>';
   }
   function cartaoCombina(a) {
     const q = qtdItem(a.id);
-    return '<div class="combina-card' + (q ? ' no-pedido' : '') + (a.esgotado ? ' esgotado' : '') + '" role="listitem" data-combina="' + esc(a.id) + '"' + (!q && !a.esgotado ? ' data-ad-card="' + esc(a.id) + '"' : '') + '>' +
+    return '<div class="combina-card' + (q ? ' no-pedido' : '') + (a.esgotado ? ' esgotado' : '') + (a._top ? ' ex-top-wrap' : '') + '" role="listitem" data-combina="' + esc(a.id) + '"' + (!q && !a.esgotado ? ' data-ad-card="' + esc(a.id) + '"' : '') + '>' + (a._top ? '<span class="ex-top">mais pedido junto</span>' : '') +
       '<span class="combina-arte" aria-hidden="true">' + arteAdicional(a) + '</span>' +
       '<span class="combina-nome">' + esc(a.nome) + '</span>' + (a.exemplo ? tagExemplo() : '') +
       '<span class="combina-preco num">' + brl(a.preco) + '</span>' +
@@ -1878,7 +1880,7 @@
     let h = '<section class="ck-bloco" aria-labelledby="ckTitModo"><h4 class="ck-tit" id="ckTitModo">Como você quer receber?</h4><div class="ck-modos" role="group" aria-labelledby="ckTitModo">' +
       '<button type="button" class="op" data-modo-ck="entrega" aria-pressed="' + (CK.modo === 'entrega') + '">' + ICO.moto + '<span class="nome">Entrega</span><small>' + esc(D.config.tempoEntrega) + '</small></button>' +
       '<button type="button" class="op" data-modo-ck="retirada" aria-pressed="' + (CK.modo === 'retirada') + '">' + ICO.sacola + '<span class="nome">Retirada</span><small>' + esc(D.config.tempoRetirada) + ' · sem taxa</small></button></div></section>';
-    h += '<section class="ck-bloco" aria-labelledby="ckTitDados"><h4 class="ck-tit" id="ckTitDados">Seus dados</h4><div class="form-grid"><label class="campo-rot">Seu nome<input class="campo" id="ckNome" value="' + esc(CK.nome) + '" autocomplete="name"></label><label class="campo-rot">WhatsApp com DDD<input class="campo num" id="ckFone" value="' + esc(CK.fone) + '" inputmode="tel" autocomplete="tel" placeholder="(16) 9 0000-0000"></label></div>';
+    h += '<section class="ck-bloco" aria-labelledby="ckTitDados"><h4 class="ck-tit" id="ckTitDados">Seus dados</h4><div class="form-grid"><label class="campo-rot">Seu nome<input class="campo" id="ckNome" value="' + esc(CK.nome) + '" autocomplete="name"></label><label class="campo-rot">WhatsApp com DDD<input class="campo num" id="ckFone" value="' + esc(CK.fone) + '" inputmode="tel" autocomplete="tel" placeholder="(16) 9 0000-0000">' + (window.ExtrasPP && !BALCAO ? ExtrasPP.notaCarrinho() : '') + '</label></div>';
     if (!BALCAO && window.ContaPP && ContaPP.ativa && !contaAtual()) h += '<button type="button" class="entrar-dica" data-ck="entrar">' + ICO.entrar + '<span>Já pediu antes? <b>Entre</b> e use seus endereços salvos</span></button>';
     h += '</section>';
     if (CK.modo === 'retirada') h += '<div class="info-box"><b>Retire em:</b>' + esc(D.config.endereco) + '<span>Pronto em ' + esc(D.config.tempoRetirada) + '.</span></div>';
@@ -3288,7 +3290,8 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: true, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, anima, toast });
-      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if ($('#gaveta').classList.contains('aberto') && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if ($('#gaveta').classList.contains('aberto') && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast,
+        ck: () => CK, carrinho: () => ({ itens: CART.map((l) => ({ qtd: l.qtd, nome: l.tipo === 'pizza' ? 'Pizza ' + nomeTam(l.tamanho) + ' · ' + descPizza(l) : (adicional(l.itemId) || { nome: 'Item' }).nome })), total: totais().total }) }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);
