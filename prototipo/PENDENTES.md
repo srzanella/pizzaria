@@ -236,21 +236,42 @@ com taxa de serviço e impressão em bobina, rodízio com fila por sabor, relat�
    Android e a impressão da conta pelo navegador da maquininha.
 5. **Desfazer uma fornada** registrada por engano na tela do forno (hoje o toque registra e avisa os garçons na hora).
 
-## Vídeo do Salão: refazer depois da logo (pedido em 04/12/2026)
+## Vídeos comerciais (feitos em 04/12/2026)
 
-O vídeo de 04/12 (`dados/video/forni-salao.mp4`) fica como está até o dono terminar a **logo do produto** e a
-identidade visual. Quando estiver pronta, refazer com:
+Dois vídeos 1920×1080 com a marca Forni, voz "cedar" da OpenAI (`gpt-4o-mini-tts`) e trilha autoral gerada por
+código (bossa leve: violão, piano elétrico, baixo e percussão; o arpejo desenha o anel da logo e o sino cai no ponto):
 
-1. **Logo e identidade novas** nas cartelas de abertura e encerramento e na marca do canto (hoje é um ícone
-   provisório desenhado em CSS em `dados/video/monta-salao.js`).
-2. **Voz "cedar"** da OpenAI no lugar da "nova" (`VOZ` em `dados/video/voz-salao.js`; conferir se o modelo
-   `gpt-4o-mini-tts` aceita essa voz e regravar todos os blocos).
-3. **Música autoral**, composta pelo Claude: trilha instrumental própria (sem trecho de música existente), gerada por
-   código e mixada baixa por baixo da narração, subindo nas cartelas e terminando junto com o encerramento.
-4. **Rodízio "passando nas mesas"** no roteiro: sinal da mesa (tablet destacado), "na minha mão" do garçom e a tela do
-   forno. O roteiro novo volta para aprovação do dono antes de gerar a voz.
+- `dados/video/forni-apresentacao.mp4`: apresentação comercial do sistema todo (roteiro em `roteiro-forni.md`).
+- `dados/video/forni-apresentacao-vertical.mp4`: a mesma apresentação em 1080×1920 para Reels e Status (título no
+  alto, aparelho no meio, legenda acima da faixa de baixo que o Reels cobre; `monta-video.js forni --vertical`).
+- `dados/video/forni-salao.mp4`: Módulos Salão e Rodízio, versão 2, com o rodízio passando nas mesas e a tela do forno
+  (roteiro em `roteiro-salao.md`; a versão 1 ficou em `roteiro-salao-v1.md`).
 
-Para refazer: `voz-salao.js` → `cenas-salao.js` → `monta-salao.js` (lojas `teste-video-salao` e `teste-video-ativa`).
+Para refazer (tudo em `dados/video`, fora do Git; só lojas `teste-video-*`, nunca a Pereira):
+`node voz.js <forni|salao> [blocos]` → `node cenas-<forni|salao>.js [cenas]` → `node monta-video.js <forni|salao>`
+(`--previa` mostra as cartelas sem montar). Blocos, títulos e cartelas ficam em `videos.js`; a música em `musica.js`.
+
+Em aberto: o slogan do encerramento ("O delivery é seu. O lucro também.") é provisório até o dono decidir.
+
+**Anúncio do Instagram (feito em 05/12/2026):** `dados/video/forni-anuncio-9x16.mp4` (Reels e Stories) e
+`forni-anuncio-4x5.mp4` (feed), 35 s, roteiro em `roteiro-anuncio.md`: gancho "Aquele aplicativo famoso fica com vinte
+por cento de cada pedido?" (ajuste do mesmo dia: o app só nas entrelinhas, sem nome e sem logo parecida; na tela uma
+pizza em 5 fatias e um ícone de app genérico, vermelho com uma sacola, que leva a fatia de 20%), o "sistema feio" (desenho nosso, sem marca, que racha e cai), a logo, os templates, o pedido no WhatsApp,
+a gestão, o app do entregador (com a nota "nos planos Casa Cheia e Rede"), o mapa do cliente e o salão; fim com
+"Teste grátis por 14 dias" e "Loja no ar em 2 dias", sem preço. Legenda grande palavra a palavra (o tempo de cada
+palavra vem da transcrição da narração) e o texto dentro da área segura do Reels.
+Para refazer: `node voz.js anuncio` → `node cenas-anuncio.js [temas|entrega]` → `node monta-anuncio.js [9x16|4x5]
+[--previa]`. A cena "entrega" põe o plano Casa Cheia na loja de teste só enquanto grava e depois a devolve como estava.
+
+**Série de anúncios (aprovada e produzida em 06/12/2026):** como a mesma pessoa vê vários anúncios em dias diferentes,
+mais cinco, cada um com gancho próprio e o mesmo fim (roteiro e regras em `dados/video/roteiro-anuncios-serie.md`):
+B. O pedido do cliente (36 s, o pedido da Marina pelo celular, do link ao "pedir de novo"), C. A noite do lojista (35 s,
+o mesmo pedido na gestão: quadro, comanda, esgotado, entregador e fechamento), D1. Zero (14 s), D2. Salão (13 s) e
+E. Começar é fácil (21 s, para quem já assistiu: cardápio de papel, contato no mesmo dia, loja no ar em 2 dias).
+Cada um em 9:16 e 4:5: `dados/video/forni-anuncio-<cliente|lojista|zero|salao|facil>-<9x16|4x5>.mp4`.
+Para refazer: `node voz.js anuncio-<nome>` → `node cenas-serie.js [cena]` → `node monta-anuncio.js <nome> [9x16|4x5]
+[--previa|--palavras]`. Falta o dono decidir: a ordem de exibição no Gerenciador de Anúncios da Meta (sugestão no
+roteiro), o slogan e se quer a versão para hamburgueria.
 
 ## Visual e movimento (fases 0 a 5, feitas em 29/11/2026; veja DESIGN.md)
 
