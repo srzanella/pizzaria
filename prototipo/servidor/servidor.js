@@ -40,7 +40,7 @@ const ENV_PROD = path.join(AQUI, 'producao.env');
 const CRED = path.join(RAIZ, 'CREDENCIAIS-SERVIDOR.md');
 const REMOTO = '/opt/pizzaria';
 const CHAVE_PADRAO = path.join(os.homedir(), '.ssh', 'pizzaria_servidor');
-const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'loja.js', 'saas.js', 'salao.js', 'recursos.js', 'forni.js', 'temas.js', 'vitrine.js', 'push.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js', 'cardapio-lanches.js', 'precos-lanches.js', 'tipos.js', 'cardapio-restaurante.js', 'precos-restaurante.js', 'demo-restaurante.js', 'mercadopago.js', 'pagamentos.js', 'segredos.js', 'whatsapp.js', 'agenda.js', 'avaliacoes.js', 'fidelidade.js', 'src/tamanhos.js'];
+const ARQUIVOS_APP = ['Dockerfile', '.dockerignore', 'package.json', 'package-lock.json', 'server.js', 'loja.js', 'saas.js', 'salao.js', 'recursos.js', 'forni.js', 'temas.js', 'vitrine.js', 'push.js', 'demo.js', 'contas.js', 'entregadores.js', 'email.js', 'enderecos.js', 'importa-ibge.js', 'equipe.js', 'precos.js', 'cardapio.js', 'cardapio-lanches.js', 'precos-lanches.js', 'tipos.js', 'cardapio-restaurante.js', 'precos-restaurante.js', 'demo-restaurante.js', 'mercadopago.js', 'pagamentos.js', 'segredos.js', 'whatsapp.js', 'agenda.js', 'avaliacoes.js', 'fidelidade.js', 'marketing.js', 'src/tamanhos.js'];
 
 /* ---------------- argumentos ---------------- */
 const COM_VALOR = new Set(['dominio', 'porta', 'chave', 'apk', 'usuario', 'dominio-base', 'produto']);
