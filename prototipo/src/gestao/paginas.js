@@ -74,10 +74,24 @@ function telaLogin(msg) {
     catch (er) { $('#lErro').textContent = er.status === 401 ? 'Usuário ou senha incorretos.' : er.message; b.disabled = false; }
   });
 }
+/* menu lateral: grupos que abrem e fecham; o estado fica guardado neste navegador.
+   Sem escolha guardada, só "Operação" vem aberto; o grupo da página atual sempre abre. */
+const NAV_ESTADO = (() => { try { return JSON.parse(localStorage.getItem('nav-grupos') || '{}'); } catch (e) { return {}; } })();
+const navAberto = (g) => (NAV_ESTADO[g] === undefined ? g === 'Operação' : !!NAV_ESTADO[g]);
+function navAbre(grupo, aberto, guarda) {
+  if (!grupo) return;
+  grupo.classList.toggle('fechado', !aberto);
+  const b = grupo.querySelector('.nav-tit'); if (b) b.setAttribute('aria-expanded', String(aberto));
+  if (guarda) { NAV_ESTADO[grupo.dataset.grupo] = aberto; try { localStorage.setItem('nav-grupos', JSON.stringify(NAV_ESTADO)); } catch (e) {} }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.lateral .nav-tit');
+  if (b) { const g = b.closest('.nav-grupo'); navAbre(g, g.classList.contains('fechado'), true); }
+});
 function montaApp() {
   $('#raiz').innerHTML = '<div class="app" id="app">' +
     '<aside class="lateral" id="lateral" aria-label="Menu"><div class="marca"><img src="' + LOGOS.h + '" alt="' + esc(nomeLoja()) + '"><span>Gestão</span></div><nav>' +
-    NAV.map(([g, itens]) => '<div class="nav-grupo">' + (g ? '<span class="nav-tit">' + esc(g) + '</span>' : '') + itens.filter(([id]) => (E.usuario.admin || !SO_ADMIN.has(id)) && (!NAV_SE[id] || NAV_SE[id]())).map(([id, n]) => '<a class="nav-item" href="#/' + id + '" data-rota="' + id + '">' + icone(id) + '<span>' + esc(n) + '</span>' + (id === 'aovivo' ? '<b class="nav-badge" id="badgeNovos" hidden></b>' : id === 'salao' ? '<b class="nav-badge" id="badgeSalao" hidden></b>' : '') + '</a>').join('') + '</div>').join('') +
+    NAV.map(([g, itens]) => '<div class="nav-grupo' + (g && !navAberto(g) ? ' fechado' : '') + '"' + (g ? ' data-grupo="' + esc(g) + '"' : '') + '>' + (g ? '<button type="button" class="nav-tit" aria-expanded="' + navAberto(g) + '">' + esc(g) + '</button>' : '') + '<div class="nav-itens">' + itens.filter(([id]) => (E.usuario.admin || !SO_ADMIN.has(id)) && (!NAV_SE[id] || NAV_SE[id]())).map(([id, n]) => '<a class="nav-item" href="#/' + id + '" data-rota="' + id + '">' + icone(id) + '<span>' + esc(n) + '</span>' + (id === 'aovivo' ? '<b class="nav-badge" id="badgeNovos" hidden></b>' : id === 'salao' ? '<b class="nav-badge" id="badgeSalao" hidden></b>' : '') + '</a>').join('') + '</div></div>').join('') +
     '</nav><div class="lateral-pe"><a href="/" target="_blank" rel="noopener">Ver o site ↗</a>' + assinaturaForni() + '</div></aside>' +
     '<div class="principal"><header class="topo"><button type="button" class="menu-btn" id="menuBtn" aria-label="Abrir o menu" aria-expanded="false"><i></i><i></i><i></i></button><h1 id="titulo"></h1>' +
     '<div class="topo-acoes"><div id="periodoBox"></div><span class="vivo off" id="vivo" role="status"><i aria-hidden="true"></i><span>conectando…</span></span>' +
@@ -145,6 +159,7 @@ function rota() {
   const antes = E.rota + '|' + E.param;
   E.rota = r; E.param = param ? decodeURIComponent(param) : '';
   $$('.nav-item').forEach((a) => a.setAttribute('aria-current', a.dataset.rota === r ? 'page' : 'false'));
+  const ativo = $('.nav-item[aria-current="page"]'); if (ativo) { const g = ativo.closest('.nav-grupo.fechado'); if (g) navAbre(g, true, false); }
   $('#titulo').textContent = TITULOS[r];
   document.title = TITULOS[r] + ' · Gestão · ' + nomeLoja();
   // página nova começa do topo (o menu é fixo; antes a rolagem da página anterior ficava)
