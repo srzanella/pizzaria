@@ -33,6 +33,15 @@ a{color:var(--verde)}
 .marca span{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--verde)}
 .nav-grupo{display:grid;gap:2px;margin-top:14px}
 .nav-tit{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;opacity:.55;padding:6px 10px 4px}
+button.nav-tit{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;color:inherit;font-family:inherit;text-align:left;cursor:pointer;border-radius:8px;transition:opacity .15s}
+button.nav-tit:hover,button.nav-tit:focus-visible{opacity:.9}
+button.nav-tit::after{content:'';margin-left:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);transition:transform .2s;order:3}
+.nav-grupo.fechado button.nav-tit::after{transform:rotate(-45deg)}
+.nav-itens{display:grid;gap:2px}
+.nav-grupo.fechado .nav-itens{display:none}
+.nav-grupo.fechado{margin-top:6px}
+.nav-grupo.fechado:has(.nav-badge:not([hidden])) button.nav-tit::before{content:'';order:2;margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--tomate)}
+.nav-grupo.fechado:has(.nav-badge:not([hidden])) button.nav-tit::after{margin-left:0}
 .nav-item{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:11px;color:inherit;text-decoration:none;font-weight:600;font-size:14.5px;transition:background .15s}
 .nav-item:hover{background:rgba(255,255,255,.08)}
 .nav-item[aria-current="page"]{background:var(--creme);color:var(--verde);font-weight:800}

@@ -133,7 +133,7 @@ const gestao = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><m
   '\n<script type="application/json" id="pp-data">' + JSON.stringify(dadosGestao).replace(/</g, '\\u003c') + '</script>' +
   '\n<script>\n' + ler('tamanhos.js') + '\n</script>' +
   '\n<script>\n' + ler('efeitos.js') + '\n</script>' +
-  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js', 'extras.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + editorRestaurante() + '\n' + g('analises.js') + '\n})();\n</script>\n</body></html>\n';
+  '\n<script>\n(function () {\n\'use strict\';\n' + ['base.js', 'graficos.js', 'paginas.js', 'entregadores.js', 'configuracoes.js', 'marca.js', 'salao.js', 'automacao.js', 'extras.js'].filter((f) => fs.existsSync(path.join(src, 'gestao', f))).map(g).join('\n') + '\n' + comDesenho(g('cardapio.js'), 'gestao/cardapio.js') + '\n' + editorLanches() + '\n' + editorRestaurante() + '\n' + g('analises.js') + '\n' + g('marketing.js') + '\n})();\n</script>\n</body></html>\n';
 fs.writeFileSync(path.join(dist, 'gestao.html'), gestao);
 console.log('dist/gestao.html gerado:', (gestao.length / 1024).toFixed(0) + ' KB');
 

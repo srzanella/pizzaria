@@ -210,35 +210,44 @@ function calcula(rows, faixas) {
 const diasDoPeriodo = (de, ate) => { const l = []; for (let d = de; d <= ate; d = somaDias(d, 1)) l.push(d); return l; };
 function aberto(dia) { const h = (D.horarios || []).find((x) => x.dia === dowDe(dia)); return !h || h.aberto !== false; }
 
-/* ---------------- clientes: segmentos ---------------- */
+/* ---------------- clientes: 9box (valor × recência) ----------------
+   Valor: o gasto do cliente nos terços da base da loja (alto pede também 2 pedidos ou mais).
+   Recência: há quantos dias ele não pede, comparado ao ritmo DELE (intervalo médio entre os pedidos; com um pedido só,
+   o ritmo típico da loja), entre 7 e 60 dias: em dia até 1,5 ritmo, esfriando até 3, sumido depois disso.
+   O segmento de cada cliente é o quadro ("alto-esfriando"...); o Marketing (marketing.js) diz o que fazer com cada um. */
 function segmentaClientes(lista, hoje) {
   const comPedido = lista.filter((c) => c.pedidos > 0);
-  const gastos = comPedido.map((c) => c.gasto).sort((a, b) => a - b);
-  const p90 = gastos.length ? gastos[Math.floor(gastos.length * 0.9)] : Infinity;
   for (const c of lista) {
     c.semPedir = c.ultimo ? difDias(c.ultimo, hoje) : null;
     c.desde = c.primeiro ? difDias(c.primeiro, hoje) : null;
     c.ticket = c.pedidos ? c.gasto / c.pedidos : 0;
     c.freq = c.pedidos > 1 && c.primeiro && c.ultimo ? difDias(c.primeiro, c.ultimo) / (c.pedidos - 1) : null;
-    const f = c.flags = {
-      vip: c.pedidos >= 3 && c.gasto >= p90,
-      frequente: c.pedidos >= 4,
-      novo: c.desde != null && c.desde <= 30,
-      risco: c.pedidos >= 2 && c.semPedir != null && c.semPedir > 30 && c.semPedir <= 60,
-      inativo: c.semPedir != null && c.semPedir > 60,
-      semFone: !c.fone,
-      conta: !!c.conta
-    };
-    c.segmento = !c.pedidos ? 'cancelou' : f.inativo ? 'inativo' : f.risco ? 'risco' : f.vip ? 'vip' : f.novo ? 'novo' : f.frequente ? 'frequente' : 'ocasional';
+  }
+  const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+  const ritmoLoja = lim(mediana(comPedido.filter((c) => c.freq != null && c.freq > 0).map((c) => c.freq)) || 21, 7, 45);
+  const gastos = comPedido.map((c) => c.gasto).sort((a, b) => a - b);
+  const t1 = gastos.length ? gastos[Math.floor(gastos.length / 3)] : 0, t2 = gastos.length ? gastos[Math.floor(gastos.length * 2 / 3)] : 0;
+  for (const c of lista) {
+    const ciclo = lim(c.freq != null && c.freq > 0 ? c.freq : ritmoLoja, 7, 60);
+    c.ciclo = ciclo;
+    const rec = c.semPedir == null ? 'sumido' : c.semPedir <= ciclo * 1.5 ? 'emdia' : c.semPedir <= ciclo * 3 ? 'esfriando' : 'sumido';
+    const valor = c.gasto >= t2 && c.pedidos >= 2 ? 'alto' : c.gasto >= t1 && (c.pedidos >= 2 || c.gasto > t1) ? 'medio' : 'baixo';
+    c.box = valor + '-' + rec;
+    c.segmento = c.pedidos ? c.box : 'cancelou';
+    c.flags = { novo: c.desde != null && c.desde <= 30, semFone: !c.fone, conta: !!c.conta };
+    c.flags[c.box] = !!c.pedidos;
   }
   return lista;
 }
 const SEGMENTOS = {
-  vip: ['VIP', 'Os 10% que mais gastam, com 3 pedidos ou mais'],
-  frequente: ['Frequente', '4 pedidos ou mais'],
-  novo: ['Novo', 'Primeiro pedido nos últimos 30 dias'],
-  risco: ['Em risco', 'Pediu 2 vezes ou mais e sumiu há 31 a 60 dias'],
-  inativo: ['Inativo', 'Sem pedir há mais de 60 dias'],
-  ocasional: ['Ocasional', 'Pede de vez em quando'],
+  'alto-emdia': ['Fãs da casa', 'Gastam muito e pedem no ritmo de sempre'],
+  'alto-esfriando': ['Fã esfriando', 'Gastam muito, mas já passaram do ritmo deles'],
+  'alto-sumido': ['Fã perdido', 'Gastavam muito e sumiram: bem mais que o triplo do ritmo deles'],
+  'medio-emdia': ['Regulares', 'Gasto médio e pedem no ritmo de sempre'],
+  'medio-esfriando': ['Regular esfriando', 'Gasto médio, já passaram do ritmo deles'],
+  'medio-sumido': ['Regular sumido', 'Gasto médio e sumiram'],
+  'baixo-emdia': ['Estreantes', 'Pediram pouco até agora e estão em dia (muitos são clientes novos)'],
+  'baixo-esfriando': ['Estreante esfriando', 'Pediram pouco e não voltaram no tempo esperado'],
+  'baixo-sumido': ['Ocasionais sumidos', 'Pediram pouco e sumiram'],
   cancelou: ['Só cancelou', 'Nenhum pedido concluído']
 };

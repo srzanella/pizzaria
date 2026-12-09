@@ -935,13 +935,14 @@
     if (T.dica) h += '<div class="barra-promo"><p>' + esc(T.dica.texto) + '</p><div class="trilho"><div class="enche" style="width:' + Math.round(T.dica.pct * 100) + '%"></div></div></div>';
     h += '<button class="btn btn-ghost" type="button" data-ck="outro">+ Escolher mais um lanche</button>';
     h += htmlSugestoes();
-    if (promosValor().some((p) => p.quando && p.quando.cupom)) h += '<label class="campo-rot">Tem cupom?<input class="campo" id="ckCupom" value="' + esc(CK.cupom) + '" placeholder="Digite o código" autocomplete="off"></label>';
+    if (promosValor().some((p) => p.quando && p.quando.cupom) || (window.ExtrasPP && !BALCAO && ExtrasPP.aceitaCupom())) h += '<label class="campo-rot">Tem cupom?<input class="campo" id="ckCupom" value="' + esc(CK.cupom) + '" placeholder="Digite o código" autocomplete="off">' + (window.ExtrasPP ? ExtrasPP.notaCupom() : '') + '</label>';
     return h;
   }
   function htmlSugestoes() {
     let h = '';
     [['acompanhamento', 'Que tal uma porção?'], ['bebida', 'E pra beber?']].forEach(([tipo, tit]) => {
-      const its = lista('itens').filter((a) => a.tipo === tipo && ativo(a) && a.preco != null);
+      const its0 = lista('itens').filter((a) => a.tipo === tipo && ativo(a) && a.preco != null);
+      const its = window.ExtrasPP && !BALCAO ? ExtrasPP.ordena(its0) : its0; // destaques e mais pedidos primeiro (Marketing)
       if (!its.length) return;
       h += '<div class="sug" role="group" aria-label="' + tit + '"><div class="sug-cab"><b>' + tit + '</b><small>um toque e vai junto</small></div><div class="sug-linha">' + its.map(htmlSug).join('') + '</div></div>';
     });
@@ -949,7 +950,7 @@
   }
   function htmlSug(a) {
     const q = qtdItem(a.id), esg = !disp(a);
-    return '<div class="sug-card' + (q ? ' tem' : '') + (esg ? ' esg' : '') + '"><button type="button" class="sug-face" data-sug="' + esc(a.id) + '"' + (esg ? ' disabled' : '') + ' aria-label="' + (esg ? esc(a.nome) + ', esgotado hoje' : (q ? 'Mais um ' : 'Pôr ') + esc(a.nome) + ' no pedido, ' + brl(a.preco)) + '">' +
+    return '<div class="sug-card' + (q ? ' tem' : '') + (esg ? ' esg' : '') + (a._top ? ' ex-top-wrap' : '') + '">' + (a._top ? '<span class="ex-top">mais pedido junto</span>' : '') + '<button type="button" class="sug-face" data-sug="' + esc(a.id) + '"' + (esg ? ' disabled' : '') + ' aria-label="' + (esg ? esc(a.nome) + ', esgotado hoje' : (q ? 'Mais um ' : 'Pôr ') + esc(a.nome) + ' no pedido, ' + brl(a.preco)) + '">' +
       '<span class="ic" aria-hidden="true">' + icoItem(a) + '</span><span class="n">' + esc(a.nome) + '</span><span class="p num">' + (esg ? 'esgotado hoje' : brl(a.preco)) + '</span><span class="mais" aria-hidden="true">+</span></button>' +
       (q ? '<span class="qtd-ctrl"><button type="button" data-sug-menos="' + esc(a.id) + '" aria-label="Tirar um ' + esc(a.nome) + '">−</button><span class="num">' + q + '</span><button type="button" data-sug-mais="' + esc(a.id) + '" aria-label="Mais um ' + esc(a.nome) + '">+</button></span>' : '') + '</div>';
   }
@@ -968,7 +969,7 @@
       '<div class="seg" role="radiogroup" aria-label="Entrega ou retirada" data-v="' + (CK.modo || '') + '"><span class="seg-ind" aria-hidden="true"></span>' +
       '<button type="button" role="radio" aria-checked="' + (CK.modo === 'entrega') + '" data-modo-ck="entrega">Entrega<small>' + esc(c.tempoEntrega || '') + '</small></button>' +
       '<button type="button" role="radio" aria-checked="' + (CK.modo === 'retirada') + '" data-modo-ck="retirada">Retirada<small>' + esc(c.tempoRetirada || '') + ' · sem taxa</small></button></div>' +
-      '<div class="form-grid"><label class="campo-rot">Seu nome<input class="campo" id="ckNome" value="' + esc(CK.nome) + '" autocomplete="name"></label><label class="campo-rot">WhatsApp com DDD<input class="campo num" id="ckFone" value="' + esc(CK.fone) + '" inputmode="tel" autocomplete="tel" placeholder="(11) 9 0000-0000"></label></div>';
+      '<div class="form-grid"><label class="campo-rot">Seu nome<input class="campo" id="ckNome" value="' + esc(CK.nome) + '" autocomplete="name"></label><label class="campo-rot">WhatsApp com DDD<input class="campo num" id="ckFone" value="' + esc(CK.fone) + '" inputmode="tel" autocomplete="tel" placeholder="(11) 9 0000-0000">' + (window.ExtrasPP && !BALCAO ? ExtrasPP.notaCarrinho() : '') + '</label></div>';
     if (!BALCAO && window.ContaPP && ContaPP.ativa && !contaAtual()) h += '<button type="button" class="entrar-dica" data-ck="entrar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="8.2" r="3.8"/><path d="M4.5 20.2c1-4 4-6.2 7.5-6.2s6.5 2.2 7.5 6.2"/></svg><span>Já pediu antes? <b>Entre</b> e use seus endereços salvos</span></button>';
     if (CK.modo === 'retirada') h += '<div class="info-box"><b>Retire em:</b>' + esc(c.endereco || 'no endereço da loja (mandamos no WhatsApp)') + '<span>Pronto em ' + esc(c.tempoRetirada || '') + '.</span></div>';
     if (CK.modo === 'entrega') h += htmlEndereco();
@@ -1806,7 +1807,8 @@
       MESA.iniciar({ toast, LOGOS, nomeLoja, rodizio: false, esvaziar: esvaziaMesa, aoMudar });
     } else if (window.PedidosPP) {
       PedidosPP.iniciar({ D: () => D, LOGOS, miniSVG, desenhoPedido, anima, toast });
-      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if (gavetaAberta() && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast }); // agendado, avaliações e fidelidade (extras.js)
+      if (window.ExtrasPP) ExtrasPP.iniciar({ D: () => D, render: () => { if (gavetaAberta() && !CK.enviado) renderGaveta(); }, podePedir, get balcao() { return !!BALCAO; }, mesa: false, toast,
+        ck: () => CK, carrinho: () => ({ itens: CART.map((l) => ({ qtd: l.qtd, nome: nomeLinha(l) })), total: totais().total }) }); // agendado, avaliações e fidelidade (extras.js)
       const balcaoHash = async () => {
         if (location.hash !== '#balcao') return;
         history.replaceState(null, '', location.pathname + location.search);

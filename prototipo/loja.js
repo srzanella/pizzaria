@@ -174,7 +174,8 @@ module.exports = function criaLoja(L) {
   ` + require('./equipe.js').ESQUEMA    // usuários da equipe
     + require('./cardapio.js').ESQUEMA  // cardápio publicado pela gestão (versões) e fotos dos sabores
     + require('./salao.js').ESQUEMA     // módulos Salão e Rodízio: mesas e contas das mesas
-    + require('./agenda.js').ESQUEMA + require('./avaliacoes.js').ESQUEMA + require('./fidelidade.js').ESQUEMA; // pedido agendado, avaliações e fidelidade
+    + require('./agenda.js').ESQUEMA + require('./avaliacoes.js').ESQUEMA + require('./fidelidade.js').ESQUEMA // pedido agendado, avaliações e fidelidade
+    + require('./marketing.js').ESQUEMA; // Marketing: campanhas, cupom pessoal, carrinhos, indicações, aniversário
   // esquema e importação com trava: várias instâncias subindo juntas não brigam
   async function preparaBanco() {
     const c = await pool.connect();
@@ -712,6 +713,7 @@ module.exports = function criaLoja(L) {
     publica(salvo.id, 'atualizado');
     push.aoMudar(salvo); // aviso no celular: volta na hora; o envio é depois e um erro só vai para o log (push.js)
     zap.aoMudar(salvo); // aviso automático no WhatsApp (Cloud API), quando a loja ligou (whatsapp.js)
+    await marketing.aoMudar(salvo); // cancelado: o cupom pessoal volta; concluído: a indicação premia os dois (marketing.js)
     await fidelidade.aoMudar(salvo); // concluído: crédito ou selo; cancelado: estorno e devolução do saldo usado (fidelidade.js; erros só no log)
     return salvo;
   }
@@ -948,10 +950,12 @@ module.exports = function criaLoja(L) {
     )
     SELECT a.*, COALESCE(t.sabores, '{}') AS sabores, COALESCE(c.notas, '') AS notas, COALESCE(c.tags, '[]'::jsonb) AS tags,
       ct.id AS conta_id, ct.email AS conta_email, ct.origem AS conta_origem, (ct.google_sub IS NOT NULL) AS conta_google, ct.criado_em AS conta_desde,
-      ct.ultimo_acesso AS conta_acesso, ct.ofertas AS conta_ofertas, (ct.historico_chave IS NOT NULL) AS conta_historico
-    FROM agg a LEFT JOIN top t ON t.cliente_chave = a.chave LEFT JOIN clientes c ON c.chave = a.chave LEFT JOIN contas ct ON ct.fone_chave = a.chave`;
+      ct.ultimo_acesso AS conta_acesso, ct.ofertas AS conta_ofertas, (ct.historico_chave IS NOT NULL) AS conta_historico,
+      (NOT ct.ofertas AND ct.ofertas_em IS NOT NULL) AS conta_recusou, COALESCE(c.nascimento, ct.nascimento) AS nascimento, (o.cliente IS NOT NULL) AS optout
+    FROM agg a LEFT JOIN top t ON t.cliente_chave = a.chave LEFT JOIN clientes c ON c.chave = a.chave LEFT JOIN contas ct ON ct.fone_chave = a.chave LEFT JOIN mk_optout o ON o.cliente = a.chave`;
   const fichaCliente = (l) => ({
     chave: l.chave, nome: l.nome || '', fone: l.fone || '', pedidos: l.pedidos, cancelados: l.cancelados, gasto: Math.round(l.gasto * 100) / 100, primeiro: l.primeiro, ultimo: l.ultimo, bairro: l.bairro || '', cidade: l.cidade || '', canal: l.canal || '', entregas: l.entregas, sabores: l.sabores || [], notas: l.notas, tags: l.tags, demo: !!l.demo,
+    nascimento: l.nascimento || '', semCampanha: !!(l.optout || l.conta_recusou), optout: !!l.optout,
     conta: l.conta_id ? { id: l.conta_id, email: l.conta_email, origem: l.conta_origem, google: !!l.conta_google, desde: l.conta_desde, acesso: l.conta_acesso, ofertas: !!l.conta_ofertas, historico: !!l.conta_historico } : null
   });
   const contaDemo = async () => (await um('SELECT COUNT(*) AS n FROM pedidos WHERE demo')).n;
@@ -984,6 +988,8 @@ module.exports = function criaLoja(L) {
   const agenda = require('./agenda.js')(ctx);
   const avaliacoes = require('./avaliacoes.js')(ctx);
   const fidelidade = require('./fidelidade.js')(Object.assign({ contaDe: contasCli.contaDe }, ctx));
+  // Marketing (marketing.js): campanhas com cupom pessoal, carrinhos, indicações e aniversariantes
+  const marketing = require('./marketing.js')(Object.assign({ contaDe: contasCli.contaDe, lerFidelidade: fidelidade.lerCfg }, ctx));
   cardapio = require('./cardapio.js')(Object.assign({}, ctx, {
     dadosArquivo,
     aoMudar: () => { cachePrecos = { dados: null, p: null }; garanteLojaGeo().catch((e) => console.error('local da pizzaria:', e.message)); }
@@ -1056,7 +1062,7 @@ module.exports = function criaLoja(L) {
     // (senão, depois de publicar, quem está com o site aberto voltava ao WhatsApp e ao modo teste do cardápio modelo)
     if (m === 'GET' && p === '/api/cardapio/publico') { const d = Object.assign({}, dadosSite()); delete d.usuarios; return jsonZ(req, res, 200, { dados: d }); }
     if (p === '/api/cardapio' || p.startsWith('/api/cardapio/')) return cardapio.rota(req, res, url);
-    for (const x of [agenda, avaliacoes, fidelidade]) if (x.atende(p)) return x.rota(req, res, url);
+    for (const x of [agenda, avaliacoes, fidelidade, marketing]) if (x.atende(p)) return x.rota(req, res, url);
 
     // saúde: responde 503 se o banco não estiver acessível (usado pelo Docker e por balanceadores)
     if (m === 'GET' && p === '/api/status') {
@@ -1073,6 +1079,7 @@ module.exports = function criaLoja(L) {
       const v = validaPedido(corpo, !!s);
       await agenda.valida(v, corpo, !!s); // horário agendado (agenda.js): só um que esteja na lista de horários livres
       const fid = s ? null : fidelidade.preparaUso(v, corpo); // o saldo usado sai do total só depois da conferência
+      const cup = s ? null : marketing.preparaCupom(v); // cupom pessoal (marketing.js): idem
       // onde fica a pizzaria: o servidor acha pela base do IBGE (garanteLojaGeo); o que o site manda só vale
       // enquanto não houver nenhum (antes de importar a base). Um cliente não muda o local da loja.
       let lojaGeo = await lerConfig('lojaGeo', null);
@@ -1089,6 +1096,7 @@ module.exports = function criaLoja(L) {
           console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', v.codigo, 'conferido:', c.motivos.join(' · '), c.pagaMenos ? '→ vale ' + v.total.toFixed(2) : '');
         }
       }
+      if (cup) await marketing.aplicaCupom(v, cup); // o desconto do cupom pessoal, só se for deste telefone e ainda valer
       if (fid) await fidelidade.aplicaUso(v, fid, req); // o desconto do saldo, pelo saldo de verdade
       const host = hostDe(req);
       const origem = siteUrl() || (/^[A-Za-z0-9.:[\]-]{1,100}$/.test(host) ? (seguro(req) ? 'https' : 'http') + '://' + host : '');
@@ -1096,12 +1104,13 @@ module.exports = function criaLoja(L) {
       const conta = s ? null : await contasCli.contaDe(req);
       let criado;
       try { criado = await criaPedido(v, s ? s.nome : 'cliente', !!s, origem, conta && conta.id); }
-      catch (e) { if (v.fidelidade) await fidelidade.desfazUso(v.token); throw e; }
+      catch (e) { if (v.fidelidade) await fidelidade.desfazUso(v.token); if (v.cupomPessoal) await marketing.desfazCupom(v.token); throw e; }
       const { pedido, novo } = criado;
       if (novo) {
         console.log(new Date().toISOString(), '[' + L.slug + ']', 'pedido', pedido.codigo, pedido.canal, pedido.modo, conta ? '(conta)' : '');
         publica(pedido.id, 'novo');
         if (conta) await contasCli.aposPedido(conta, pedido);
+        if (!s) await marketing.aposPedido(pedido, corpo, conta && conta.id); // carrinho guardado sai; indicação de amigo
       }
       return json(res, novo ? 201 : 200, s ? pedido : { ok: true, codigo: pedido.codigo, conta: !!conta });
     }
@@ -1182,11 +1191,14 @@ module.exports = function criaLoja(L) {
       }
       await exigeSessao(req);
       const b = await lerCorpo(req, 8192);
-      const atual = await um('SELECT notas, tags FROM clientes WHERE chave = $1', [chave]);
+      const atual = await um('SELECT notas, tags, nascimento FROM clientes WHERE chave = $1', [chave]);
       const notas = b.notas !== undefined ? txt(b.notas, 2000, true) : atual ? atual.notas : '';
       const tags = Array.isArray(b.tags) ? Array.from(new Set(b.tags.map((t) => txt(t, 24)).filter(Boolean))).slice(0, 12) : atual ? atual.tags : [];
-      await pool.query('INSERT INTO clientes (chave, notas, tags, atualizado_em) VALUES ($1, $2, $3::jsonb, now()) ON CONFLICT (chave) DO UPDATE SET notas = excluded.notas, tags = excluded.tags, atualizado_em = now()', [chave, notas, JSON.stringify(tags)]);
-      return json(res, 200, { chave, notas, tags });
+      // aniversário (Marketing): 'MM-DD' ou 'AAAA-MM-DD'; vazio apaga
+      let nascimento = atual ? atual.nascimento : null;
+      if (b.nascimento !== undefined) { nascimento = require('./marketing.js').nascimentoValido(b.nascimento); if (nascimento === undefined) throw erro(400, 'Data de aniversário inválida (use dia/mês, ex.: 25/03).'); }
+      await pool.query('INSERT INTO clientes (chave, notas, tags, nascimento, atualizado_em) VALUES ($1, $2, $3::jsonb, $4, now()) ON CONFLICT (chave) DO UPDATE SET notas = excluded.notas, tags = excluded.tags, nascimento = excluded.nascimento, atualizado_em = now()', [chave, notas, JSON.stringify(tags), nascimento]);
+      return json(res, 200, { chave, notas, tags, nascimento: nascimento || '' });
     }
     if (p === '/api/config' && (m === 'GET' || m === 'PATCH')) {
       if (m === 'PATCH') {

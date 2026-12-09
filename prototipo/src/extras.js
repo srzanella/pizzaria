@@ -10,6 +10,12 @@
      camposPedido(dados)        agendadoPara e fidelidade no que vai para o servidor (pedidos.js → registrar)
      noAcompanhamento(box, token, v)  horário agendado e o pedido de avaliação (pedidos.js)
      htmlSaldoConta()           saldo e selos na "Minha conta" (conta.js)
+   Marketing (marketing.js no servidor):
+     aceitaCupom(), notaCupom() cupom pessoal (só vale para o WhatsApp de quem recebeu): campo "Tem cupom?" e o aviso
+     notaCarrinho()             aviso de que o carrinho fica guardado 24 h quando o WhatsApp é digitado
+     ordena(lista)              "Combina com…": os destaques da loja e os mais pedidos primeiro (o 1º ganha _top)
+     htmlIndicacao()            link de "indique um amigo" na Minha conta
+   O ctx de iniciar também traz ck() (o checkout do site) e carrinho() ({ itens: [{ qtd, nome }], total }).
    Tudo depende do servidor; sem ele (artifact, página estática), nada disto aparece. */
 (function () {
   'use strict';
@@ -19,7 +25,7 @@
   const cent = (v) => Math.round((+v || 0) * 100) / 100;
   const DIAS_C = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
   let C = null;
-  const EX = { agenda: null, agendaEm: 0, quando: 'agora', dia: '', escolha: '', fid: null, fidConta: undefined, usar: true, resumo: null, carregando: {} };
+  const EX = { agenda: null, agendaEm: 0, quando: 'agora', dia: '', escolha: '', fid: null, fidConta: undefined, usar: true, resumo: null, carregando: {}, mk: null, cup: { chave: '', dados: null, erro: '', carregando: false, falta: 0 } };
   const servidor = () => !!(window.PedidosPP && PedidosPP.servidor);
   async function api(met, url, corpo) {
     const r = await fetch(url, { method: met, credentials: 'same-origin', cache: 'no-store', headers: corpo ? { 'Content-Type': 'application/json' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
@@ -67,7 +73,17 @@
       '.ex-agendado-ac{margin:8px 0;padding:10px 14px;border-radius:12px;background:var(--creme,#fbf6ee);font-weight:600}',
       '.ex-saldo-conta{margin:12px 0;padding:14px;border-radius:14px;background:var(--creme,#fbf6ee);display:grid;gap:6px}',
       '.ex-saldo-conta b.ex-v{font-size:24px}',
-      '.ex-saldo-conta ul{margin:0;padding-left:18px;font-size:13px;color:var(--texto-2,#555)}'
+      '.ex-saldo-conta ul{margin:0;padding-left:18px;font-size:13px;color:var(--texto-2,#555)}',
+      '.ex-cupom-ok{margin:-4px 0 8px;font-size:13px;font-weight:700;color:var(--verde,#0F4D23)}',
+      '.ex-cupom-erro{margin:-4px 0 8px;font-size:13px;font-weight:600;color:var(--tomate,#B3261E)}',
+      '.ex-car-nota{display:block;margin:4px 0 0;font-weight:500;font-size:12px;color:var(--texto-2,#6b6157)}',
+      '.ex-top-wrap{position:relative}',
+      '.ex-top{position:absolute;top:6px;left:6px;z-index:1;font-size:10.5px;font-weight:800;line-height:1;padding:4px 7px;border-radius:999px;background:var(--ouro,#C8962E);color:#fff;letter-spacing:.02em;pointer-events:none}',
+      '.ex-google{display:inline-flex;align-items:center;gap:8px;justify-self:start;margin-top:4px}',
+      '.ex-ind{margin:12px 0;padding:14px;border-radius:14px;border:1px dashed var(--ouro,#C8962E);display:grid;gap:8px}',
+      '.ex-ind h4{margin:0;font-size:16px}',
+      '.ex-ind-link{display:flex;gap:8px;align-items:center}',
+      '.ex-ind-link input{flex:1;min-width:0;font:inherit;font-size:13px;padding:9px 10px;border-radius:10px;border:1px solid var(--linha,#ccc);background:#fff;color:inherit}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -169,6 +185,7 @@
     return h + '</section>';
   }
   function totais(T) {
+    T = cupomTotais(T); // cupom pessoal antes do saldo de fidelidade (a mesma ordem do servidor)
     if (!T || !fidLigada() || !EX.fid.conta || !EX.usar || !(EX.fid.saldo > 0)) return T;
     const v = cent(Math.min(EX.fid.saldo, Math.max(0, T.total)));
     if (v <= 0) return T;
@@ -219,6 +236,8 @@
     if (agendado()) extra.agendadoPara = EX.escolha;
     const f = (dados.promocoes || []).find((x) => x.tipo === 'fidelidade');
     if (f) extra.fidelidade = { valor: cent(f.valor) };
+    const ind = indicacaoGuardada();
+    if (ind) extra.indicacao = ind;
     // pedido enviado: a próxima vez começa do "agora"; o saldo muda
     setTimeout(() => { EX.quando = 'agora'; EX.escolha = ''; carregaFid(true); }, 1500);
     return extra;
@@ -272,7 +291,9 @@
     if (!d || !d.ligado || (!d.pode && !d.feita)) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('section'); el.className = 'ex-aval'; el.setAttribute('aria-labelledby', 'exAvalTit'); const bt = $('.ac-botoes', box); if (bt) bt.insertAdjacentElement('beforebegin', el); else box.appendChild(el); }
     if (d.feita) {
-      el.innerHTML = '<h3 id="exAvalTit">Obrigado pela avaliação!</h3><span class="ex-estrelas" style="font-size:24px" aria-label="Sua nota: ' + d.feita.nota + ' de 5">' + estrelas(d.feita.nota) + '</span>' + (d.feita.comentario ? '<p style="margin:0">' + esc(d.feita.comentario) + '</p>' : '') + (d.feita.resposta ? '<p class="ex-nota"><b>Resposta da loja:</b> ' + esc(d.feita.resposta) + '</p>' : '');
+      el.innerHTML = '<h3 id="exAvalTit">Obrigado pela avaliação!</h3><span class="ex-estrelas" style="font-size:24px" aria-label="Sua nota: ' + d.feita.nota + ' de 5">' + estrelas(d.feita.nota) + '</span>' + (d.feita.comentario ? '<p style="margin:0">' + esc(d.feita.comentario) + '</p>' : '') + (d.feita.resposta ? '<p class="ex-nota"><b>Resposta da loja:</b> ' + esc(d.feita.resposta) + '</p>' : '') +
+        // nota 5: o convite para avaliar no Google (Marketing), que é o que traz cliente novo
+        (d.feita.nota === 5 && EX.mk && EX.mk.google ? '<p class="ex-nota">Que bom que você gostou! Conta isso no Google? Ajuda muito quem ainda não conhece a gente.</p><a class="btn btn-verde ex-google" href="' + esc(EX.mk.google) + '" target="_blank" rel="noopener">★ Avaliar no Google</a>' : '');
       return;
     }
     if (el.dataset.forma) { atualizaNotas(el); return; } // já está na tela (não apaga o que a pessoa digita)
@@ -320,18 +341,159 @@
         '<span class="ex-nota">Use no fim do pedido, com a conta aberta.</span>';
       box.hidden = false;
     }, 0);
-    return '<div class="ex-saldo-conta" id="exSaldoConta" hidden></div>';
+    return '<div class="ex-saldo-conta" id="exSaldoConta" hidden></div>' + htmlIndicacao();
   }
+
+  /* ---------------- Marketing: cupom pessoal, carrinho guardado, mais pedidos e indique um amigo ---------------- */
+  async function carregaMk() {
+    if (EX.carregando.mk) return;
+    EX.carregando.mk = true;
+    try { EX.mk = await api('GET', '/api/marketing/publico'); redesenha(); } catch (e) { EX.mk = null; } finally { EX.carregando.mk = false; }
+  }
+  const ck = () => (C && C.ck ? C.ck() || {} : {});
+  const digitos = (s) => String(s || '').replace(/\D/g, '');
+  const aceitaCupom = () => !!(servidor() && EX.mk && EX.mk.cupons && !(C && (C.balcao || C.mesa)));
+  // código de cupom pessoal: PREFIXO-XXXX (os cupons das promoções do cardápio são outra coisa e o site confere sozinho)
+  const PESSOAL = /^[A-Z0-9]{2,8}-[A-Z0-9]{4,7}$/;
+  const codigoDigitado = () => String(ck().cupom || '').toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  let tCupom = null;
+  function confereCupom() {
+    const cod = codigoDigitado(), fone = digitos(ck().fone);
+    const chave = PESSOAL.test(cod) ? cod + '|' + fone : '';
+    if (chave === EX.cup.chave) return;
+    EX.cup = { chave, dados: null, erro: '', carregando: !!chave, falta: 0 };
+    clearTimeout(tCupom);
+    if (!chave) return;
+    tCupom = setTimeout(async () => {
+      try {
+        const r = await api('GET', '/api/marketing/cupom?codigo=' + encodeURIComponent(cod) + '&fone=' + encodeURIComponent(fone));
+        if (EX.cup.chave === chave) EX.cup = { chave, dados: r, erro: '', carregando: false, falta: 0 };
+      } catch (e) { if (EX.cup.chave === chave) EX.cup = { chave, dados: null, erro: e.message, carregando: false, falta: 0 }; }
+      // redesenhar troca o campo: com a pessoa digitando o código, espera ela sair dele
+      const at = document.activeElement;
+      if (at && (at.id === 'ckCupom' || at.id === 'ckFone')) at.addEventListener('blur', () => setTimeout(redesenha, 0), { once: true });
+      else redesenha();
+    }, 350);
+  }
+  function cupomTotais(T) {
+    if (!T || !aceitaCupom()) return T;
+    confereCupom();
+    const c = EX.cup.dados;
+    EX.cup.falta = 0;
+    if (!c) return T;
+    const base = Math.max(0, (T.sub || 0) - (T.desconto || 0));
+    if (base < c.minimo - 0.001) { EX.cup.falta = cent(c.minimo - base); return T; }
+    const v = cent(Math.min(c.tipo === 'valor' ? c.valor : base * c.valor / 100, base, Math.max(0, T.total)));
+    if (v <= 0) return T;
+    T.cupomPessoal = v;
+    T.total = cent(T.total - v);
+    T.aplic = (T.aplic || []).concat({ id: 'cupom-pessoal', nome: 'Cupom ' + c.codigo, tipo: 'cupom-pessoal', valor: v });
+    return T;
+  }
+  function notaCupom() {
+    if (!aceitaCupom() || !PESSOAL.test(codigoDigitado())) return '';
+    estilo();
+    const c = EX.cup;
+    if (!digitos(ck().fone)) return '<p class="ex-nota">Cupom pessoal: ele é conferido com o seu WhatsApp no próximo passo.</p>';
+    if (c.carregando) return '<p class="ex-nota" role="status">Conferindo o cupom…</p>';
+    if (c.erro) return '<p class="ex-cupom-erro" role="alert">' + esc(c.erro) + '</p>';
+    if (c.dados) {
+      if (c.falta) return '<p class="ex-cupom-erro" role="status">Faltam ' + brl(c.falta) + ' em produtos para usar o cupom (' + esc(c.dados.texto) + ').</p>';
+      return '<p class="ex-cupom-ok" role="status">✓ Cupom pessoal: ' + esc(c.dados.texto) + (c.dados.expira ? ', até ' + new Date(c.dados.expira).toLocaleDateString('pt-BR') : '') + '</p>';
+    }
+    return '';
+  }
+
+  // carrinho guardado: com o WhatsApp digitado e o pedido ainda não enviado, a loja pode lembrar o cliente (24 h)
+  const carrinhoLigado = () => !!(servidor() && EX.mk && EX.mk.carrinho && C && C.carrinho && !C.balcao && !C.mesa);
+  function notaCarrinho() {
+    if (!carrinhoLigado()) return '';
+    estilo();
+    return '<small class="ex-car-nota">Guardamos o seu carrinho por 24 horas para a loja poder te lembrar se você não terminar o pedido.</small>';
+  }
+  let tCarrinho = null, ultimoCarrinho = '';
+  function guardaCarrinho() {
+    if (!carrinhoLigado()) return;
+    clearTimeout(tCarrinho);
+    tCarrinho = setTimeout(() => {
+      const k = ck(), fone = digitos(k.fone);
+      if (fone.length < 10 || k.enviado) return;
+      let car;
+      try { car = C.carrinho(); } catch (e) { return; }
+      if (!car || !car.itens || !car.itens.length) return;
+      const corpo = { nome: String(k.nome || '').trim(), fone: String(k.fone || '').trim(), itens: car.itens.slice(0, 40), total: cent(car.total) };
+      const ass = JSON.stringify(corpo);
+      if (ass === ultimoCarrinho) return;
+      ultimoCarrinho = ass;
+      api('POST', '/api/marketing/carrinho', corpo).catch(() => { ultimoCarrinho = ''; });
+    }, 1500);
+  }
+  document.addEventListener('input', (e) => { if (e.target && (e.target.id === 'ckFone' || e.target.id === 'ckNome')) guardaCarrinho(); });
+  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ckFone') guardaCarrinho(); });
+
+  // "Combina com…": destaques escolhidos pela loja e os mais pedidos primeiro; o primeiro ganha o selo
+  function ordena(lista) {
+    const l = Array.isArray(lista) ? lista.slice() : [];
+    const a = EX.mk && EX.mk.adicional;
+    if (!a || !a.ligado || l.length < 2) return l;
+    const pos = new Map();
+    (a.destaques || []).forEach((id, i) => { if (!pos.has(id)) pos.set(id, i - 1000); });
+    (a.maisPedidos || []).forEach((id, i) => { if (!pos.has(id)) pos.set(id, i); });
+    const ord = l.map((x, i) => ({ x, p: pos.has(x.id) ? pos.get(x.id) : 5000 + i })).sort((p, q) => p.p - q.p);
+    const top = ord[0] && ord[0].p < 5000 && !ord[0].x.esgotado ? ord[0].x.id : null;
+    if (top) estilo();
+    return ord.map(({ x }) => (x.id === top ? Object.assign({}, x, { _top: true }) : x));
+  }
+
+  // indique um amigo: o link (?ind=CÓDIGO) fica guardado 30 dias neste aparelho e vai no primeiro pedido
+  function guardaIndicacao() {
+    try {
+      const m = location.search.match(/[?&]ind=([A-Za-z0-9]{4,12})/);
+      if (m) localStorage.setItem('pp-ind', JSON.stringify({ codigo: m[1].toUpperCase(), em: Date.now() }));
+    } catch (e) { /* sem armazenamento */ }
+  }
+  function indicacaoGuardada() {
+    try { const x = JSON.parse(localStorage.getItem('pp-ind') || 'null'); return x && Date.now() - x.em < 30 * 864e5 ? x.codigo : null; } catch (e) { return null; }
+  }
+  function htmlIndicacao() {
+    if (!servidor()) return '';
+    estilo();
+    setTimeout(async () => {
+      const box = $('#exIndicacao');
+      if (!box) return;
+      let r;
+      try { r = await api('GET', '/api/marketing/indicacao'); } catch (e) { box.hidden = true; return; }
+      if (!r.ligado || !r.conta || !r.link) { box.hidden = true; return; }
+      const link = /^https?:/.test(r.link) ? r.link : location.origin + '/' + r.link.replace(/^\//, '');
+      const loja = (document.title.split(/[·|—-]/)[0] || '').trim() || 'loja';
+      const texto = 'Conhece a ' + loja + '? Faça o seu primeiro pedido por este link e ganhe ' + brl(r.valorAmigo) + ' de crédito: ' + link;
+      box.innerHTML = '<h4>Indique um amigo</h4><p class="ex-nota">Quando um amigo fizer o primeiro pedido pelo seu link e ele for entregue, você ganha <b>' + brl(r.valorIndicador) + '</b> e ele ganha <b>' + brl(r.valorAmigo) + '</b> de crédito para usar aqui.</p>' +
+        '<div class="ex-ind-link"><input readonly value="' + esc(link) + '" aria-label="Seu link de indicação"><button type="button" class="btn btn-verde" data-ex-ind="' + esc(texto) + '">Compartilhar</button></div>' +
+        (r.indicados ? '<p class="ex-nota">' + r.indicados + (r.indicados === 1 ? ' amigo veio' : ' amigos vieram') + ' pelo seu link' + (r.premiadas ? ' · ' + r.premiadas + ' já ' + (r.premiadas === 1 ? 'deu' : 'deram') + ' crédito' : '') + '.</p>' : '');
+      box.hidden = false;
+    }, 0);
+    return '<section class="ex-ind" id="exIndicacao" hidden></section>';
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ex-ind]');
+    if (!b) return;
+    const t = b.dataset.exInd;
+    if (navigator.share) navigator.share({ text: t }).catch(() => {});
+    else window.open('https://wa.me/?text=' + encodeURIComponent(t), '_blank', 'noopener');
+  });
 
   window.ExtrasPP = {
     async iniciar(ctx) {
       C = ctx || {};
       if (window.PedidosPP) await PedidosPP.pronto;
+      guardaIndicacao();
       if (!servidor()) return;
+      carregaMk();
       avaliacoesDoSite();
       if (!C.mesa && !C.balcao) { carregaAgenda(true); carregaFid(true); }
     },
     totais, htmlCheckout, erroConfirmar, agendado, podeAgendarFechado, linhaAgenda, camposPedido, noAcompanhamento, htmlSaldoConta,
+    aceitaCupom, notaCupom, notaCarrinho, ordena, htmlIndicacao,
     textoISO
   };
 })();
