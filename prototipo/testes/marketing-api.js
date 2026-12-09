@@ -156,6 +156,32 @@ async function testaEmpresa(slug, A) {
     r = await R('GET', '/api/marketing/campanhas', undefined, A);
     const c1 = r.json && r.json.campanhas.find((x) => x.id === campId);
     ok(c1 && c1.voltaram === 1 && c1.cuponsUsados === 1 && perto(c1.desconto, 4) && c1.pedidos >= 2, 'resultado: voltou 1, cupom usado 1, R$ 4 de desconto', c1);
+    ok(c1 && c1.contatados === 1 && c1.indice === 1 && c1.indiceAntes === 1 && c1.ganho === 0 && c1.medindo, 'lista: índice 100%, antes 100% (já tinha pedido), ganho 0, medindo', c1);
+
+    // índice de sucesso: período escolhido, curva dia a dia, base de comparação
+    r = await R('GET', '/api/marketing/campanhas/' + campId + '/sucesso?dias=7', undefined, A);
+    let s = r.json;
+    ok(r.status === 200 && s.dias === 7 && s.contatados === 1 && s.voltaram === 1 && s.indice === 1 && s.antes === 1 && s.curva.length === 7, 'índice em 7 dias: 1 de 1, curva de 7 pontos', s && { dias: s.dias, c: s.contatados, v: s.voltaram, n: s.curva && s.curva.length });
+    ok(s && s.curva[0].depois === 1 && s.medianaDias < 1 && perto(s.desconto, 4) && s.retorno > 1 && !s.semMarcacao, 'voltou no mesmo dia; retorno por R$ 1 de desconto calculado', s && { med: s.medianaDias, ret: s.retorno });
+    r = await R('GET', '/api/marketing/campanhas/' + campId + '/sucesso?dias=500', undefined, A);
+    ok(r.status === 200 && r.json.dias === 90, 'período acima de 90 dias é limitado a 90', r.json && r.json.dias);
+    r = await R('GET', '/api/marketing/campanhas/' + campId + '/sucesso');
+    ok(r.status === 401 || r.status === 403, 'índice exige sessão de administrador', r.status);
+    // campanha para quem nunca pediu: não marcada → conta todos desde a criação; sem compra → índice 0
+    r = await R('POST', '/api/marketing/campanhas', { nome: 'Sem retorno', mensagem: 'x', clientes: [F4.chave] }, A);
+    const c2 = r.json && r.json.id;
+    if (c2) campanhas.push(c2);
+    // F4 ainda não pediu: o contato vem do carrinho guardado
+    if (r.status !== 201) {
+      await R('POST', '/api/marketing/carrinho', { fone: F4.fone, nome: 'Amigo MK', itens: [{ qtd: 1, nome: 'Pizza' }], total: 40 });
+      r = await R('POST', '/api/marketing/campanhas', { nome: 'Sem retorno', mensagem: 'x', clientes: [F4.chave] }, A);
+      if (r.json && r.json.id) campanhas.push(r.json.id);
+    }
+    const c2id = campanhas[campanhas.length - 1];
+    r = await R('GET', '/api/marketing/campanhas/' + c2id + '/sucesso?dias=14', undefined, A);
+    s = r.json;
+    ok(r.status === 200 && s.semMarcacao && s.contatados === 1 && s.voltaram === 0 && s.indice === 0 && s.medianaDias === null, 'sem envio marcado: conta desde a criação; ninguém comprou → índice 0', s && { sm: s.semMarcacao, c: s.contatados, v: s.voltaram });
+    await db.query('DELETE FROM mk_carrinhos WHERE cliente = $1', [F4.chave]);
 
     /* 4. carrinho */
     console.log('\n4. Carrinho');

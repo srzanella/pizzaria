@@ -19,6 +19,24 @@ planos por enquanto; plano e preço ficam para depois.
 | 9 | **Meta do mês** | Marketing → Painel | Meta de faturamento: ritmo, quanto falta por dia aberto e a projeção do mês. |
 | 10 | **Recuperar carrinho** | Marketing → Carrinhos; checkout do site | Quando o cliente digita o WhatsApp em "Seus dados" e não envia, o carrinho fica guardado por 24 h, e o site avisa. A gestão abre o lembrete pronto no WhatsApp. Se ele pedir depois do lembrete, conta como recuperado. |
 
+## Índice de sucesso das campanhas (09/12/2026)
+
+No detalhe de cada campanha (Marketing → Campanhas → a campanha), com a escolha do período depois do envio
+(7, 14, 30, 60 dias ou a janela da campanha; até 90):
+
+- **Índice de sucesso** = clientes que fizeram pelo menos um pedido (não cancelado) em até N dias depois de receber ÷
+  clientes que receberam. Conta só os envios marcados como enviados; se nenhum foi marcado, usa todos a partir do
+  dia em que a campanha foi criada (e avisa).
+- **Sem a campanha** = o mesmo grupo, nos N dias **antes** do envio. **Ganho** = índice − sem a campanha, em pontos
+  percentuais: é o que a campanha trouxe além do que esses clientes já comprariam. Em quem estava sumido, o "antes"
+  fica perto de zero.
+- **Tempo até voltar** (mediana), faturamento e, com cupom, quanto entrou por R$ 1 de desconto.
+- Gráfico dia a dia: acumulado de quem comprou depois × os mesmos dias antes.
+- Enquanto algum cliente ainda não completou os N dias, a tela mostra "ainda medindo" (o índice pode subir).
+
+Na lista de campanhas: índice e ganho de cada uma (na janela dela) e o quadro **Qual público responde melhor**, que
+soma as campanhas de cada público. API: `GET /api/marketing/campanhas/:id/sucesso?dias=N` (admin).
+
 ## Regras combinadas
 
 - **Quem recebe campanha:** todos que já pediram, com "Responda SAIR" no fim da mensagem. Quem pede para sair fica
@@ -38,7 +56,7 @@ planos por enquanto; plano e preço ficam para depois.
 - `src/extras.js` mais os três sites (`src/app.js`, `src/lanches/lanches.js`, `src/restaurante/restaurante.js`):
   campo de cupom, aviso do carrinho, trilho de adicionais, link de indicação e botão do Google.
 - Teste: `node testes/marketing-api.js` (servidor ligado; empresas de teste da Frente 3, nunca a Pereira).
-  Em 08/12: 104/104 nas duas empresas; `testes/precos.js` seguiu 59/59.
+  Em 09/12: 116/116 nas duas empresas (com o índice de sucesso); `testes/precos.js` seguiu 59/59.
 
 ## Falta / próximos passos
 

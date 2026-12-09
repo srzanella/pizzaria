@@ -366,19 +366,79 @@ module.exports = function criaMarketing(X) {
       AND p.criado_em > COALESCE(e.enviado_em, c.criado_em) AND p.criado_em <= COALESCE(e.enviado_em, c.criado_em) + make_interval(days => c.janela_dias)
     WHERE e.campanha_id = ANY($1)
     GROUP BY e.campanha_id, e.id, e.cliente`;
+  /* ---------------- índice de sucesso ----------------
+   * Para cada cliente contatado (envio marcado como enviado; se a campanha não tem nenhum marcado, todos a partir da
+   * criação): a primeira compra nos N dias depois do contato e a última nos N dias antes. Índice = quem comprou depois
+   * ÷ contatados. "Antes" é o mesmo público no mesmo número de dias antes da campanha: a diferença é o que ela somou. */
+  const SQL_SUCESSO = `
+    WITH b AS (
+      SELECT e.campanha_id, e.id AS envio, e.cliente, c.criado_em AS criada, COALESCE($2::int, c.janela_dias) AS dias,
+        CASE WHEN e.enviado_em IS NOT NULL THEN e.enviado_em
+             WHEN NOT EXISTS (SELECT 1 FROM mk_envios x WHERE x.campanha_id = e.campanha_id AND x.enviado_em IS NOT NULL) THEN c.criado_em END AS t0
+      FROM mk_envios e JOIN mk_campanhas c ON c.id = e.campanha_id WHERE e.campanha_id = ANY($1)
+    )
+    SELECT b.campanha_id, b.envio, b.cliente, b.t0, b.dias, d.primeira, COALESCE(d.n, 0)::int AS pedidos, COALESCE(d.valor, 0) AS valor, a.ultima
+    FROM b
+    LEFT JOIN LATERAL (SELECT MIN(p.criado_em) AS primeira, COUNT(*) AS n, SUM(p.total) AS valor FROM pedidos p
+      WHERE p.cliente_chave = b.cliente AND p.status <> 'cancelado' AND NOT p.demo AND p.criado_em > b.t0 AND p.criado_em <= b.t0 + make_interval(days => b.dias)) d ON true
+    LEFT JOIN LATERAL (SELECT MAX(p.criado_em) AS ultima FROM pedidos p
+      WHERE p.cliente_chave = b.cliente AND p.status <> 'cancelado' AND NOT p.demo AND p.criado_em <= b.t0 AND p.criado_em > b.t0 - make_interval(days => b.dias)) a ON true
+    WHERE b.t0 IS NOT NULL`;
+  const DIA = 864e5;
+  function resumoSucesso(linhas, dias, curva) {
+    const n = linhas.length, agora = Date.now();
+    const voltaram = linhas.filter((x) => x.primeira), antes = linhas.filter((x) => x.ultima);
+    const ate = voltaram.map((x) => (Date.parse(x.primeira) - Date.parse(x.t0)) / DIA).sort((a, b) => a - b);
+    const completos = linhas.filter((x) => Date.parse(x.t0) + x.dias * DIA <= agora).length;
+    const r = {
+      dias, contatados: n, voltaram: voltaram.length, indice: n ? voltaram.length / n : 0,
+      antes: antes.length, indiceAntes: n ? antes.length / n : 0,
+      pedidos: linhas.reduce((s, x) => s + x.pedidos, 0), valor: cent(linhas.reduce((s, x) => s + +x.valor, 0)),
+      medianaDias: ate.length ? cent(ate[Math.floor((ate.length - 1) / 2)]) : null, completos, medindo: completos < n
+    };
+    r.ganho = r.indice - r.indiceAntes;
+    if (curva) {
+      r.curva = [];
+      for (let d = 1; d <= dias; d++) {
+        r.curva.push({ dia: d,
+          depois: n ? linhas.filter((x) => x.primeira && Date.parse(x.primeira) - Date.parse(x.t0) <= d * DIA).length / n : 0,
+          antes: n ? linhas.filter((x) => x.ultima && Date.parse(x.t0) - Date.parse(x.ultima) < d * DIA).length / n : 0 });
+      }
+    }
+    return r;
+  }
+  async function sucessoCampanha(id, diasPedidos) {
+    const c = await um('SELECT id, janela_dias, criado_em FROM mk_campanhas WHERE id = $1', [id]);
+    if (!c) throw erro(404, 'campanha não encontrada');
+    const dias = Math.max(1, Math.min(90, Math.round(+diasPedidos) || c.janela_dias));
+    const [linhas, cup] = await Promise.all([
+      todos(SQL_SUCESSO, [[id], dias]),
+      um('SELECT COUNT(usado_token)::int AS usados, COALESCE(SUM(valor_usado), 0) AS desconto FROM mk_cupons WHERE campanha_id = $1', [id])
+    ]);
+    const marcados = (await um('SELECT COUNT(enviado_em)::int AS n FROM mk_envios WHERE campanha_id = $1', [id])).n;
+    const r = resumoSucesso(linhas, dias, true);
+    r.semMarcacao = !marcados;
+    r.cuponsUsados = cup.usados; r.desconto = cent(cup.desconto);
+    r.retorno = r.desconto > 0 ? cent(r.valor / r.desconto) : null; // R$ faturados por R$ 1 de desconto
+    r.clientes = linhas.map((x) => ({ envio: x.envio, voltou: !!x.primeira, emDias: x.primeira ? cent((Date.parse(x.primeira) - Date.parse(x.t0)) / DIA) : null, comprouAntes: !!x.ultima }));
+    return r;
+  }
+
   async function listaCampanhas() {
     const cs = await todos('SELECT * FROM mk_campanhas ORDER BY criado_em DESC LIMIT 100');
     if (!cs.length) return [];
     const ids = cs.map((c) => c.id);
-    const [res, env, cup] = await Promise.all([
-      todos(SQL_RESULTADO, [ids]),
+    const [suc, env, cup] = await Promise.all([
+      todos(SQL_SUCESSO, [ids, null]),
       todos('SELECT campanha_id, COUNT(*)::int AS n, COUNT(enviado_em)::int AS enviados FROM mk_envios WHERE campanha_id = ANY($1) GROUP BY campanha_id', [ids]),
       todos('SELECT campanha_id, COUNT(usado_token)::int AS usados, COALESCE(SUM(valor_usado), 0) AS desconto FROM mk_cupons WHERE campanha_id = ANY($1) GROUP BY campanha_id', [ids])
     ]);
     return cs.map((c) => {
-      const r = res.filter((x) => x.campanha_id === c.id), e = env.find((x) => x.campanha_id === c.id) || { n: 0, enviados: 0 }, u = cup.find((x) => x.campanha_id === c.id) || { usados: 0, desconto: 0 };
-      const voltaram = r.filter((x) => x.pedidos > 0).length;
-      return { id: c.id, nome: c.nome, publico: c.publico, cupom: c.cupom, janelaDias: c.janela_dias, por: c.por, em: c.criado_em, envios: e.n, enviados: e.enviados, voltaram, pedidos: r.reduce((s, x) => s + x.pedidos, 0), valor: cent(r.reduce((s, x) => s + x.valor, 0)), cuponsUsados: u.usados, desconto: cent(u.desconto), aberta: Date.parse(c.criado_em) + c.janela_dias * 864e5 > Date.now() };
+      const e = env.find((x) => x.campanha_id === c.id) || { n: 0, enviados: 0 }, u = cup.find((x) => x.campanha_id === c.id) || { usados: 0, desconto: 0 };
+      const s = resumoSucesso(suc.filter((x) => x.campanha_id === c.id), c.janela_dias, false);
+      return { id: c.id, nome: c.nome, publico: c.publico, cupom: c.cupom, janelaDias: c.janela_dias, por: c.por, em: c.criado_em, envios: e.n, enviados: e.enviados,
+        contatados: s.contatados, voltaram: s.voltaram, indice: s.indice, indiceAntes: s.indiceAntes, ganho: s.ganho, medindo: s.medindo,
+        pedidos: s.pedidos, valor: s.valor, cuponsUsados: u.usados, desconto: cent(u.desconto), aberta: s.medindo };
     });
   }
   async function detalheCampanha(id) {
@@ -519,11 +579,12 @@ module.exports = function criaMarketing(X) {
       ]);
       const recentes = camp.filter((c) => Date.parse(c.em) > Date.now() - 45 * 864e5);
       return json(res, 200, { config: cfg, carrinhos: { n: car.n, valor: cent(car.valor) }, recuperados: { n: rec.n, valor: cent(rec.valor) },
-        campanhas: { n: recentes.length, enviados: recentes.reduce((a, c) => a + c.enviados, 0), voltaram: recentes.reduce((a, c) => a + c.voltaram, 0), valor: cent(recentes.reduce((a, c) => a + c.valor, 0)), ultimas: camp.slice(0, 4) },
+        campanhas: { n: recentes.length, enviados: recentes.reduce((a, c) => a + c.enviados, 0), contatados: recentes.reduce((a, c) => a + c.contatados, 0), voltaram: recentes.reduce((a, c) => a + c.voltaram, 0), valor: cent(recentes.reduce((a, c) => a + c.valor, 0)), ultimas: camp.slice(0, 4) },
         aniversariantes: ani.filter((x) => !x.fora).length, indicacoes: ind });
     }
     if (p === '/api/marketing/campanhas' && m === 'GET') return jsonZ(req, res, 200, { campanhas: await listaCampanhas() });
     if (p === '/api/marketing/campanhas' && m === 'POST') return json(res, 201, await criaCampanha(await lerCorpo(req, 512 * 1024), s));
+    if ((mt = p.match(/^\/api\/marketing\/campanhas\/(\d{1,12})\/sucesso$/)) && m === 'GET') return json(res, 200, await sucessoCampanha(+mt[1], url.searchParams.get('dias')));
     if ((mt = p.match(/^\/api\/marketing\/campanhas\/(\d{1,12})$/)) && m === 'GET') return jsonZ(req, res, 200, await detalheCampanha(+mt[1]));
     if ((mt = p.match(/^\/api\/marketing\/campanhas\/(\d{1,12})$/)) && m === 'DELETE') {
       await pool.query('DELETE FROM mk_cupons WHERE campanha_id = $1 AND usado_token IS NULL', [+mt[1]]);

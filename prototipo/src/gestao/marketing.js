@@ -183,7 +183,7 @@ PAGINAS.marketing = async () => {
     '<div class="tiles">' +
       tile({ rotulo: 'Carrinhos abertos (24 h)', valor: num(resumo.carrinhos.n), sub: brl(resumo.carrinhos.valor) + ' parados', ajuda: 'Clientes que digitaram o WhatsApp no site e não enviaram o pedido.' }) +
       tile({ rotulo: 'Recuperados (30 dias)', valor: num(resumo.recuperados.n), sub: brl(resumo.recuperados.valor) + ' que voltaram depois do lembrete' }) +
-      tile({ rotulo: 'Campanhas (45 dias)', valor: num(resumo.campanhas.n), sub: num(resumo.campanhas.voltaram) + ' clientes voltaram · ' + brl(resumo.campanhas.valor) }) +
+      tile({ rotulo: 'Campanhas (45 dias)', valor: num(resumo.campanhas.n), sub: (resumo.campanhas.contatados ? 'índice de sucesso ' + pct(resumo.campanhas.voltaram / resumo.campanhas.contatados, 1) + ' (' + num(resumo.campanhas.voltaram) + ' de ' + num(resumo.campanhas.contatados) + ')' : 'nenhum envio marcado') + ' · ' + brl(resumo.campanhas.valor) }) +
       tile({ rotulo: 'Aniversariantes (7 dias)', valor: num(resumo.aniversariantes), sub: 'com telefone e aceitando mensagens' }) +
       tile({ rotulo: 'Indicações', valor: num(resumo.indicacoes.premiadas), sub: num(resumo.indicacoes.pendentes) + ' aguardando o pedido ser entregue' }) + '</div>' +
     '<div class="grade-2 larga-esq"><section class="card"><header class="card-topo"><div><h3>Seus clientes no 9box</h3><p>' + num(ativos) + (ativos === 1 ? ' cliente' : ' clientes') + ' · toque num quadro para ver quem está nele e o que fazer</p></div><a class="link" href="#/perfis">abrir</a></header>' + htmlGrade9(m, null, true) + '</section>' +
@@ -266,10 +266,13 @@ PAGINAS.campanhas = async () => {
   const novo = E.param.startsWith('novo') ? E.param.split(':')[1] || '' : null;
   const aniv = ani.clientes;
   c.innerHTML = '<div class="pg-w"><div class="barra"><div class="barra-dir"><button type="button" class="btn prim" id="mkNova">' + icone('campanhas') + 'Nova campanha</button></div></div><div id="mkForm"></div>' +
-    '<section class="card"><header class="card-topo"><div><h3>Campanhas</h3><p>"Voltaram" são os clientes que pediram dentro da janela depois de receber a mensagem.</p></div></header>' +
-    (campanhas.length ? '<div class="tab-wrap"><table class="tab clicavel"><thead><tr><th>Campanha</th><th>Quando</th><th class="n">Enviadas</th><th class="n">Voltaram</th><th class="n">Pedidos</th><th class="n">Faturou</th><th class="n">Cupons usados</th></tr></thead><tbody>' +
-      campanhas.map((x) => '<tr data-camp="' + x.id + '" tabindex="0"><td><b>' + esc(x.nome) + '</b><br><small>' + esc(x.publico) + (x.aberta ? ' · medindo' : '') + '</small></td><td>' + esc(dataBR(String(x.em).slice(0, 10))) + '</td><td class="n">' + x.enviados + ' de ' + x.envios + '</td><td class="n">' + x.voltaram + (x.enviados ? ' <small>(' + pct(x.voltaram / Math.max(1, x.enviados)) + ')</small>' : '') + '</td><td class="n">' + x.pedidos + '</td><td class="n">' + brl(x.valor) + '</td><td class="n">' + (x.cupom ? x.cuponsUsados : '—') + '</td></tr>').join('') + '</tbody></table></div>'
+    '<section class="card"><header class="card-topo"><div><h3>Campanhas</h3><p>Índice de sucesso: dos clientes que receberam, quantos compraram dentro da janela da campanha. Entre parênteses, quanto esse mesmo grupo já comprava nos dias antes.</p></div></header>' +
+    (campanhas.length ? '<div class="tab-wrap"><table class="tab clicavel"><thead><tr><th>Campanha</th><th>Quando</th><th class="n">Enviadas</th><th class="n">Índice de sucesso</th><th class="n">Ganho</th><th class="n">Pedidos</th><th class="n">Faturou</th><th class="n">Cupons usados</th></tr></thead><tbody>' +
+      campanhas.map((x) => '<tr data-camp="' + x.id + '" tabindex="0"><td><b>' + esc(x.nome) + '</b><br><small>' + esc(x.publico) + (x.medindo ? ' · medindo' : '') + '</small></td><td>' + esc(dataBR(String(x.em).slice(0, 10))) + '</td><td class="n">' + x.enviados + ' de ' + x.envios + '</td>' +
+        '<td class="n">' + (x.contatados ? '<b>' + pct(x.indice, 1) + '</b> <small>(' + x.voltaram + ' de ' + x.contatados + ' · antes ' + pct(x.indiceAntes) + ')</small>' : '—') + '</td><td class="n">' + (x.contatados ? pontos(x.ganho) : '—') + '</td>' +
+        '<td class="n">' + x.pedidos + '</td><td class="n">' + brl(x.valor) + '</td><td class="n">' + (x.cupom ? x.cuponsUsados : '—') + '</td></tr>').join('') + '</tbody></table></div>'
       : vazio({ arte: 'clientes', compacto: true, titulo: 'Nenhuma campanha ainda', texto: 'Comece pelos clientes que estão esfriando: são os mais fáceis de trazer de volta.', acoes: '<a class="btn sm prim" href="#/perfis/alto-esfriando">Ver quem está esfriando</a>' })) + '</section>' +
+    htmlPorPublico(campanhas) +
     '<section class="card"><header class="card-topo"><div><h3>Aniversariantes dos próximos 7 dias</h3><p>Data informada pelo cliente na conta do site ou pela loja na ficha do cliente.</p></div>' + (aniv.some((x) => !x.fora) ? '<a class="btn sm" href="#/campanhas/novo:aniversario">Criar campanha de aniversário</a>' : '') + '</header>' +
     (aniv.length ? '<ul class="mk-envios">' + aniv.map((x) => '<li class="' + (x.fora ? 'saiu' : '') + '"><span><b>' + esc(x.nome || 'Cliente') + '</b> · ' + (x.emDias === 0 ? 'hoje' : x.emDias === 1 ? 'amanhã' : 'em ' + x.emDias + ' dias') + ' (' + esc(x.nascimento.slice(-2) + '/' + x.nascimento.slice(-5, -3)) + ')' + (x.fora ? ' · não quer mensagens' : '') + '</span><span class="dir"><button type="button" class="link" data-acao="abrir-cliente" data-chave="' + esc(x.cliente) + '">ficha</button></span></li>').join('') + '</ul>'
       : '<p class="nota">Ninguém faz aniversário nos próximos 7 dias (ou ainda não há datas cadastradas). A data pode ser posta na ficha de cada cliente.</p>') + '</section></div>';
@@ -328,6 +331,46 @@ async function formCampanha(publicoInicial) {
   await desenha();
   box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+/* qual público responde melhor: índice somado de todas as campanhas de cada público */
+function htmlPorPublico(campanhas) {
+  const g = new Map();
+  for (const x of campanhas) {
+    if (!x.contatados) continue;
+    const k = x.publico || 'Sem público';
+    const a = g.get(k) || { publico: k, n: 0, contatados: 0, voltaram: 0, antes: 0, valor: 0, medindo: false };
+    a.n++; a.contatados += x.contatados; a.voltaram += x.voltaram; a.antes += Math.round(x.indiceAntes * x.contatados); a.valor += x.valor; a.medindo = a.medindo || x.medindo;
+    g.set(k, a);
+  }
+  const l = Array.from(g.values()).map((a) => Object.assign(a, { indice: a.voltaram / a.contatados, ganho: (a.voltaram - a.antes) / a.contatados })).sort((a, b) => b.indice - a.indice);
+  if (l.length < 2) return '';
+  return '<section class="card"><header class="card-topo"><div><h3>Qual público responde melhor</h3><p>Índice de sucesso somando todas as campanhas de cada público (cada uma na sua janela).</p></div></header>' +
+    ranking(l.map((a) => ({ nome: a.publico, sub: a.n + (a.n > 1 ? ' campanhas' : ' campanha') + ' · ' + num(a.contatados) + ' clientes · ganho ' + pontos(a.ganho) + (a.medindo ? ' · ainda medindo' : ''), v: a.indice, rotulo: pct(a.indice, 1) }))) + '</section>';
+}
+/* índice de sucesso: quem comprou nos N dias depois do contato × o mesmo público nos N dias antes */
+const pontos = (v) => (v >= 0 ? '+' : '−') + num(Math.abs(v) * 100, 1).replace(/,0$/, '') + ' p.p.';
+function htmlSucesso(suc, cp) {
+  const opc = Array.from(new Set([7, 14, 30, 60, cp.janelaDias])).sort((a, b) => a - b);
+  const topo = '<header class="card-topo"><div><h3>Índice de sucesso</h3><p>Dos clientes que receberam a mensagem, quantos compraram em até ' + suc.dias + ' dias. "Sem a campanha" é o mesmo grupo nos ' + suc.dias + ' dias antes dela: a diferença é o que a campanha trouxe.</p></div>' +
+    '<div class="chips" role="group" aria-label="Período depois da campanha">' + opc.map((d) => '<button type="button" class="chip" data-suc-dias="' + d + '" aria-pressed="' + (d === suc.dias) + '">' + d + ' dias</button>').join('') + '</div></header>';
+  const s = suc.dados;
+  if (suc.carregando && !s) return topo + '<p class="nota">Calculando…</p>';
+  if (!s) return topo + '<p class="nota">Não foi possível calcular agora.</p>';
+  if (!s.contatados) return topo + vazioMini('Marque os envios como enviados para medir a campanha.');
+  const avisos = [];
+  if (s.semMarcacao) avisos.push('Nenhum envio foi marcado como enviado: a conta usa todos os clientes da campanha, a partir do dia em que ela foi criada.');
+  if (s.medindo) avisos.push('Ainda medindo: ' + num(s.completos) + ' de ' + num(s.contatados) + ' clientes já passaram dos ' + s.dias + ' dias. O índice ainda pode subir.');
+  const leitura = s.ganho > 0.005 ? 'A campanha trouxe ' + pontos(s.ganho) + ' acima do que esse grupo já comprava.' : s.ganho < -0.005 ? 'Esse grupo comprou menos depois da campanha do que antes.' : 'O grupo comprou o mesmo que já comprava antes da campanha.';
+  return topo + (avisos.length ? '<div class="alerta">' + avisos.map(esc).join('<br>') + '</div>' : '') +
+    '<div class="tiles">' +
+    tile({ rotulo: 'Índice de sucesso', valor: pct(s.indice, 1), sub: num(s.voltaram) + ' de ' + num(s.contatados) + ' compraram em até ' + s.dias + ' dias', heroi: true, ajuda: 'Clientes que fizeram pelo menos um pedido (não cancelado) depois de receber a mensagem, divididos por quem recebeu.' }) +
+    tile({ rotulo: 'Sem a campanha', valor: pct(s.indiceAntes, 1), sub: num(s.antes) + ' compraram nos ' + s.dias + ' dias antes', ajuda: 'O mesmo grupo de clientes, no mesmo número de dias antes da campanha. Em quem estava sumido isso fica perto de zero.' }) +
+    tile({ rotulo: 'Ganho da campanha', valor: pontos(s.ganho), sub: 'índice menos "sem a campanha"' }) +
+    tile({ rotulo: 'Tempo até voltar', valor: s.medianaDias == null ? '—' : s.medianaDias < 1 ? 'no mesmo dia' : num(s.medianaDias, s.medianaDias < 10 ? 1 : 0) + ' dias', sub: 'metade voltou até aqui' }) +
+    tile({ rotulo: 'Faturou', valor: brlTile(s.valor), sub: num(s.pedidos) + ' pedidos' + (s.retorno != null ? ' · ' + brl(s.retorno) + ' por R$ 1 de desconto' : '') }) + '</div>' +
+    '<p class="nota">' + esc(leitura) + '</p>' +
+    grafLinha(s.curva.map((x) => ({ rot: 'dia ' + x.dia, y: x.depois * 100, y2: x.antes * 100, dica: 'Até o dia ' + x.dia + ' depois', dica2: x.dia + ' dias antes' })),
+      { comparar: true, fmt: (v) => num(v, 1) + '%', curto: (v) => num(v, 0) + '%', nomeAtual: 'Depois da campanha (acumulado)', nomeAnterior: 'Mesmos dias antes', titulo: 'Clientes que compraram, dia a dia', alt: 200 });
+}
 async function detalheCampanha(id) {
   const c = $('#conteudo');
   const j = await api('GET', '/api/marketing/campanhas/' + id);
@@ -335,6 +378,14 @@ async function detalheCampanha(id) {
   $('#titulo').textContent = 'Campanha: ' + cp.nome;
   const validade = cp.cupom ? somaDias(String(cp.em).slice(0, 10), cp.cupom.dias) : '';
   const texto = (e) => preencheMsg(cp.mensagem, { nome: e.nome, favorito: e.favorito, cupom: e.cupom, cupomInfo: cp.cupom, validade });
+  const suc = { dias: cp.janelaDias, dados: null, carregando: true };
+  const carregaSucesso = async (dias) => {
+    suc.dias = dias; suc.carregando = true;
+    const box = $('#mkSucesso'); if (box) box.innerHTML = htmlSucesso(suc, cp);
+    try { suc.dados = await api('GET', '/api/marketing/campanhas/' + id + '/sucesso?dias=' + dias); } catch (er) { suc.dados = null; toast(er.message); }
+    suc.carregando = false;
+    const b2 = $('#mkSucesso'); if (b2) b2.innerHTML = htmlSucesso(suc, cp);
+  };
   const desenha = () => {
     const env = j.envios, enviados = env.filter((e) => e.enviado).length, voltaram = env.filter((e) => e.pedidos > 0);
     const proximo = env.find((e) => !e.enviado && !e.saiu);
@@ -343,6 +394,7 @@ async function detalheCampanha(id) {
       tile({ rotulo: 'Voltaram', valor: num(voltaram.length), sub: enviados ? pct(voltaram.length / Math.max(1, enviados)) + ' de quem recebeu' : 'dentro de ' + cp.janelaDias + ' dias' }) +
       tile({ rotulo: 'Faturou', valor: brlTile(env.reduce((s, e) => s + e.valor, 0)), sub: num(env.reduce((s, e) => s + e.pedidos, 0)) + ' pedidos' }) +
       (cp.cupom ? tile({ rotulo: 'Cupons usados', valor: num(env.filter((e) => e.cupomUsado).length), sub: textoDesconto(cp.cupom) + ' · até ' + dataBR(validade) }) : '') + '</div>' +
+      '<section class="card" id="mkSucesso">' + htmlSucesso(suc, cp) + '</section>' +
       '<section class="card"><header class="card-topo"><div><h3>' + esc(cp.nome) + '</h3><p>' + esc(cp.publico) + ' · criada em ' + esc(dataBR(String(cp.em).slice(0, 10))) + ' por ' + esc(cp.por) + '</p></div>' +
       (proximo ? '<button type="button" class="btn zap" data-mk-env="' + proximo.id + '">' + icone('zap') + 'Enviar para ' + esc(primeiroNome(proximo.nome)) + '</button>' : '') + '</header>' +
       '<p class="nota">Toque em "WhatsApp": a conversa abre com a mensagem pronta e o envio fica marcado. Se o cliente responder SAIR, toque em "pediu para sair".</p>' +
@@ -352,7 +404,10 @@ async function detalheCampanha(id) {
           (e.enviado ? '<button type="button" class="link" data-mk-desmarca="' + e.id + '">desmarcar</button>' : '') + '<button type="button" class="link perigo" data-mk-sair="' + esc(e.cliente) + '">pediu para sair</button>') + '</span></li>').join('') + '</ul></section></div>';
   };
   desenha();
+  carregaSucesso(suc.dias);
   c.onclick = async (ev) => {
+    const pd = ev.target.closest('[data-suc-dias]');
+    if (pd) { carregaSucesso(+pd.dataset.sucDias); return; }
     const b = ev.target.closest('[data-mk-env],[data-mk-desmarca],[data-mk-sair],[data-mk-volta],#mkApaga');
     if (!b) return;
     try {
@@ -365,10 +420,10 @@ async function detalheCampanha(id) {
         const l = e && linkZap(e.fone, texto(e));
         if (!l) { toast('Telefone inválido.'); return; }
         window.open(l, '_blank', 'noopener');
-        if (!e.enviado) { const r = await api('PATCH', '/api/marketing/envios/' + e.id, { enviado: true }); e.enviado = r.enviado; desenha(); }
+        if (!e.enviado) { const r = await api('PATCH', '/api/marketing/envios/' + e.id, { enviado: true }); e.enviado = r.enviado; desenha(); carregaSucesso(suc.dias); }
       } else if (b.dataset.mkDesmarca) {
         const e = j.envios.find((x) => x.id === +b.dataset.mkDesmarca);
-        await api('PATCH', '/api/marketing/envios/' + e.id, { enviado: false }); e.enviado = null; desenha();
+        await api('PATCH', '/api/marketing/envios/' + e.id, { enviado: false }); e.enviado = null; desenha(); carregaSucesso(suc.dias);
       } else if (b.dataset.mkSair || b.dataset.mkVolta) {
         const k = b.dataset.mkSair || b.dataset.mkVolta, sair = !!b.dataset.mkSair;
         await api('POST', '/api/marketing/optout', { cliente: k, sair });
