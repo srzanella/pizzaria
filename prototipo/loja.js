@@ -976,6 +976,7 @@ module.exports = function criaLoja(L) {
   };
   const contasCli = require('./contas.js')(ctx);
   const frota = require('./entregadores.js')(ctx);
+  const acerto = require('./acerto.js')(ctx); // acerto dos entregadores: repasse, km e bairros (acerto.js)
   // aviso no celular (Web Push) do acompanhamento: /sw.js, /api/push/* e o envio a cada mudança de etapa (push.js)
   const push = require('./push.js')(Object.assign({ segredo: L.segredo, pasta: path.dirname(PAGINA_GESTAO), nomeLoja: () => marcaAtual().nome || (dadosSite().config || {}).nome || L.empresa.nome }, ctx));
   // pagamento online na conta Mercado Pago da loja e aviso automático pelo WhatsApp (Cloud API da Meta)
@@ -1053,6 +1054,7 @@ module.exports = function criaLoja(L) {
     if (!p.startsWith('/api/')) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Não encontrado'); }
     if (p === '/api/conta' || p.startsWith('/api/conta/') || p === '/api/contas' || p.startsWith('/api/contas/')) return contasCli.rota(req, res, url);
     if (p.startsWith('/api/motoboy/') || p === '/api/entregadores' || p.startsWith('/api/entregadores/')) return frota.rota(req, res, url);
+    if (p === '/api/acerto' || p.startsWith('/api/acerto/')) return acerto.rota(req, res, url);
     if (p === '/api/ajustes/email' || p.startsWith('/api/ajustes/email/')) return email.rota(req, res, url);
     if (p === '/api/ajustes/google' || p.startsWith('/api/ajustes/google/')) return contasCli.rotaAjustes(req, res, url);
     if (p === '/api/geo/endereco') return enderecos.rota(req, res, url);
